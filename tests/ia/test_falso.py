@@ -51,3 +51,18 @@ def test_contrato_validado_rejeita_categoria_desconhecida():
                 "versao_prompt": "falso",
             }
         )
+
+
+@pytest.mark.parametrize("campos_resposta", [{}, {"resposta_sugerida": None}])
+def test_contrato_da_ia_exige_resposta_sugerida(campos_resposta):
+    with pytest.raises(ValidationError, match="resposta_sugerida"):
+        ClassificacaoIA.model_validate(
+            {
+                "categoria": "outros",
+                "prioridade": "alta",
+                "assunto": "Assunto",
+                "modelo": "falso",
+                "versao_prompt": "falso",
+                **campos_resposta,
+            }
+        )

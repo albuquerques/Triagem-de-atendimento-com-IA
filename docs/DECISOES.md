@@ -1,6 +1,8 @@
 # Decisões da v1
 
 - **Banco e servidor** — SQLAlchemy usa Psycopg 3 em modo síncrono para acessar o PostgreSQL. Uvicorn serve o FastAPI.
+- **Worktrees em paralelo** — `API_PORT`, `POSTGRES_PORT` e `POSTGRES_TEST_PORT` controlam as portas no host e têm padrões de 8000, 5432 e 5433. Use portas distintas e um nome de projeto Compose distinto por worktree para isolar serviços e volumes.
+- **Formulários e testes HTTP** — `python-multipart` é uma dependência da aplicação para ler formulários. `httpx2` fica nas dependências de desenvolvimento para os testes HTTP.
 - **IA na v0.1** — entregar a interface e o cliente falso. A escolha do provedor e do modelo fica para a v0.3, antes da integração com a IA real.
 - **Reserva e tentativas** — o worker reserva um ticket pendente e elegível com `FOR UPDATE SKIP LOCKED`. Na mesma transação, incrementa `tickets.tentativas` e adianta `proxima_tentativa_em` em cinco minutos. Cada reserva consome uma tentativa, mesmo se o worker cair antes de chamar a IA. Uma repetição imediata na mesma reserva consome tempo e gera um registro de chamada.
 - **Reserva vencida** — ao vencer a reserva, o ticket fica elegível novamente se tiver tentativas disponíveis. Quando já consumiu as três tentativas, o ticket pendente vai para `revisao_manual` sem nova reserva nem chamada à IA. A última reserva ainda pode concluir uma classificação válida enquanto estiver vigente.
@@ -8,3 +10,4 @@
 - **Reagendamento** — o intervalo após timeout ou indisponibilidade é fixo entre tentativas. `WORKER_REAGENDAMENTO_SEGUNDOS` permite configurá-lo e tem padrão de 300 segundos. O prazo de cinco minutos da reserva é independente desse intervalo.
 - **Tempo de processamento** — `IA_TIMEOUT_TOTAL_SEGUNDOS` tem padrão de 60 segundos e deve ser positivo e menor que os 300 segundos da reserva. O prazo total inclui a chamada inicial e a repetição imediata. Cada chamada pode usar até metade desse tempo e respeita o tempo restante do prazo total.
 - **Correção manual** — o worker grava a classificação somente enquanto a reserva continua vigente e o ticket permanece pendente, sem sobrescrever a correção manual.
+- **Resposta sugerida** — desde a migração `0001`, `classificacoes.resposta_sugerida` aceita `NULL` para registrar uma classificação manual sem resposta da IA. O contrato `ClassificacaoIA` exige uma resposta sugerida preenchida.

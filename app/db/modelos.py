@@ -81,7 +81,7 @@ class Classificacao(Base):
         )
     )
     assunto: Mapped[str] = mapped_column(sa.Text)
-    resposta_sugerida: Mapped[str] = mapped_column(sa.Text)
+    resposta_sugerida: Mapped[str | None] = mapped_column(sa.Text)
     modelo: Mapped[str | None] = mapped_column(sa.Text)
     versao_prompt: Mapped[str | None] = mapped_column(sa.Text)
     criado_em: Mapped[datetime] = mapped_column(

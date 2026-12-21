@@ -76,7 +76,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("assunto", sa.Text(), nullable=False),
-        sa.Column("resposta_sugerida", sa.Text(), nullable=False),
+        sa.Column("resposta_sugerida", sa.Text(), nullable=True),
         sa.Column("modelo", sa.Text()),
         sa.Column("versao_prompt", sa.Text()),
         sa.Column(
