@@ -1,0 +1,54 @@
+x-aplicacao: &aplicacao
+  build: .
+  environment:
+    DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-atendimento}:${POSTGRES_PASSWORD:-troque-esta-senha-local}@db:5432/${POSTGRES_DB:-atendimento}"
+    DATABASE_TEST_URL: "postgresql+psycopg://${POSTGRES_USER:-atendimento}:${POSTGRES_PASSWORD:-troque-esta-senha-local}@db-teste:5432/atendimento_teste"
+    IA_CLIENTE: ${IA_CLIENTE:-falso}
+    WORKER_REAGENDAMENTO_SEGUNDOS: ${WORKER_REAGENDAMENTO_SEGUNDOS:-300}
+    IA_TIMEOUT_TOTAL_SEGUNDOS: ${IA_TIMEOUT_TOTAL_SEGUNDOS:-60}
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-postgres: &postgres
+  image: postgres:17
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+    interval: 2s
+    timeout: 3s
+    retries: 15
+
+services:
+  db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-atendimento}
+      POSTGRES_USER: ${POSTGRES_USER:-atendimento}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-troque-esta-senha-local}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  db-teste:
+    <<: *postgres
+    profiles: ["teste"]
+    environment:
+      POSTGRES_DB: atendimento_teste
+      POSTGRES_USER: ${POSTGRES_USER:-atendimento}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-troque-esta-senha-local}
+    ports:
+      - "127.0.0.1:5433:5432"
+
+  api:
+    <<: *aplicacao
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker:
+    <<: *aplicacao
+    profiles: ["worker"]
+    command: ["python", "-m", "app.iniciar_worker"]
+
+volumes:
+  postgres:

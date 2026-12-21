@@ -1,0 +1,38 @@
+name: Testes e Ruff
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: atendimento_teste
+          POSTGRES_USER: atendimento
+          POSTGRES_PASSWORD: atendimento-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U atendimento -d atendimento_teste"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATABASE_TEST_URL: postgresql+psycopg://atendimento:atendimento-ci@127.0.0.1:5432/atendimento_teste
+      IA_CLIENTE: falso
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[dev]'
+      - run: python -m ruff check .
+      - run: DATABASE_URL="$DATABASE_TEST_URL" python -m alembic upgrade head
+      - run: DATABASE_URL="$DATABASE_TEST_URL" python -m alembic check
+      - run: python -m pytest

@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!alembic.ini
+!app/
+!app/**
+!tests/
+!tests/**
+**/__pycache__/
+**/*.pyc
