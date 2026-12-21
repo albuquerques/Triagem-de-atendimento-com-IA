@@ -16,18 +16,21 @@ Projeto de portfólio: pequeno, testado, documentado e fácil de executar. O Ric
 - Status: `pendente`, `classificado`, `revisao_manual`
 
 ## Regras de falha
-- JSON inválido: tentar mais uma vez na hora. Se falhar de novo, `revisao_manual`.
-- API da IA fora do ar ou timeout: o ticket continua `pendente` e é reagendado. Após 3 tentativas, `revisao_manual`.
-- Toda chamada à IA fica registrada, com sucesso ou erro.
-- O worker reserva o ticket em uma transação curta, com `FOR UPDATE SKIP LOCKED`, adiando `proxima_tentativa_em` em 5 minutos. A chamada à IA acontece fora da transação. Se o worker cair, o ticket volta a ficar disponível depois desse prazo.
+- JSON inválido: tentar mais uma vez na hora, dentro da mesma reserva. Se a segunda resposta também for inválida, `revisao_manual`.
+- API da IA fora do ar ou timeout, inclusive na repetição imediata: o ticket continua `pendente` e é reagendado enquanto houver tentativas disponíveis. Uma falha na terceira tentativa leva a `revisao_manual`. O intervalo entre tentativas é fixo e configurável por `WORKER_REAGENDAMENTO_SEGUNDOS`, com padrão de 5 minutos.
+- Toda chamada à IA fica registrada, com sucesso ou erro, inclusive a repetição imediata. O contador de tentativas do ticket avança uma vez por reserva.
+- O worker reserva o ticket em uma transação curta, com `FOR UPDATE SKIP LOCKED`, incrementando `tentativas` e adiando `proxima_tentativa_em` em 5 minutos. A chamada à IA acontece fora da transação. Se o worker cair, a tentativa conta. Ao vencer a reserva, o ticket pendente pode ser reservado novamente se tiver tentativas disponíveis. Se já consumiu as 3 tentativas, vai para `revisao_manual` sem nova chamada à IA.
+- O tempo total para chamar a IA e repetir, se necessário, é configurável por `IA_TIMEOUT_TOTAL_SEGUNDOS` e tem padrão de 60 segundos. Valide que o total é menor que os 5 minutos da reserva. Limite cada chamada para que as duas caibam no prazo total.
 - O worker nunca sobrescreve uma classificação manual.
+
+Consulte [as decisões da v1](DECISOES.md) para os detalhes dessas regras.
 
 ## Arquitetura
 Monólito modular em um repositório, com dois processos: API e worker.
 
-- Python, FastAPI, Jinja, PostgreSQL, SQLAlchemy, Alembic, Pydantic, Pytest, Ruff, Docker Compose
+- Python, FastAPI com Uvicorn, Jinja, PostgreSQL, SQLAlchemy com Psycopg 3 em modo síncrono, Alembic, Pydantic, Pytest, Ruff, Docker Compose
 - O PostgreSQL também é a fila. Não usar Redis, RabbitMQ ou microsserviços.
-- Cliente de IA atrás de uma interface única, com uma versão falsa para testes e desenvolvimento.
+- Cliente de IA atrás de uma interface única, com uma versão falsa para testes e desenvolvimento. A v0.1 entrega a interface e o cliente falso. O provedor e o modelo serão definidos na v0.3.
 
 ```
 app/api/        rotas
@@ -48,9 +51,11 @@ docs/
 ## Testes obrigatórios
 - Ticket salvo mesmo com a IA fora do ar
 - JSON inválido duas vezes leva a `revisao_manual`
-- Três falhas da API levam a `revisao_manual`
+- JSON inválido seguido de timeout ou indisponibilidade registra as duas chamadas e segue a regra de reagendamento
+- Três tentativas com falha da API levam a `revisao_manual`
 - Dois workers não processam o mesmo ticket
-- Ticket reservado por um worker que caiu volta a ser processado
+- Ticket reservado por um worker que caiu volta a ser processado se ainda houver tentativas
+- A queda do worker na terceira reserva leva a `revisao_manual` após o vencimento da reserva, sem uma quarta tentativa
 - Correção manual não é sobrescrita
 
 Os testes usam sempre o cliente falso.
