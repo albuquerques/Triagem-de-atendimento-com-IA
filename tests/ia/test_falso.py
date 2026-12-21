@@ -2,7 +2,12 @@ import pytest
 from pydantic import ValidationError
 
 from app.formatos import Categoria, Prioridade
-from app.ia.contrato import APIIndisponivel, ClassificacaoIA, RespostaInvalida, TempoLimiteIA
+from app.ia.contrato import (
+    APIIndisponivel,
+    ClassificacaoIA,
+    RespostaInvalida,
+    TempoLimiteIA,
+)
 from app.ia.falso import ClienteIAFalso
 
 
