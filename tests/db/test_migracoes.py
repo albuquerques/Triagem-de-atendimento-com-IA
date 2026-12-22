@@ -1,7 +1,11 @@
+from datetime import UTC, datetime
+
+import pytest
 from sqlalchemy import inspect
+from sqlalchemy.exc import IntegrityError
 
 from app.db.modelos import Classificacao, Ticket
-from app.formatos import Categoria, OrigemClassificacao, Prioridade
+from app.formatos import Categoria, OrigemClassificacao, Prioridade, StatusTicket
 
 
 def test_migracao_cria_tabelas_com_vinculos_e_indice_da_fila(banco_teste):
@@ -38,3 +42,40 @@ def test_classificacao_manual_pode_ser_salva_sem_resposta_sugerida(sessao):
     sessao.refresh(classificacao)
 
     assert classificacao.resposta_sugerida is None
+
+
+def test_resolver_e_reabrir_preserva_o_status_da_triagem(sessao):
+    ticket = Ticket(nome="Cliente fictício", email="cliente@example.test", mensagem="Ajuda")
+    sessao.add(ticket)
+    sessao.flush()
+    sessao.refresh(ticket)
+    assert ticket.resolvido_em is None
+    assert ticket.status == StatusTicket.PENDENTE
+
+    resolucao = datetime(2026, 1, 10, 12, tzinfo=UTC)
+    ticket.status = StatusTicket.CLASSIFICADO
+    ticket.resolvido_em = resolucao
+    sessao.flush()
+    sessao.refresh(ticket)
+    assert ticket.resolvido_em == resolucao
+
+    ticket.resolvido_em = None
+    sessao.flush()
+    sessao.refresh(ticket)
+    assert ticket.resolvido_em is None
+    assert ticket.status == StatusTicket.CLASSIFICADO
+
+
+@pytest.mark.parametrize("status", [StatusTicket.PENDENTE, StatusTicket.REVISAO_MANUAL])
+def test_banco_recusa_resolucao_de_ticket_sem_status_classificado(sessao, status):
+    ticket = Ticket(
+        nome="Cliente fictício",
+        email="cliente@example.test",
+        mensagem="Ajuda",
+        status=status,
+        resolvido_em=datetime(2026, 1, 10, 12, tzinfo=UTC),
+    )
+    sessao.add(ticket)
+
+    with pytest.raises(IntegrityError, match="ck_tickets_resolvido_classificado"):
+        sessao.flush()

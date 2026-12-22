@@ -54,7 +54,7 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 - **Arquivos** — `frontend/`, `app/api/`, `app/main.py`, `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml`. A autorização do terminal 2 para editar os arquivos de configuração da raiz e do CI vale apenas para esta tarefa.
 - **Critério de pronto** — projeto iniciado em `frontend/` com React, TypeScript, Vite, Tailwind e shadcn/ui. Next.js e Redux ficam fora do escopo. No Docker, o FastAPI serve o build do React no mesmo endereço da API, cujas rotas JSON ficam sob `/api`. Em desenvolvimento, o Vite tem porta configurável por worktree e usa proxy de `/api` para o FastAPI. A chave da IA fica apenas no backend. O CI preserva as verificações do backend e executa lint, checagem de tipos, testes e build do frontend.
 
-### T06 · Formulário público e criação do ticket
+### T06 · Formulário público e criação do ticket (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T05A. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. Para a API, está autorizada a dependência `email-validator`. [docs/VISUAL.md](VISUAL.md)
@@ -66,14 +66,14 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T06. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
 - **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
-- **Critério de pronto** — a API devolve em JSON os tickets filtrados por status, categoria e prioridade. O painel React permite combinar os filtros, mostra a categoria e a prioridade da classificação vigente e dá acesso ao detalhe. Testes da API e da tela cobrem os filtros combinados e a apresentação dos resultados.
+- **Critério de pronto** — a API e o painel consideram abertos os tickets com `resolvido_em` nulo. O painel mostra Abertos por padrão e oferece Resolvidos e Todos. Esse filtro combina com status de triagem, categoria e prioridade. O painel mostra a categoria e a prioridade da classificação vigente e dá acesso ao detalhe. Encaminha aparece no topo das telas, no título da página e no título da API. No formulário público, retirar “para acompanhar o pedido”, usar fundo cinza claro com conteúdo em cartão branco e validar caractere nulo na API com HTTP 422. Testes da API e da tela cobrem a validação, os filtros combinados e a apresentação dos resultados.
 
 ### T08 · Detalhe e classificação manual
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T07. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
 - **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
-- **Critério de pronto** — a API devolve o detalhe em JSON e recebe a classificação manual ou a correção em JSON. A tela React mostra a mensagem, a classificação vigente e a resposta sugerida quando disponível. A API grava a origem `manual` e o status `classificado` na mesma transação. Testes da API e da tela cobrem a correção e a apresentação de um ticket sem resposta sugerida.
+- **Critério de pronto** — a API devolve o detalhe em JSON e recebe a classificação manual ou a correção em JSON. A tela React mostra a mensagem, a classificação vigente e a resposta sugerida quando disponível. A API grava a origem `manual` e o status `classificado` na mesma transação. O detalhe tem os botões “Marcar como resolvido” e “Reabrir”. Só ticket classificado pode ser resolvido. Resolver preenche `tickets.resolvido_em` e reabrir volta a deixar o campo nulo, mantendo o status da triagem. Testes da API e da tela cobrem resolução, reabertura, correção e a apresentação de um ticket sem resposta sugerida.
 
 ## v0.3 · Worker e IA (etapa 3)
 
@@ -86,7 +86,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Arquivos** — `app/worker/`, `tests/worker/`.
 - **Critério de pronto** — worker usa a reserva do banco com `FOR UPDATE SKIP LOCKED`, incremento de tentativas e prazo de cinco minutos na mesma transação. Testes com PostgreSQL comprovam que dois workers não reservam o mesmo ticket simultaneamente, que uma queda consome a tentativa e que um ticket com a terceira reserva vencida vai para `revisao_manual` sem chamar a IA.
 
-### T10 · Classificação, registros e tratamento de falhas
+### T10 · Classificação, registros e tratamento de falhas (concluída)
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T09.
@@ -96,9 +96,9 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 ### T11 · Cliente real e prompt de classificação
 
 - **Terminal responsável** — 3 (Codex)
-- **Dependências** — v0.1 aprovada por Ricardo e provedor e modelo definidos.
-- **Arquivos** — `app/ia/`, `tests/ia/`.
-- **Critério de pronto** — cliente real usa a interface compartilhada, o prompt tem versão e o resultado fornece o modelo e a versão do prompt para persistência pelo worker. JSON inválido, indisponibilidade e timeout correspondem aos erros do contrato. A suíte usa o cliente falso e não exige credenciais reais.
+- **Dependências** — v0.1 aprovada por Ricardo. API Gemini do Google no nível gratuito, apenas com dados fictícios.
+- **Arquivos** — `app/ia/`, `tests/ia/`, `pyproject.toml`, `app/config.py`, `app/iniciar_worker.py`, `compose.yaml` e `.env.example`.
+- **Critério de pronto** — cliente real usa a interface compartilhada, o prompt tem versão e o resultado fornece o modelo e a versão do prompt para persistência pelo worker. JSON inválido, indisponibilidade e timeout correspondem aos erros do contrato. Usar o SDK oficial `google-genai` com saída estruturada e sem tentativas automáticas, pois o worker controla as tentativas. Limite de uso excedido conta como indisponibilidade. Disponibilizar os tokens de cada chamada para a T12. `IA_CLIENTE` aceita `falso` (padrão) ou `gemini`. `IA_MODELO` tem padrão `gemini-3.8-flash`. `GEMINI_API_KEY` vai apenas para o worker e fica fora da API, dos logs e do frontend. O prompt descreve uma plataforma de cursos online por assinatura e usa as regras de prioridade de [DECISOES.md](DECISOES.md). A suíte funciona com cliente falso e sem credenciais reais.
 
 ## v0.4 · Avaliação (etapa 3)
 
@@ -107,7 +107,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T11.
 - **Arquivos** — `avaliacao/`, `tests/avaliacao/`.
-- **Critério de pronto** — exatamente 50 mensagens fictícias têm categoria e prioridade rotuladas manualmente. O script usa o cliente configurado, compara previsões com os rótulos e mostra taxas de acerto por categoria e por prioridade com seus denominadores. Pytest verifica o cálculo com o cliente falso.
+- **Critério de pronto** — exatamente 50 mensagens fictícias têm categoria e prioridade rotuladas manualmente. Ricardo revisa os rótulos. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
 

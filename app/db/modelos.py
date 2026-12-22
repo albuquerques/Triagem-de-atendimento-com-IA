@@ -16,6 +16,10 @@ class Ticket(Base):
     __tablename__ = "tickets"
     __table_args__ = (
         sa.CheckConstraint("tentativas >= 0", name="ck_tickets_tentativas"),
+        sa.CheckConstraint(
+            "resolvido_em IS NULL OR status = 'classificado'",
+            name="ck_tickets_resolvido_classificado",
+        ),
         sa.Index(
             "ix_tickets_pendentes",
             "proxima_tentativa_em",
@@ -45,6 +49,7 @@ class Ticket(Base):
     criado_em: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
+    resolvido_em: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
 class Classificacao(Base):

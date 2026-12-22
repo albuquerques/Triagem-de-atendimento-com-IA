@@ -1,4 +1,4 @@
-# Visual da v1
+# Visual do Encaminha
 
 Painel de trabalho: claro, direto e fácil de ler com muitos tickets. A cor indica urgência ou ação, nunca decoração.
 
@@ -129,16 +129,19 @@ Financeiro, Acesso à conta, Cancelamento, Problema técnico, Outros.
 
 ## Telas
 
+Use Encaminha no topo de todas as telas e no título da página.
+
 ### 1. Formulário público (`/`)
-- Uma coluna centralizada, até 560px, sem o menu do painel.
+- Fundo cinza claro e conteúdo em cartão branco, em uma coluna centralizada de até 560px, sem o menu do painel.
+- Retirar a expressão “para acompanhar o pedido”.
 - Nome, e-mail e mensagem, com rótulo visível acima do campo.
-- Erro logo abaixo do campo, dizendo como corrigir.
+- Erro logo abaixo do campo, dizendo como corrigir. A API devolve HTTP 422 para caractere nulo.
 - Ao enviar, o botão mostra "Enviando..." e fica desativado. Se falhar, o texto digitado permanece.
 - Sucesso: confirmação com o número do ticket e opção de enviar outra mensagem.
 
 ### 2. Painel (`/painel`)
 - Barra superior simples com o nome do sistema. Sem menu lateral, porque só existe uma seção.
-- Atalhos: Todos, Revisão manual, Prioridade alta.
+- Filtro de resolução com Abertos (padrão), Resolvidos e Todos. Manter os atalhos Revisão manual e Prioridade alta.
 - Filtros de status, categoria e prioridade em uma linha, com "Limpar filtros". Os filtros ficam na URL.
 - Tabela: prioridade, assunto, cliente, categoria, status e data de chegada. Mais recentes primeiro.
 - Sem assunto ainda: mostrar o começo da mensagem em uma linha, com reticências.
@@ -153,6 +156,7 @@ Financeiro, Acesso à conta, Cancelamento, Problema técnico, Outros.
 - A resposta aparece como "Sugestão da IA", separada da mensagem, com botão de copiar. Não existe botão de enviar.
 - Sem resposta sugerida: "Sem sugestão da IA para este ticket."
 - Classificar ou corrigir na própria coluna direita, sem abrir outra página.
+- Exibir “Marcar como resolvido” para ticket classificado em aberto e “Reabrir” para ticket resolvido.
 
 ## Estados obrigatórios
 

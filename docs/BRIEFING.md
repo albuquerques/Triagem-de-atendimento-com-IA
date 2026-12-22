@@ -1,18 +1,20 @@
-# Briefing: triagem de atendimento com IA (v1)
+# Briefing do Encaminha (v1)
 
 ## Objetivo
 Receber mensagens de clientes, classificá-las com IA e não perder nenhuma, mesmo quando a IA falhar.
 Projeto de portfólio: pequeno, testado, documentado e fácil de executar. O Ricardo precisa entender e saber explicar cada parte.
 
+A empresa fictícia é uma plataforma de cursos online por assinatura. O nome Encaminha aparece no topo das telas, no título da página e no título da API.
+
 ## Funcionalidades
-1. **Formulário público:** a tela envia nome, e-mail e mensagem para a API em JSON. O ticket é salvo antes de qualquer chamada à IA.
+1. **Formulário público:** a tela envia nome, e-mail e mensagem para a API em JSON. O ticket é salvo antes de qualquer chamada à IA. O formulário usa fundo cinza claro e cartão branco, omite “para acompanhar o pedido” e a API rejeita caracteres nulos com HTTP 422.
 2. **Classificação:** a IA devolve JSON com categoria, prioridade, assunto e resposta sugerida.
-3. **Painel:** lista de tickets com filtros por status, categoria e prioridade.
-4. **Detalhe do ticket:** mensagem, classificação e resposta sugerida. Permite classificar ou corrigir manualmente.
-5. **Avaliação:** script que compara a IA com 50 mensagens fictícias classificadas à mão e mostra a taxa de acerto por categoria e prioridade.
+3. **Painel:** lista de tickets com filtros por status de triagem, categoria, prioridade e resolução. Mostra Abertos por padrão, com as opções Resolvidos e Todos.
+4. **Detalhe do ticket:** mensagem, classificação e resposta sugerida. Permite classificar ou corrigir manualmente, marcar tickets classificados como resolvidos e reabri-los.
+5. **Avaliação:** script que compara Gemini 3.8 Flash, Gemini 3.5 Flash-Lite e GLM-5.3-Flash em acerto por categoria e prioridade, tempo e tokens. Usa 50 mensagens fictícias com rótulos revisados por Ricardo e respeita as cotas gratuitas. GLM-5.3-Flash usa a API de avaliação da NVIDIA.
 
 - Categorias: `financeiro`, `acesso_conta`, `cancelamento`, `problema_tecnico`, `outros`
-- Prioridades: `baixa`, `media`, `alta`
+- Prioridades: `alta` para cobrança indevida, cliente sem acesso ou serviço parado, `media` quando atrapalha mas dá para usar, e `baixa` para dúvida, sugestão ou elogio.
 - Status: `pendente`, `classificado`, `revisao_manual`
 
 ## Regras de falha
@@ -32,7 +34,7 @@ Monólito modular em um repositório, com dois processos: API e worker.
 - Frontend em React, TypeScript, Vite, Tailwind e shadcn/ui. Next.js e Redux ficam fora do escopo. A pasta `frontend/` será criada na v0.2.
 - O FastAPI recebe e devolve JSON em `/api`. No Docker, também serve o build do React no mesmo endereço. Em desenvolvimento, o Vite encaminha `/api` para o FastAPI por proxy e usa uma porta configurável por worktree.
 - O PostgreSQL também é a fila. Não usar Redis, RabbitMQ ou microsserviços.
-- Cliente de IA atrás de uma interface única, com uma versão falsa para testes e desenvolvimento. A v0.1 entrega a interface e o cliente falso. O provedor e o modelo serão definidos na v0.3. A chave da IA é exclusiva do backend.
+- Cliente de IA atrás de uma interface única, com uma versão falsa para testes e desenvolvimento. A v0.1 entrega a interface e o cliente falso. Na T11, `IA_CLIENTE` aceita `falso` (padrão) ou `gemini`. A integração usa o nível gratuito do Google Gemini, apenas com dados fictícios, o SDK oficial `google-genai` com saída estruturada e o modelo `gemini-3.8-flash`, trocável por `IA_MODELO`. O worker controla as tentativas, e o cliente disponibiliza os tokens por chamada para a avaliação. Limite de uso excedido conta como API indisponível.
 
 ```
 app/api/        rotas JSON
@@ -46,7 +48,7 @@ docs/
 ```
 
 ## Banco de dados
-- **tickets:** id, nome, email, mensagem, status, tentativas, proxima_tentativa_em, criado_em
+- **tickets:** id, nome, email, mensagem, status, tentativas, proxima_tentativa_em, criado_em, resolvido_em (data e hora com fuso, nulo enquanto aberto e preenchido somente para ticket classificado)
 - **classificacoes:** id, ticket_id, origem (`ia` ou `manual`), categoria, prioridade, assunto, resposta_sugerida, modelo, versao_prompt, criado_em
 - **tentativas_ia:** id, ticket_id, resultado, erro, criado_em
 
@@ -81,7 +83,7 @@ Cada terminal escreve testes para o que constrói. O terminal 2 revisa o 3, e o 
 - Mensagens entre terminais: número da tarefa, arquivos e critério de pronto. Não colar código nem histórico.
 - Se um terminal falhar duas vezes na mesma tarefa, parar e chamar o Ricardo.
 - Ninguém faz merge na `main`, apaga dados ou adiciona dependência fora desta lista sem aprovação do Ricardo.
-- Chaves reais ficam só no `.env` do backend, excluído do Git. Use `.env.example` como modelo. Mantenha a chave da IA fora da configuração e do build do Vite.
+- Chaves reais ficam só no `.env` do backend, excluído do Git. Use `.env.example` como modelo. Passe `GEMINI_API_KEY` apenas ao worker e mantenha a chave fora da API, dos logs e da configuração e do build do Vite.
 - Cada PR explica em poucas linhas o que mudou e por quê.
 
 ## Pronto significa

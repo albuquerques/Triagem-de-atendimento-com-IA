@@ -1,11 +1,12 @@
-# Decisões da v1
+# Decisões do Encaminha
 
 - **Banco e servidor** — SQLAlchemy usa Psycopg 3 em modo síncrono para acessar o PostgreSQL. Uvicorn serve o FastAPI.
 - **Worktrees em paralelo** — `API_PORT`, `POSTGRES_PORT` e `POSTGRES_TEST_PORT` controlam as portas no host e têm padrões de 8000, 5432 e 5433. Use portas distintas e um nome de projeto Compose distinto por worktree para isolar serviços e volumes.
 - **Frontend da v1** — React, TypeScript, Vite, Tailwind e shadcn/ui em `frontend/`, criada pelo terminal 2 na primeira tarefa da v0.2. Next.js e Redux ficam fora do escopo.
 - **API e entrega das telas** — o FastAPI recebe e devolve JSON em `/api`. No Docker, ele serve o build do React no mesmo endereço. Em desenvolvimento, o Vite usa proxy para `/api` e uma porta configurável por worktree. `httpx2` permanece nas dependências de desenvolvimento para testes HTTP da API.
-- **Chave da IA** — somente o backend lê a chave. Mantenha a chave fora das variáveis do Vite, do código do frontend e do build do React.
-- **IA na v0.1** — entregar a interface e o cliente falso. A escolha do provedor e do modelo fica para a v0.3, antes da integração com a IA real.
+- **IA** — a T11 integra a API Gemini do Google no nível gratuito e usa somente dados fictícios. `IA_CLIENTE` aceita `falso` (padrão) ou `gemini`. O modelo inicial é Gemini 3.8 Flash, ID `gemini-3.8-flash`, configurável por `IA_MODELO`. [Documentação oficial do modelo](https://aistudio.google.com/docs/models/gemini-3.8-flash)
+- **Chamadas Gemini** — usar o SDK oficial `google-genai`, com saída estruturada e sem tentativas automáticas do SDK. O worker controla as tentativas. Limite de uso excedido conta como API indisponível. O cliente deve disponibilizar para a T12 os tokens usados por chamada.
+- **Chave da IA** — `GEMINI_API_KEY` fica no `.env` local do backend e é repassada somente ao worker. Mantenha a chave fora do processo da API, de logs, das variáveis do Vite e do build do React.
 - **Reserva e tentativas** — o worker reserva um ticket pendente e elegível com `FOR UPDATE SKIP LOCKED`. Na mesma transação, incrementa `tickets.tentativas` e adianta `proxima_tentativa_em` em cinco minutos. Cada reserva consome uma tentativa, mesmo se o worker cair antes de chamar a IA. Uma repetição imediata na mesma reserva consome tempo e gera um registro de chamada.
 - **Reserva vencida** — ao vencer a reserva, o ticket fica elegível novamente se tiver tentativas disponíveis. Quando já consumiu as três tentativas, o ticket pendente vai para `revisao_manual` sem nova reserva nem chamada à IA. A última reserva ainda pode concluir uma classificação válida enquanto estiver vigente.
 - **Chamadas e falhas** — registrar cada chamada em `tentativas_ia`, inclusive a repetição imediata. Após um JSON inválido, chamar novamente na mesma reserva. Dois retornos inválidos encaminham o ticket para `revisao_manual`. Se houver timeout ou indisponibilidade, inclusive na repetição, o ticket continua `pendente` e é reagendado se ainda tiver tentativas disponíveis. Uma falha de API na terceira tentativa encaminha o ticket para `revisao_manual`.
@@ -13,3 +14,9 @@
 - **Tempo de processamento** — `IA_TIMEOUT_TOTAL_SEGUNDOS` tem padrão de 60 segundos e deve ser positivo e menor que os 300 segundos da reserva. O prazo total inclui a chamada inicial e a repetição imediata. Cada chamada pode usar até metade desse tempo e respeita o tempo restante do prazo total.
 - **Correção manual** — o worker grava a classificação somente enquanto a reserva continua vigente e o ticket permanece pendente, sem sobrescrever a correção manual.
 - **Resposta sugerida** — desde a migração `0001`, `classificacoes.resposta_sugerida` aceita `NULL` para registrar uma classificação manual sem resposta da IA. O contrato `ClassificacaoIA` exige uma resposta sugerida preenchida.
+- **Nome e cenário** — Encaminha aparece no topo das telas, no título da página e no título da API. A empresa fictícia é uma plataforma de cursos online por assinatura.
+- **Prioridades** — alta para cobrança indevida, cliente sem acesso ou serviço parado. Média se o problema atrapalha, mas ainda dá para usar. Baixa para dúvida, sugestão ou elogio.
+- **Resolução** — `tickets.resolvido_em` guarda a data e a hora com fuso, em campo separado do status de triagem. Fica nulo enquanto o ticket está aberto. Só tickets classificados podem ser resolvidos, e reabrir limpa o campo.
+- **Painel e formulário (T07)** — mostrar apenas abertos por padrão e oferecer Abertos, Resolvidos e Todos. Retirar “para acompanhar o pedido” do formulário público, usar fundo cinza claro com conteúdo em cartão branco e rejeitar caractere nulo com HTTP 422.
+- **Detalhe (T08)** — o detalhe tem as ações “Marcar como resolvido” e “Reabrir”.
+- **Avaliação (T12)** — comparar acerto, tempo e tokens de Gemini 3.8 Flash, Gemini 3.5 Flash-Lite e GLM-5.3-Flash com os mesmos 50 exemplos fictícios, dentro das cotas gratuitas. GLM-5.3-Flash usa a API de avaliação da NVIDIA. Ricardo revisa os rótulos. [Google](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [NVIDIA](https://build.nvidia.com/z-ai/glm-5-3-flash/apireference)
