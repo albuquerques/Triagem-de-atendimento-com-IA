@@ -4,6 +4,7 @@ x-aplicacao: &aplicacao
     DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-atendimento}:${POSTGRES_PASSWORD:-troque-esta-senha-local}@db:5432/${POSTGRES_DB:-atendimento}"
     DATABASE_TEST_URL: "postgresql+psycopg://${POSTGRES_USER:-atendimento}:${POSTGRES_PASSWORD:-troque-esta-senha-local}@db-teste:5432/atendimento_teste"
     IA_CLIENTE: ${IA_CLIENTE:-falso}
+    WORKER_INTERVALO_CONSULTA_SEGUNDOS: ${WORKER_INTERVALO_CONSULTA_SEGUNDOS:-2}
     WORKER_REAGENDAMENTO_SEGUNDOS: ${WORKER_REAGENDAMENTO_SEGUNDOS:-300}
     IA_TIMEOUT_TOTAL_SEGUNDOS: ${IA_TIMEOUT_TOTAL_SEGUNDOS:-60}
   depends_on:
@@ -51,6 +52,8 @@ services:
     <<: *aplicacao
     profiles: ["worker"]
     command: ["python", "-m", "app.iniciar_worker"]
+    # Permite concluir a reserva em andamento antes de o Compose forçar a saída.
+    stop_grace_period: 310s
 
 volumes:
   postgres:

@@ -1,0 +1,299 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy import event, select
+from sqlalchemy.orm import sessionmaker
+
+from app.config import Configuracao, ler_configuracao
+from app.db.modelos import Classificacao, TentativaIA, Ticket
+from app.formatos import OrigemClassificacao, StatusTicket
+from app.ia.contrato import APIIndisponivel, RespostaInvalida, TempoLimiteIA
+from app.ia.falso import RESPOSTA_PADRAO, ClienteIAFalso
+from app.worker import ciclo, processamento
+from app.worker.fila import reservar_ticket
+
+
+def consultar_resultado(sessoes, ticket_id):
+    with sessoes() as sessao:
+        ticket = sessao.get(Ticket, ticket_id)
+        classificacoes = sessao.scalars(
+            select(Classificacao).where(Classificacao.ticket_id == ticket_id)
+        ).all()
+        chamadas = sessao.execute(
+            select(TentativaIA.resultado, TentativaIA.erro)
+            .where(TentativaIA.ticket_id == ticket_id)
+            .order_by(TentativaIA.id)
+        ).all()
+        return ticket, classificacoes, chamadas
+
+
+@pytest.mark.parametrize("repetir", [False, True])
+def test_classificacao_valida_e_registro_de_cada_chamada(
+    sessoes, criar_ticket, repetir
+):
+    ticket_id = criar_ticket()
+    reserva = reservar_ticket(sessoes)
+    respostas = [RespostaInvalida()] if repetir else []
+
+    processamento.processar_ticket(
+        sessoes, ClienteIAFalso(respostas), Configuracao(), reserva
+    )
+
+    ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert ticket.status == StatusTicket.CLASSIFICADO
+    assert ticket.tentativas == 1
+    (classificacao,) = classificacoes
+    assert classificacao.origem == OrigemClassificacao.IA
+    for campo, valor in RESPOSTA_PADRAO.model_dump().items():
+        assert getattr(classificacao, campo) == valor
+    esperadas = [("resposta_invalida", "RespostaInvalida")] if repetir else []
+    assert chamadas == [*esperadas, ("sucesso", None)]
+
+
+def test_duas_respostas_invalidas_vai_para_revisao(sessoes, criar_ticket):
+    ticket_id = criar_ticket()
+    reserva = reservar_ticket(sessoes)
+    cliente = ClienteIAFalso([RespostaInvalida(), RespostaInvalida()])
+
+    processamento.processar_ticket(sessoes, cliente, Configuracao(), reserva)
+
+    ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert ticket.status == StatusTicket.REVISAO_MANUAL
+    assert ticket.tentativas == 1
+    assert classificacoes == []
+    assert chamadas == [("resposta_invalida", "RespostaInvalida")] * 2
+
+
+@pytest.mark.parametrize(
+    ("falha", "resultado"),
+    [(TempoLimiteIA, "timeout"), (APIIndisponivel, "api_indisponivel")],
+)
+@pytest.mark.parametrize("repetir", [False, True])
+def test_falha_da_api_reagenda_ate_a_terceira_reserva(
+    sessoes, criar_ticket, falha, resultado, repetir
+):
+    ticket_id = criar_ticket()
+    configuracao = Configuracao(worker_reagendamento_segundos=17)
+    agora = datetime.now(UTC)
+    esperadas = []
+
+    for numero in (1, 2, 3):
+        reserva = reservar_ticket(sessoes, agora=agora)
+        respostas = [falha()]
+        if repetir:
+            respostas.insert(0, RespostaInvalida())
+            esperadas.append(("resposta_invalida", "RespostaInvalida"))
+        esperadas.append((resultado, falha.__name__))
+        antes = datetime.now(UTC)
+        processamento.processar_ticket(
+            sessoes, ClienteIAFalso(respostas), configuracao, reserva
+        )
+        depois = datetime.now(UTC)
+
+        ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+        assert ticket.tentativas == numero
+        assert classificacoes == []
+        assert chamadas == esperadas
+        if numero < 3:
+            intervalo = timedelta(seconds=17)
+            assert ticket.status == StatusTicket.PENDENTE
+            assert (
+                antes + intervalo <= ticket.proxima_tentativa_em <= depois + intervalo
+            )
+            agora = ticket.proxima_tentativa_em
+            assert (
+                reservar_ticket(sessoes, agora=agora - timedelta(microseconds=1))
+                is None
+            )
+        else:
+            assert ticket.status == StatusTicket.REVISAO_MANUAL
+            assert reservar_ticket(sessoes, agora=reserva.expira_em) is None
+
+
+@pytest.mark.parametrize("tempo_registro", [0, 4, 7])
+def test_prazo_por_chamada_e_prazo_total(
+    sessoes, criar_ticket, monkeypatch, tempo_registro
+):
+    ticket_id = criar_ticket()
+    reserva = reservar_ticket(sessoes)
+    tempos = []
+    relogio = 100
+    monkeypatch.setattr(processamento, "monotonic", lambda: relogio)
+
+    class ClienteComRelogio(ClienteIAFalso):
+        def classificar(self, mensagem, *, timeout_segundos):
+            nonlocal relogio
+            tempos.append(timeout_segundos)
+            if len(tempos) == 1:
+                relogio += 4
+            return super().classificar(mensagem, timeout_segundos=timeout_segundos)
+
+    @event.listens_for(sessoes, "after_commit", once=True)
+    def contabilizar_tempo_do_registro(_sessao):
+        nonlocal relogio
+        relogio += tempo_registro
+
+    cliente = ClienteComRelogio([RespostaInvalida()])
+    configuracao = Configuracao(ia_timeout_total_segundos=10)
+
+    processamento.processar_ticket(sessoes, cliente, configuracao, reserva)
+
+    ticket, _, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert chamadas[0] == ("resposta_invalida", "RespostaInvalida")
+    if tempo_registro == 7:
+        assert tempos == [5]
+        assert len(chamadas) == 1
+        assert ticket.status == StatusTicket.PENDENTE
+    else:
+        assert tempos == [5, min(5, 6 - tempo_registro)]
+        assert chamadas[1:] == [("sucesso", None)]
+        assert ticket.status == StatusTicket.CLASSIFICADO
+
+
+@pytest.mark.parametrize("respostas", [(), (RespostaInvalida(),)])
+def test_chamada_que_ultrapassa_o_limite_reagenda_sem_repetir(
+    sessoes, criar_ticket, monkeypatch, respostas
+):
+    ticket_id = criar_ticket()
+    reserva = reservar_ticket(sessoes)
+    relogio = 100
+    monkeypatch.setattr(processamento, "monotonic", lambda: relogio)
+
+    class ClienteAtrasado(ClienteIAFalso):
+        def classificar(self, mensagem, *, timeout_segundos):
+            nonlocal relogio
+            relogio += timeout_segundos + 1
+            return super().classificar(mensagem, timeout_segundos=timeout_segundos)
+
+    processamento.processar_ticket(
+        sessoes, ClienteAtrasado(respostas), Configuracao(), reserva
+    )
+
+    ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert ticket.status == StatusTicket.PENDENTE
+    assert classificacoes == []
+    assert chamadas == [("timeout", "TempoLimiteIA")]
+
+
+def test_correcao_manual_pode_confirmar_enquanto_ia_classifica(
+    sessoes, banco_worker, criar_ticket
+):
+    ticket_id = criar_ticket()
+    reserva = reservar_ticket(sessoes)
+    sessoes_manual = sessionmaker(banco_worker)
+
+    class ClienteComCorrecaoManual(ClienteIAFalso):
+        def classificar(self, mensagem, *, timeout_segundos):
+            assert reservar_ticket(sessoes_manual) is None
+            with sessoes_manual.begin() as sessao:
+                ticket = sessao.get(Ticket, ticket_id, with_for_update=True)
+                assert ticket.tentativas == 1
+                ticket.status = StatusTicket.CLASSIFICADO
+                sessao.add(
+                    Classificacao(
+                        ticket_id=ticket.id,
+                        origem=OrigemClassificacao.MANUAL,
+                        categoria=RESPOSTA_PADRAO.categoria,
+                        prioridade=RESPOSTA_PADRAO.prioridade,
+                        assunto="Assunto corrigido",
+                    )
+                )
+            return super().classificar(mensagem, timeout_segundos=timeout_segundos)
+
+    processamento.processar_ticket(
+        sessoes, ClienteComCorrecaoManual(), Configuracao(), reserva
+    )
+
+    ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert ticket.status == StatusTicket.CLASSIFICADO
+    (classificacao,) = classificacoes
+    assert classificacao.origem == OrigemClassificacao.MANUAL
+    assert classificacao.assunto == "Assunto corrigido"
+    assert chamadas == [("sucesso", None)]
+
+
+@pytest.mark.parametrize("reservar_de_novo", [False, True])
+def test_resposta_de_reserva_vencida_so_registra_a_chamada(
+    sessoes, criar_ticket, reservar_de_novo
+):
+    ticket_id = criar_ticket()
+    passado = datetime.now(UTC) - timedelta(minutes=5, seconds=1)
+    reserva = reservar_ticket(sessoes, agora=passado)
+    mais_recente = reservar_ticket(sessoes) if reservar_de_novo else reserva
+
+    processamento.processar_ticket(sessoes, ClienteIAFalso(), Configuracao(), reserva)
+
+    ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert ticket.status == StatusTicket.PENDENTE
+    assert ticket.tentativas == mais_recente.tentativa
+    assert ticket.proxima_tentativa_em == mais_recente.expira_em
+    assert classificacoes == []
+    assert chamadas == [("sucesso", None)]
+
+
+def test_terceira_reserva_vigente_pode_classificar(sessoes, criar_ticket):
+    ticket_id = criar_ticket()
+    agora = datetime.now(UTC)
+    primeira = reservar_ticket(sessoes, agora=agora - timedelta(minutes=10))
+    segunda = reservar_ticket(sessoes, agora=primeira.expira_em)
+    terceira = reservar_ticket(sessoes, agora=segunda.expira_em)
+
+    processamento.processar_ticket(sessoes, ClienteIAFalso(), Configuracao(), terceira)
+
+    ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
+    assert ticket.status == StatusTicket.CLASSIFICADO
+    assert ticket.tentativas == 3
+    assert len(classificacoes) == 1
+    assert chamadas == [("sucesso", None)]
+
+
+def test_ciclo_espera_apos_falha_e_processa_o_ticket_seguinte(
+    sessoes, criar_ticket, monkeypatch, caplog
+):
+    primeiro, segundo = criar_ticket(), criar_ticket()
+    relogio = 100
+    chamadas = 0
+    parar = False
+    monkeypatch.setattr(ciclo, "monotonic", lambda: relogio)
+
+    def esperar(segundos):
+        nonlocal relogio
+        relogio += segundos
+
+    monkeypatch.setattr(ciclo, "sleep", esperar)
+
+    class ClienteComFalhaInesperada(ClienteIAFalso):
+        def classificar(self, mensagem, *, timeout_segundos):
+            nonlocal chamadas, parar
+            chamadas += 1
+            if chamadas == 1:
+                raise RuntimeError("Falha inesperada")
+            parar = True
+            return super().classificar(mensagem, timeout_segundos=timeout_segundos)
+
+    ciclo.executar_worker(
+        sessoes,
+        ClienteComFalhaInesperada(),
+        Configuracao(worker_intervalo_consulta_segundos=3),
+        lambda: parar,
+    )
+
+    ticket_com_falha, classificacoes, registros = consultar_resultado(sessoes, primeiro)
+    assert ticket_com_falha.status == StatusTicket.PENDENTE
+    assert classificacoes == []
+    assert registros == [("erro_inesperado", "RuntimeError")]
+    assert f"Falha ao processar o ticket {primeiro}" in caplog.text
+    ticket_classificado, _, registros = consultar_resultado(sessoes, segundo)
+    assert ticket_classificado.status == StatusTicket.CLASSIFICADO
+    assert registros == [("sucesso", None)]
+    assert relogio == 103
+
+
+def test_intervalo_de_consulta_configuravel(monkeypatch):
+    assert Configuracao().worker_intervalo_consulta_segundos == 2
+    monkeypatch.setenv("WORKER_INTERVALO_CONSULTA_SEGUNDOS", "7")
+    assert ler_configuracao().worker_intervalo_consulta_segundos == 7
+    monkeypatch.setenv("WORKER_INTERVALO_CONSULTA_SEGUNDOS", "0")
+    with pytest.raises(ValidationError, match="worker_intervalo_consulta_segundos"):
+        ler_configuracao()

@@ -1,0 +1,43 @@
+"""Consulta contínua à fila e encerramento entre tickets."""
+
+import logging
+from collections.abc import Callable
+from time import monotonic, sleep
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.config import Configuracao
+from app.ia.contrato import ClienteIA
+from app.worker.fila import reservar_ticket
+from app.worker.processamento import processar_ticket
+
+logger = logging.getLogger(__name__)
+
+
+def executar_worker(
+    sessoes: sessionmaker[Session],
+    cliente: ClienteIA,
+    configuracao: Configuracao,
+    parar: Callable[[], bool],
+) -> None:
+    while not parar():
+        reserva = None
+        try:
+            reserva = reservar_ticket(sessoes)
+            if reserva is not None:
+                processar_ticket(sessoes, cliente, configuracao, reserva)
+                continue
+        except Exception:
+            if reserva is None:
+                logger.exception("Falha ao consultar a fila de tickets")
+            else:
+                logger.exception("Falha ao processar o ticket %s", reserva.ticket_id)
+
+        proxima_consulta = monotonic() + configuracao.worker_intervalo_consulta_segundos
+        # O tratador de sinais só altera uma variável. A espera consulta essa
+        # variável em intervalos curtos, mesmo com um intervalo de fila longo.
+        while not parar():
+            restante = proxima_consulta - monotonic()
+            if restante <= 0:
+                break
+            sleep(min(restante, 0.25))
