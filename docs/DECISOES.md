@@ -2,7 +2,9 @@
 
 - **Banco e servidor** — SQLAlchemy usa Psycopg 3 em modo síncrono para acessar o PostgreSQL. Uvicorn serve o FastAPI.
 - **Worktrees em paralelo** — `API_PORT`, `POSTGRES_PORT` e `POSTGRES_TEST_PORT` controlam as portas no host e têm padrões de 8000, 5432 e 5433. Use portas distintas e um nome de projeto Compose distinto por worktree para isolar serviços e volumes.
-- **Formulários e testes HTTP** — `python-multipart` é uma dependência da aplicação para ler formulários. `httpx2` fica nas dependências de desenvolvimento para os testes HTTP.
+- **Frontend da v1** — React, TypeScript, Vite, Tailwind e shadcn/ui em `frontend/`, criada pelo terminal 2 na primeira tarefa da v0.2. Next.js e Redux ficam fora do escopo.
+- **API e entrega das telas** — o FastAPI recebe e devolve JSON em `/api`. No Docker, ele serve o build do React no mesmo endereço. Em desenvolvimento, o Vite usa proxy para `/api` e uma porta configurável por worktree. `httpx2` permanece nas dependências de desenvolvimento para testes HTTP da API.
+- **Chave da IA** — somente o backend lê a chave. Mantenha a chave fora das variáveis do Vite, do código do frontend e do build do React.
 - **IA na v0.1** — entregar a interface e o cliente falso. A escolha do provedor e do modelo fica para a v0.3, antes da integração com a IA real.
 - **Reserva e tentativas** — o worker reserva um ticket pendente e elegível com `FOR UPDATE SKIP LOCKED`. Na mesma transação, incrementa `tickets.tentativas` e adianta `proxima_tentativa_em` em cinco minutos. Cada reserva consome uma tentativa, mesmo se o worker cair antes de chamar a IA. Uma repetição imediata na mesma reserva consome tempo e gera um registro de chamada.
 - **Reserva vencida** — ao vencer a reserva, o ticket fica elegível novamente se tiver tentativas disponíveis. Quando já consumiu as três tentativas, o ticket pendente vai para `revisao_manual` sem nova reserva nem chamada à IA. A última reserva ainda pode concluir uma classificação válida enquanto estiver vigente.
