@@ -12,7 +12,8 @@ export const CHAVES_DE_PORTA = ["FRONTEND_PORT", "API_PORT"] as const
 export type ChaveDePorta = (typeof CHAVES_DE_PORTA)[number]
 export type Portas = { frontend: number; api: number }
 
-const LINHA = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/
+const LINHA = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*)$/
+const FIM_DE_LINHA = /\r\n|\r|\n/
 
 /** Aplica as mesmas regras do Compose: aspas delimitam o valor e `#` depois de
  * espaço começa um comentário. */
@@ -25,11 +26,12 @@ function valorDaLinha(bruto: string): string {
   return texto.split(/\s+#/, 1)[0].trim()
 }
 
-/** Lê do texto de um .env apenas as chaves de porta. */
+/** Lê do texto de um .env apenas as chaves de porta. Aceita LF e CRLF, porque o
+ * arquivo pode vir de um editor do Windows e o Compose lê as duas escritas. */
 export function lerPortasDoEnv(texto: string): Partial<Record<ChaveDePorta, string>> {
   const encontradas: Partial<Record<ChaveDePorta, string>> = {}
 
-  for (const linha of texto.split("\n")) {
+  for (const linha of texto.split(FIM_DE_LINHA)) {
     const par = LINHA.exec(linha)
     if (!par) continue
 
@@ -40,6 +42,8 @@ export function lerPortasDoEnv(texto: string): Partial<Record<ChaveDePorta, stri
   return encontradas
 }
 
+/** Interpolação do Compose, como `${PORTA:-8002}`, não é resolvida aqui: o valor
+ * não é um número e a porta cai no padrão, de forma visível nos testes. */
 function numeroDaPorta(bruto: string | undefined, padrao: number): number {
   const texto = bruto?.trim()
   if (!texto || !/^\d+$/.test(texto)) return padrao

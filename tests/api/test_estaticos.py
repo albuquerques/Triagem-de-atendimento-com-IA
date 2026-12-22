@@ -99,3 +99,28 @@ def test_build_configuravel_por_variavel(monkeypatch, tmp_path):
     monkeypatch.setenv("FRONTEND_BUILD", str(tmp_path))
 
     assert diretorio_do_build() == tmp_path.resolve()
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PUT", "PATCH", "DELETE"])
+def test_tela_nao_atende_metodo_de_escrita(app_com_telas, requisitar, metodo):
+    """Uma tela só responde a navegação: escrever nela é erro, não HTML."""
+    resposta = requisitar(app_com_telas, metodo, "/painel/42")
+
+    assert resposta.status_code == 405
+    assert resposta.headers["content-type"].startswith("application/json")
+    assert resposta.headers["allow"] == "GET, HEAD"
+
+
+@pytest.mark.parametrize("metodo", ["GET", "HEAD"])
+def test_tela_continua_atendendo_navegacao(app_com_telas, requisitar, metodo):
+    resposta = requisitar(app_com_telas, metodo, "/painel/42")
+
+    assert resposta.status_code == 200
+    assert resposta.headers["content-type"].startswith("text/html")
+
+
+def test_metodo_de_escrita_em_rota_da_api_segue_como_json(app_com_telas, requisitar):
+    resposta = requisitar(app_com_telas, "POST", "/api/inexistente")
+
+    assert resposta.status_code == 404
+    assert resposta.headers["content-type"].startswith("application/json")

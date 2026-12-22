@@ -74,3 +74,29 @@ describe("escrita do .env aceita pelo Compose", () => {
     expect(lerPortasDoEnv("POSTGRES_PORT=5442\nAPI_PORTA=9999")).toEqual({})
   })
 })
+
+describe("fim de linha do arquivo", () => {
+  const PORTAS = ["API_PORT=8002", "FRONTEND_PORT=5175"]
+
+  it.each([
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+    ["CR", "\r"],
+  ])("mantém as duas portas com %s", (_nome, quebra) => {
+    const env = PORTAS.join(quebra) + quebra
+
+    expect(resolverPortas({}, env)).toEqual({ frontend: 5175, api: 8002 })
+  })
+
+  it("mantém as duas portas com CRLF, aspas e comentário juntos", () => {
+    const env = 'API_PORT="8002" # Terminal 2\r\nFRONTEND_PORT=5175 # Terminal 2\r\n'
+
+    expect(resolverPortas({}, env)).toEqual({ frontend: 5175, api: 8002 })
+  })
+
+  it("não resolve interpolação do Compose e cai no padrão de forma visível", () => {
+    const portas = resolverPortas({}, "API_PORT=${PORTA_API_LOCAL:-8002}\n")
+
+    expect(portas.api).toBe(PORTA_API_PADRAO)
+  })
+})

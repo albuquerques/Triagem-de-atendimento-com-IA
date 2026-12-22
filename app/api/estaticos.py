@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 RAIZ_DO_PROJETO = Path(__file__).resolve().parents[2]
 BUILD_PADRAO = RAIZ_DO_PROJETO / "frontend" / "dist"
 PREFIXOS_SEM_TELAS = ("/api", "/assets")
+METODOS_DE_LEITURA = frozenset({"GET", "HEAD"})
 
 
 def diretorio_do_build() -> Path:
@@ -48,6 +49,15 @@ def registrar_build_do_frontend(app: FastAPI, build: Path) -> bool:
         caminho = pedido.url.path
         if not _e_caminho_de_tela(caminho):
             return JSONResponse({"detail": excecao.detail}, status_code=404)
+
+        # Uma tela só responde a navegação. Sem isto, um POST a um caminho da SPA
+        # receberia 200 e HTML, em vez do erro que a API devolve.
+        if pedido.method not in METODOS_DE_LEITURA:
+            return JSONResponse(
+                {"detail": "Method Not Allowed"},
+                status_code=405,
+                headers={"Allow": ", ".join(sorted(METODOS_DE_LEITURA))},
+            )
 
         arquivo = (build / caminho.lstrip("/")).resolve()
         if arquivo.is_relative_to(build) and arquivo.is_file():
