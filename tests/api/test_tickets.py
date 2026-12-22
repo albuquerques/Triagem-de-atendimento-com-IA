@@ -120,6 +120,24 @@ def test_aceita_os_campos_no_tamanho_maximo(app_da_api, enviar, sessao):
     assert len(ticket.mensagem) == MENSAGEM_MAXIMA
 
 
+def test_o_limite_conta_pontos_de_codigo(app_da_api, enviar, sessao):
+    """A tela conta do mesmo jeito: um emoji é um caractere dos dois lados."""
+    no_limite = "m" * (MENSAGEM_MAXIMA - 1) + "\N{SLIGHTLY SMILING FACE}"
+
+    aceito = enviar(app_da_api, "/api/tickets", json={**ENVIO, "mensagem": no_limite})
+    recusado = enviar(
+        app_da_api, "/api/tickets", json={**ENVIO, "mensagem": f"m{no_limite}"}
+    )
+
+    assert aceito.status_code == 201
+    assert recusado.status_code == 422
+    assert recusado.json()["erros"] == [
+        {"campo": "mensagem", "mensagem": f"Use no máximo {MENSAGEM_MAXIMA} caracteres."}
+    ]
+    (ticket,) = tickets_gravados(sessao)
+    assert ticket.mensagem == no_limite
+
+
 @pytest.mark.parametrize(
     ("alteracao", "campo", "mensagem"),
     [

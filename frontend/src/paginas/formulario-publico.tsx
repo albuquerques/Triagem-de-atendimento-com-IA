@@ -20,8 +20,10 @@ import { ErroDaApi } from "@/api/cliente"
 import { MENSAGEM_MAXIMA } from "@/api/limites"
 import {
   CAMPOS,
+  contarCaracteres,
   criarTicket,
   separarErrosDaApi,
+  textoEnviado,
   validarEnvio,
   type CampoDoEnvio,
   type EnvioDeTicket,
@@ -37,6 +39,13 @@ const VAZIO: EnvioDeTicket = { nome: "", email: "", mensagem: "" }
 
 const FALHA_NO_ENVIO =
   "Não foi possível enviar a sua mensagem agora. O texto continua aqui; tente novamente."
+
+// O preset marca o campo inválido com a borda e o anel vermelhos, que valem
+// tanto com foco quanto sem ele: com mais de um campo inválido, o foco some no
+// meio dos iguais. A variante composta tem especificidade maior e devolve o
+// azul do foco por cima do estado inválido, como o guia pede para o foco.
+const FOCO_EM_CAMPO_INVALIDO =
+  "aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50"
 
 function semOErroDe(erros: ErrosPorCampo, campo: CampoDoEnvio): ErrosPorCampo {
   const restantes = { ...erros }
@@ -189,7 +198,9 @@ export function FormularioPublico() {
     }
   }
 
-  const escritos = valores.mensagem.length
+  // A contagem segue o que será enviado: pontos de código, sem o espaço das
+  // extremidades, igual ao limite que a API aplica.
+  const escritos = contarCaracteres(textoEnviado(valores.mensagem))
 
   if (criado) {
     return (
@@ -208,7 +219,11 @@ export function FormularioPublico() {
 
       <form className="mt-8 grid gap-6" onSubmit={enviar} noValidate>
         <Campo id={idDoCampo("nome")} rotulo="Nome" erro={erros.nome}>
-          <Input {...atributos("nome")} autoComplete="name" className="h-10" />
+          <Input
+            {...atributos("nome")}
+            autoComplete="name"
+            className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
+          />
         </Campo>
 
         <Campo id={idDoCampo("email")} rotulo="E-mail" erro={erros.email}>
@@ -216,7 +231,7 @@ export function FormularioPublico() {
             {...atributos("email")}
             type="email"
             autoComplete="email"
-            className="h-10"
+            className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
           />
         </Campo>
 
@@ -239,7 +254,11 @@ export function FormularioPublico() {
         >
           {/* `field-sizing-content` do preset ignora `rows`, então a altura
               inicial vem da classe. */}
-          <Textarea {...atributos("mensagem")} rows={8} className="min-h-40" />
+          <Textarea
+            {...atributos("mensagem")}
+            rows={8}
+            className={`min-h-40 ${FOCO_EM_CAMPO_INVALIDO}`}
+          />
         </Campo>
 
         {falha ? (

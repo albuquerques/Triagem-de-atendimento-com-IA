@@ -35,14 +35,28 @@ export function limiteDoCampo(campo: CampoDoEnvio): string {
   return `Use no máximo ${LIMITES[campo]} caracteres.`
 }
 
+/** Conta pontos de código, como o `len` do Python que a API usa. O `.length`
+ * conta unidades UTF-16 e cobraria dois caracteres por emoji, bloqueando na
+ * tela uma mensagem que a API aceita. */
+export function contarCaracteres(texto: string): number {
+  return [...texto].length
+}
+
+/** O envio manda o texto sem o espaço das extremidades, então a contagem e o
+ * limite valem sobre o texto já normalizado. */
+export function textoEnviado(valor: string): string {
+  return valor.trim()
+}
+
 export function validarEnvio(valores: EnvioDeTicket): ErrosPorCampo {
   const erros: ErrosPorCampo = {}
 
   for (const campo of CAMPOS) {
-    const valor = valores[campo].trim()
+    const valor = textoEnviado(valores[campo])
 
     if (!valor) erros[campo] = PEDIDOS[campo]
-    else if (valor.length > LIMITES[campo]) erros[campo] = limiteDoCampo(campo)
+    else if (contarCaracteres(valor) > LIMITES[campo])
+      erros[campo] = limiteDoCampo(campo)
     else if (campo === "email" && !EMAIL.test(valor))
       erros.email = EMAIL_INVALIDO
   }
@@ -75,9 +89,9 @@ export async function criarTicket(envio: EnvioDeTicket): Promise<TicketCriado> {
   return pedirJson<TicketCriado>("/tickets", {
     method: "POST",
     body: JSON.stringify({
-      nome: envio.nome.trim(),
-      email: envio.email.trim(),
-      mensagem: envio.mensagem.trim(),
+      nome: textoEnviado(envio.nome),
+      email: textoEnviado(envio.email),
+      mensagem: textoEnviado(envio.mensagem),
     }),
   })
 }

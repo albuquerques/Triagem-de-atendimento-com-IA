@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { EMAIL_MAXIMO, MENSAGEM_MAXIMA, NOME_MAXIMO } from "./limites"
 import {
+  contarCaracteres,
   criarTicket,
   separarErrosDaApi,
   validarEnvio,
@@ -53,6 +54,25 @@ describe("validação do envio", () => {
       email: `Use no máximo ${EMAIL_MAXIMO} caracteres.`,
       mensagem: `Use no máximo ${MENSAGEM_MAXIMA} caracteres.`,
     })
+  })
+
+  it("conta pontos de código, como a API, e não unidades UTF-16", () => {
+    // O emoji ocupa duas unidades UTF-16 e um ponto de código, que é o que o
+    // `len` do Python conta do outro lado.
+    expect(contarCaracteres("🙂")).toBe(1)
+    expect("🙂".length).toBe(2)
+
+    const noLimite = `${"m".repeat(MENSAGEM_MAXIMA - 1)}🙂`
+    expect(validarEnvio({ ...ENVIO, mensagem: noLimite })).toEqual({})
+    expect(validarEnvio({ ...ENVIO, mensagem: `m${noLimite}` }).mensagem).toBe(
+      `Use no máximo ${MENSAGEM_MAXIMA} caracteres.`
+    )
+  })
+
+  it("mede o texto sem o espaço das extremidades, como o envio", () => {
+    const mensagem = `  ${"m".repeat(MENSAGEM_MAXIMA)}  `
+
+    expect(validarEnvio({ ...ENVIO, mensagem })).toEqual({})
   })
 
   it("recusa um e-mail sem arroba ou sem domínio", () => {
