@@ -1,0 +1,215 @@
+import asyncio
+import json
+import traceback
+
+import httpx
+import pytest
+from google import genai
+
+from app.config import Configuracao, ler_configuracao
+from app.ia.contrato import APIIndisponivel, RespostaInvalida, TempoLimiteIA
+from app.ia.falso import ClienteIAFalso
+from app.ia.gemini import ClienteIAGemini, UsoTokens
+from app.ia.prompt import PROMPT_CLASSIFICACAO, VERSAO_PROMPT
+from app.iniciar_worker import criar_cliente_ia
+
+CHAVE_FICTICIA = "chave-ficticia-t11"
+MENSAGEM = "Minha assinatura foi cobrada duas vezes."
+CLASSIFICACAO = {
+    "categoria": "financeiro",
+    "prioridade": "alta",
+    "assunto": "Cobrança duplicada",
+    "resposta_sugerida": "Vamos verificar a cobrança.",
+}
+METADADOS = {
+    "promptTokenCount": 40,
+    "candidatesTokenCount": 20,
+    "thoughtsTokenCount": 10,
+    "totalTokenCount": 70,
+}
+
+
+def resposta_gemini(texto, **candidato):
+    return httpx.Response(
+        200,
+        json={
+            "candidates": [
+                {
+                    "finishReason": "STOP",
+                    "content": {"role": "model", "parts": [{"text": texto}]},
+                    **candidato,
+                }
+            ],
+            "usageMetadata": METADADOS,
+        },
+    )
+
+
+@pytest.fixture
+def transporte_falso(monkeypatch):
+    cliente_sdk = genai.Client
+    requisicoes = []
+
+    def configurar(*respostas):
+        fila = iter(respostas)
+
+        async def responder(requisicao):
+            requisicoes.append(requisicao)
+            resposta = next(fila)
+            if isinstance(resposta, Exception):
+                raise resposta
+            if callable(resposta):
+                return await resposta()
+            return resposta
+
+        def com_transporte_falso(*, http_options, **kwargs):
+            http_options.async_client_args["transport"] = httpx.MockTransport(responder)
+            return cliente_sdk(http_options=http_options, **kwargs)
+
+        monkeypatch.setattr(genai, "Client", com_transporte_falso)
+        return requisicoes
+
+    return configurar
+
+
+@pytest.fixture
+def cliente():
+    return ClienteIAGemini(modelo="gemini-3.8-flash", chave_api=CHAVE_FICTICIA)
+
+
+def test_env_seleciona_cliente_e_modelo(monkeypatch, transporte_falso):
+    assert Configuracao().ia_modelo == "gemini-3.8-flash"
+    assert isinstance(criar_cliente_ia(Configuracao()), ClienteIAFalso)
+
+    monkeypatch.setenv("IA_CLIENTE", "gemini")
+    monkeypatch.setenv("IA_MODELO", "gemini-modelo-ficticio")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    configuracao = ler_configuracao()
+    assert configuracao.ia_modelo == "gemini-modelo-ficticio"
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        criar_cliente_ia(configuracao)
+
+    monkeypatch.setenv("GEMINI_API_KEY", CHAVE_FICTICIA)
+    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO)))
+    cliente = criar_cliente_ia(configuracao)
+    resultado = cliente.classificar(MENSAGEM, timeout_segundos=2)
+
+    assert resultado.modelo == "gemini-modelo-ficticio"
+    (requisicao,) = requisicoes
+    assert requisicao.url.path.endswith(
+        "/models/gemini-modelo-ficticio:generateContent"
+    )
+
+
+def test_classifica_com_schema_estruturado_e_registra_tokens(cliente, transporte_falso):
+    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO)))
+
+    classificacao = cliente.classificar(MENSAGEM, timeout_segundos=2.5)
+
+    assert classificacao.model_dump(mode="json") == {
+        **CLASSIFICACAO,
+        "modelo": "gemini-3.8-flash",
+        "versao_prompt": VERSAO_PROMPT,
+    }
+    assert cliente.ultimo_uso_tokens == UsoTokens(40, 20, 10, 70)
+    (requisicao,) = requisicoes
+    assert requisicao.url.path.endswith("/models/gemini-3.8-flash:generateContent")
+    assert requisicao.headers["x-goog-api-key"] == CHAVE_FICTICIA
+    assert CHAVE_FICTICIA not in str(requisicao.url)
+    assert requisicao.extensions["timeout"]["read"] == 2.5
+    corpo = json.loads(requisicao.content)
+    assert corpo["contents"][0]["parts"][0]["text"] == MENSAGEM
+    assert corpo["systemInstruction"]["parts"][0]["text"] == PROMPT_CLASSIFICACAO
+    config = corpo["generationConfig"]
+    assert config["responseMimeType"] == "application/json"
+    assert set(config["responseJsonSchema"]["required"]) == set(CLASSIFICACAO)
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        resposta_gemini("JSON inválido"),
+        resposta_gemini(json.dumps({**CLASSIFICACAO, "prioridade": "urgente"})),
+        resposta_gemini(json.dumps({**CLASSIFICACAO, "assunto": "   "})),
+        resposta_gemini(
+            json.dumps({**CLASSIFICACAO, "modelo": "informado pelo cliente"})
+        ),
+        resposta_gemini(
+            json.dumps(CLASSIFICACAO),
+            finishReason="CONTINUATION",
+            continuationToken="dDEy",
+        ),
+        httpx.Response(200, json={"usageMetadata": METADADOS}),
+    ],
+)
+def test_resposta_invalida_preserva_tokens_sem_segunda_chamada(
+    cliente, transporte_falso, resposta
+):
+    requisicoes = transporte_falso(resposta)
+
+    with pytest.raises(RespostaInvalida):
+        cliente.classificar(MENSAGEM, timeout_segundos=2)
+
+    assert len(requisicoes) == 1
+    assert cliente.ultimo_uso_tokens == UsoTokens(40, 20, 10, 70)
+
+
+@pytest.mark.parametrize(
+    ("codigo", "status", "erro"),
+    [
+        (429, "RESOURCE_EXHAUSTED", APIIndisponivel),
+        (503, "UNAVAILABLE", APIIndisponivel),
+        (408, "DEADLINE_EXCEEDED", TempoLimiteIA),
+        (504, "DEADLINE_EXCEEDED", TempoLimiteIA),
+    ],
+)
+def test_mapeia_erro_http_sem_repetir_ou_expor_detalhes(
+    cliente, transporte_falso, codigo, status, erro
+):
+    requisicoes = transporte_falso(
+        resposta_gemini(json.dumps(CLASSIFICACAO)),
+        httpx.Response(
+            codigo,
+            json={
+                "error": {"code": codigo, "status": status, "message": CHAVE_FICTICIA}
+            },
+        ),
+    )
+    cliente.classificar(MENSAGEM, timeout_segundos=2)
+
+    with pytest.raises(erro) as falha:
+        cliente.classificar(MENSAGEM, timeout_segundos=2)
+
+    assert type(falha.value) is erro
+    assert CHAVE_FICTICIA not in "".join(traceback.format_exception(falha.value))
+    assert len(requisicoes) == 2
+    assert cliente.ultimo_uso_tokens is None
+
+
+@pytest.mark.parametrize(
+    ("falha", "erro"),
+    [
+        (httpx.ConnectError("rede"), APIIndisponivel),
+        (httpx.ReadTimeout("prazo"), TempoLimiteIA),
+    ],
+)
+def test_mapeia_erro_de_transporte_sem_repetir(cliente, transporte_falso, falha, erro):
+    requisicoes = transporte_falso(falha)
+
+    with pytest.raises(erro) as capturado:
+        cliente.classificar(MENSAGEM, timeout_segundos=2)
+
+    assert type(capturado.value) is erro
+    assert len(requisicoes) == 1
+
+
+def test_timeout_total_cancela_requisicao(cliente, transporte_falso):
+    async def resposta_lenta():
+        await asyncio.sleep(10)
+
+    requisicoes = transporte_falso(resposta_lenta)
+
+    with pytest.raises(TempoLimiteIA):
+        cliente.classificar(MENSAGEM, timeout_segundos=0.25)
+
+    assert len(requisicoes) == 1
