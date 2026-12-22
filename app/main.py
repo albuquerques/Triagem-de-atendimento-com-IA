@@ -17,4 +17,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Triagem de Atendimento", version="0.1.0", lifespan=lifespan)
 app.include_router(roteador)
+
+
+@app.get("/health", include_in_schema=False)
+def verificar_processo() -> dict[str, str]:
+    """Sonda de infraestrutura mantida desde a v0.1. A rota da API é /api/saude."""
+    return {"status": "ok"}
+
+
 app.state.telas_publicadas = registrar_build_do_frontend(app, diretorio_do_build())

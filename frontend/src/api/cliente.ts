@@ -13,13 +13,25 @@ export class ErroDaApi extends Error {
   }
 }
 
+/** Preserva os cabeçalhos recebidos, inclusive como Headers ou lista de pares,
+ * e só completa o tipo de conteúdo quando ele não veio. */
+function montarCabecalhos(recebidos: HeadersInit | undefined): Headers {
+  const cabecalhos = new Headers(recebidos)
+
+  if (!cabecalhos.has("Content-Type")) {
+    cabecalhos.set("Content-Type", "application/json")
+  }
+
+  return cabecalhos
+}
+
 export async function pedirJson<T>(
   caminho: string,
   init?: RequestInit
 ): Promise<T> {
   const resposta = await fetch(`${BASE_DA_API}${caminho}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: montarCabecalhos(init?.headers),
   })
 
   if (!resposta.ok) {

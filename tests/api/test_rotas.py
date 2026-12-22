@@ -28,3 +28,12 @@ def test_o_roteador_nao_expoe_rotas_fora_do_prefixo(app_sem_telas, pedir, caminh
 def test_o_app_do_uvicorn_registra_a_api(pedir):
     """Garante a ligação feita em app/main.py, com build publicado ou não."""
     assert pedir(app, "/api/saude").json() == {"status": "ok"}
+
+
+def test_sonda_de_infraestrutura_continua_em_json(pedir):
+    """A sonda da v0.1 não pode virar tela quando o build está publicado."""
+    resposta = pedir(app, "/health")
+
+    assert resposta.status_code == 200
+    assert resposta.headers["content-type"].startswith("application/json")
+    assert resposta.json() == {"status": "ok"}

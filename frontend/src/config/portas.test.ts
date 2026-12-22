@@ -46,3 +46,31 @@ describe("portas por worktree", () => {
     })
   })
 })
+
+describe("escrita do .env aceita pelo Compose", () => {
+  it.each([
+    ['API_PORT="8002"', 8002],
+    ["API_PORT='8002'", 8002],
+    ["API_PORT=8002 # Terminal 2", 8002],
+    ['API_PORT="8002" # Terminal 2', 8002],
+    ["export API_PORT=8002", 8002],
+    ["  API_PORT = 8002  ", 8002],
+  ])("lê a porta de %j", (linha, esperado) => {
+    expect(resolverPortas({}, linha).api).toBe(esperado)
+  })
+
+  it.each([
+    ["API_PORT=", PORTA_API_PADRAO],
+    ["API_PORT=oito-mil", PORTA_API_PADRAO],
+    ["API_PORT=70000", PORTA_API_PADRAO],
+    ["API_PORT=-1", PORTA_API_PADRAO],
+    ["API_PORT=80 02", PORTA_API_PADRAO],
+    ["# API_PORT=8002", PORTA_API_PADRAO],
+  ])("volta ao padrão em %j", (linha, esperado) => {
+    expect(resolverPortas({}, linha).api).toBe(esperado)
+  })
+
+  it("não confunde chaves parecidas", () => {
+    expect(lerPortasDoEnv("POSTGRES_PORT=5442\nAPI_PORTA=9999")).toEqual({})
+  })
+})

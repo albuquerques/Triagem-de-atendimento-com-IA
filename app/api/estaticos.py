@@ -2,22 +2,34 @@
 
 No Docker o build fica em `frontend/dist`. Sem build publicado, apenas as rotas
 JSON respondem, o que mantém o desenvolvimento com o servidor do Vite.
+
+As telas entram por um tratador de 404, e não por uma rota coringa, para que as
+rotas da API e suas variantes mantenham o mesmo comportamento com e sem build:
+só um caminho que a API não reconhece cai no `index.html`.
 """
 
 from os import environ
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 RAIZ_DO_PROJETO = Path(__file__).resolve().parents[2]
 BUILD_PADRAO = RAIZ_DO_PROJETO / "frontend" / "dist"
+PREFIXOS_SEM_TELAS = ("/api", "/assets")
 
 
 def diretorio_do_build() -> Path:
     configurado = environ.get("FRONTEND_BUILD")
     return Path(configurado).resolve() if configurado else BUILD_PADRAO
+
+
+def _e_caminho_de_tela(caminho: str) -> bool:
+    return not any(
+        caminho == prefixo or caminho.startswith(f"{prefixo}/")
+        for prefixo in PREFIXOS_SEM_TELAS
+    )
 
 
 def registrar_build_do_frontend(app: FastAPI, build: Path) -> bool:
@@ -31,13 +43,14 @@ def registrar_build_do_frontend(app: FastAPI, build: Path) -> bool:
     if ativos.is_dir():
         app.mount("/assets", StaticFiles(directory=ativos), name="ativos")
 
-    @app.get("/{caminho:path}", include_in_schema=False)
-    def entregar_telas(caminho: str) -> FileResponse:
-        if caminho == "api" or caminho.startswith("api/"):
-            raise HTTPException(status_code=404, detail="Rota não encontrada.")
+    @app.exception_handler(404)
+    async def entregar_telas(pedido: Request, excecao: HTTPException) -> Response:
+        caminho = pedido.url.path
+        if not _e_caminho_de_tela(caminho):
+            return JSONResponse({"detail": excecao.detail}, status_code=404)
 
-        arquivo = (build / caminho).resolve()
-        if caminho and arquivo.is_relative_to(build) and arquivo.is_file():
+        arquivo = (build / caminho.lstrip("/")).resolve()
+        if arquivo.is_relative_to(build) and arquivo.is_file():
             return FileResponse(arquivo)
 
         return FileResponse(indice)
