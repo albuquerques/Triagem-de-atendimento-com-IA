@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  PORTA_API_PADRAO,
+  PORTA_FRONTEND_PADRAO,
+  lerPortasDoEnv,
+  resolverPortas,
+} from "./portas"
+
+const ENV_DO_WORKTREE = `
+COMPOSE_PROJECT_NAME=triagem-t2
+API_PORT=8002
+FRONTEND_PORT=5175
+POSTGRES_PASSWORD=troque-esta-senha-local
+IA_CLIENTE=falso
+`
+
+describe("portas por worktree", () => {
+  it("usa os padrões sem .env e sem variáveis de ambiente", () => {
+    expect(resolverPortas({})).toEqual({
+      frontend: PORTA_FRONTEND_PADRAO,
+      api: PORTA_API_PADRAO,
+    })
+  })
+
+  it("lê as portas do .env do backend", () => {
+    expect(resolverPortas({}, ENV_DO_WORKTREE)).toEqual({ frontend: 5175, api: 8002 })
+  })
+
+  it("dá precedência ao ambiente do processo", () => {
+    const portas = resolverPortas({ FRONTEND_PORT: "5180" }, ENV_DO_WORKTREE)
+
+    expect(portas).toEqual({ frontend: 5180, api: 8002 })
+  })
+
+  it("ignora valores inválidos e volta ao padrão", () => {
+    const portas = resolverPortas({ FRONTEND_PORT: "abc", API_PORT: "0" })
+
+    expect(portas).toEqual({ frontend: PORTA_FRONTEND_PADRAO, api: PORTA_API_PADRAO })
+  })
+
+  it("aproveita só as chaves de porta, nunca segredos do backend", () => {
+    expect(lerPortasDoEnv(ENV_DO_WORKTREE)).toEqual({
+      API_PORT: "8002",
+      FRONTEND_PORT: "5175",
+    })
+  })
+})

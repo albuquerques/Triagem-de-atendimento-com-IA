@@ -1,9 +1,11 @@
-"""Ponto de entrada do Uvicorn para a base."""
+"""Ponto de entrada do Uvicorn: API JSON em /api e telas do React."""
 
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api import roteador
+from app.api.estaticos import diretorio_do_build, registrar_build_do_frontend
 from app.config import ler_configuracao
 
 
@@ -14,8 +16,5 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Triagem de Atendimento", version="0.1.0", lifespan=lifespan)
-
-
-@app.get("/health")
-def verificar_api() -> dict[str, str]:
-    return {"status": "ok"}
+app.include_router(roteador)
+app.state.telas_publicadas = registrar_build_do_frontend(app, diretorio_do_build())
