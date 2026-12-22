@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI):
         engine.dispose()
 
 
-app = FastAPI(title="Triagem de Atendimento", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Encaminha", version="0.1.0", lifespan=lifespan)
 registrar_erros_de_validacao(app)
 app.include_router(roteador)
 

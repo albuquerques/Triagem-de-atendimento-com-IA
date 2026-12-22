@@ -30,12 +30,19 @@ import {
   type ErrosPorCampo,
   type TicketCriado,
 } from "@/api/tickets"
+import { TopoPublico } from "@/componentes/topo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
 const VAZIO: EnvioDeTicket = { nome: "", email: "", mensagem: "" }
+
+// Fundo cinza claro com o conteúdo em cartão branco, em uma coluna centralizada,
+// como o guia visual pede para a tela pública.
+const PAGINA = "min-h-dvh bg-muted"
+const COLUNA = "mx-auto w-full max-w-[560px] px-4 py-10"
+const CARTAO = "rounded-lg border border-border bg-card p-6 sm:p-8"
 
 const FALHA_NO_ENVIO =
   "Não foi possível enviar a sua mensagem agora. O texto continua aqui; tente novamente."
@@ -109,8 +116,7 @@ function Confirmacao({
       </h1>
       <p className="text-sm">
         O seu atendimento ficou registrado com o número{" "}
-        <strong className="font-semibold">{ticket.id}</strong>. Guarde esse
-        número para acompanhar o pedido.
+        <strong className="font-semibold">{ticket.id}</strong>.
       </p>
       <p className="text-sm text-muted-foreground">
         Nossa equipe vai analisar a mensagem e responder pelo e-mail informado.
@@ -204,79 +210,89 @@ export function FormularioPublico() {
 
   if (criado) {
     return (
-      <main className="mx-auto w-full max-w-[560px] px-4 py-12">
-        <Confirmacao ticket={criado} aoRecomecar={recomecar} />
-      </main>
+      <div className={PAGINA}>
+        <TopoPublico />
+        <main className={COLUNA}>
+          <div className={CARTAO}>
+            <Confirmacao ticket={criado} aoRecomecar={recomecar} />
+          </div>
+        </main>
+      </div>
     )
   }
 
   return (
-    <main className="mx-auto w-full max-w-[560px] px-4 py-12">
-      <h1 className="text-2xl font-semibold">Falar com o atendimento</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Conte o que aconteceu. Respondemos pelo e-mail informado.
-      </p>
+    <div className={PAGINA}>
+      <TopoPublico />
+      <main className={COLUNA}>
+        <div className={CARTAO}>
+          <h1 className="text-2xl font-semibold">Falar com o atendimento</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Conte o que aconteceu. Respondemos pelo e-mail informado.
+          </p>
 
-      <form className="mt-8 grid gap-6" onSubmit={enviar} noValidate>
-        <Campo id={idDoCampo("nome")} rotulo="Nome" erro={erros.nome}>
-          <Input
-            {...atributos("nome")}
-            autoComplete="name"
-            className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
-          />
-        </Campo>
+          <form className="mt-8 grid gap-6" onSubmit={enviar} noValidate>
+            <Campo id={idDoCampo("nome")} rotulo="Nome" erro={erros.nome}>
+              <Input
+                {...atributos("nome")}
+                autoComplete="name"
+                className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
+              />
+            </Campo>
 
-        <Campo id={idDoCampo("email")} rotulo="E-mail" erro={erros.email}>
-          <Input
-            {...atributos("email")}
-            type="email"
-            autoComplete="email"
-            className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
-          />
-        </Campo>
+            <Campo id={idDoCampo("email")} rotulo="E-mail" erro={erros.email}>
+              <Input
+                {...atributos("email")}
+                type="email"
+                autoComplete="email"
+                className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
+              />
+            </Campo>
 
-        <Campo
-          id={idDoCampo("mensagem")}
-          rotulo="Mensagem"
-          erro={erros.mensagem}
-          dica={
-            <p
-              id={idDoContador}
-              className={
-                escritos > MENSAGEM_MAXIMA
-                  ? "text-xs text-destructive"
-                  : "text-xs text-muted-foreground"
+            <Campo
+              id={idDoCampo("mensagem")}
+              rotulo="Mensagem"
+              erro={erros.mensagem}
+              dica={
+                <p
+                  id={idDoContador}
+                  className={
+                    escritos > MENSAGEM_MAXIMA
+                      ? "text-xs text-destructive"
+                      : "text-xs text-muted-foreground"
+                  }
+                >
+                  {escritos} de {MENSAGEM_MAXIMA} caracteres
+                </p>
               }
             >
-              {escritos} de {MENSAGEM_MAXIMA} caracteres
-            </p>
-          }
-        >
-          {/* `field-sizing-content` do preset ignora `rows`, então a altura
-              inicial vem da classe. */}
-          <Textarea
-            {...atributos("mensagem")}
-            rows={8}
-            className={`min-h-40 ${FOCO_EM_CAMPO_INVALIDO}`}
-          />
-        </Campo>
+              {/* `field-sizing-content` do preset ignora `rows`, então a altura
+                  inicial vem da classe. */}
+              <Textarea
+                {...atributos("mensagem")}
+                rows={8}
+                className={`min-h-40 ${FOCO_EM_CAMPO_INVALIDO}`}
+              />
+            </Campo>
 
-        {falha ? (
-          <p role="alert" className="text-sm text-destructive">
-            {falha}
-          </p>
-        ) : null}
+            {falha ? (
+              <p role="alert" className="text-sm text-destructive">
+                {falha}
+              </p>
+            ) : null}
 
-        <div>
-          <Button type="submit" size="lg" disabled={enviando}>
-            {enviando
-              ? "Enviando..."
-              : falha
-                ? "Tentar novamente"
-                : "Enviar mensagem"}
-          </Button>
+            <div>
+              <Button type="submit" size="lg" disabled={enviando}>
+                {enviando
+                  ? "Enviando..."
+                  : falha
+                    ? "Tentar novamente"
+                    : "Enviar mensagem"}
+              </Button>
+            </div>
+          </form>
         </div>
-      </form>
-    </main>
+      </main>
+    </div>
   )
 }

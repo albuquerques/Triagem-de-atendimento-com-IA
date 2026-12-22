@@ -283,3 +283,37 @@ describe("formulário público", () => {
     expect(screen.getByText("99")).toBeInTheDocument()
   })
 })
+
+describe("apresentação da tela pública", () => {
+  it("mostra Encaminha no topo", () => {
+    render(<FormularioPublico />)
+
+    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+  })
+
+  it("não oferece o painel na tela pública", () => {
+    render(<FormularioPublico />)
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument()
+  })
+
+  it("confirma sem pedir para guardar o número para acompanhar o pedido", async () => {
+    const usuario = userEvent.setup()
+    responder(
+      { id: 42, status: "pendente", criado_em: "2026-01-01T00:00:00Z" },
+      201
+    )
+    render(<FormularioPublico />)
+
+    await preencher(usuario)
+    await usuario.click(botaoDeEnvio())
+
+    expect(
+      await screen.findByRole("heading", { name: "Mensagem recebida" })
+    ).toBeInTheDocument()
+    expect(screen.getByText(/ficou registrado com o número/)).toHaveTextContent(
+      "42"
+    )
+    expect(screen.queryByText(/acompanhar o pedido/)).not.toBeInTheDocument()
+  })
+})

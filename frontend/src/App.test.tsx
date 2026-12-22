@@ -1,8 +1,20 @@
-import { render, screen } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import App from "./App"
+
+/** O painel busca a lista ao abrir; a resposta vazia mantém o teste nas rotas. */
+function semTickets() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => new Response("[]", { status: 200 }))
+  )
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function abrir(caminho: string) {
   render(
@@ -22,6 +34,7 @@ describe("rotas das telas", () => {
   })
 
   it("abre o painel", () => {
+    semTickets()
     abrir("/painel")
 
     expect(
@@ -43,5 +56,30 @@ describe("rotas das telas", () => {
     expect(
       screen.getByRole("heading", { name: "Página não encontrada" })
     ).toBeInTheDocument()
+  })
+})
+
+describe("nome do sistema", () => {
+  it("aparece no topo das telas do painel", () => {
+    semTickets()
+    abrir("/painel")
+
+    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+  })
+
+  it("aparece no topo do detalhe e da página não encontrada", () => {
+    abrir("/painel/42")
+    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+
+    cleanup()
+
+    abrir("/inexistente")
+    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+  })
+
+  it("aparece no topo da tela pública", () => {
+    abrir("/")
+
+    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
   })
 })

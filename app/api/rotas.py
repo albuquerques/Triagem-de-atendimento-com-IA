@@ -1,9 +1,18 @@
 """Rotas JSON da API. Todas ficam sob o prefixo /api."""
 
-from fastapi import APIRouter, status
+from collections.abc import Sequence
+from typing import Annotated
 
+from fastapi import APIRouter, Query, status
+
+from app.api.consultas import tickets_do_painel
 from app.api.dependencias import SessaoDaApi
-from app.api.esquemas import NovoTicket, TicketCriado
+from app.api.esquemas import (
+    FiltrosDoPainel,
+    NovoTicket,
+    TicketCriado,
+    TicketDaLista,
+)
 from app.db.modelos import Ticket
 
 roteador = APIRouter(prefix="/api")
@@ -28,3 +37,15 @@ def criar_ticket(dados: NovoTicket, sessao: SessaoDaApi) -> TicketCriado:
     sessao.refresh(ticket)
     sessao.commit()
     return TicketCriado.model_validate(ticket)
+
+
+@roteador.get("/tickets")
+def listar_tickets(
+    filtros: Annotated[FiltrosDoPainel, Query()], sessao: SessaoDaApi
+) -> Sequence[TicketDaLista]:
+    """Lista os tickets do painel no recorte pedido.
+
+    Sem filtro de resolução, a lista traz só os abertos, que são os tickets com
+    `resolvido_em` nulo. Os filtros se combinam.
+    """
+    return tickets_do_painel(sessao, filtros)

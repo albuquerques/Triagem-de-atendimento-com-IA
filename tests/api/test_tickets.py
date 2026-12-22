@@ -242,3 +242,28 @@ def test_corpo_que_nao_e_json_tambem_responde_em_json(app_da_api, enviar, sessao
     assert resposta.status_code == 422
     assert resposta.json()["detail"] == "Confira os dados do formulário."
     assert tickets_gravados(sessao) == []
+
+
+@pytest.mark.parametrize("campo", ["nome", "email", "mensagem"])
+def test_caractere_nulo_e_recusado_com_422(app_da_api, enviar, sessao, campo):
+    """O PostgreSQL recusa o byte nulo em `text`: barrar na validação evita o 500."""
+    resposta = enviar(
+        app_da_api, "/api/tickets", json={**ENVIO, campo: f"{ENVIO[campo]}\x00"}
+    )
+
+    assert resposta.status_code == 422
+    assert resposta.json()["erros"] == [
+        {
+            "campo": campo,
+            "mensagem": "Esse texto tem um caractere inválido. Apague e digite de novo.",
+        }
+    ]
+    assert tickets_gravados(sessao) == []
+
+
+def test_caractere_nulo_sozinho_tambem_e_recusado(app_da_api, enviar, sessao):
+    """O byte nulo não é espaço, então sobra no campo depois do strip."""
+    resposta = enviar(app_da_api, "/api/tickets", json={**ENVIO, "mensagem": "\x00"})
+
+    assert resposta.status_code == 422
+    assert tickets_gravados(sessao) == []

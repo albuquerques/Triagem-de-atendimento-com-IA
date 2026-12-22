@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.esquemas import LIMITES
+from app.api.esquemas import CARACTERE_NULO, LIMITES
 
 DETALHE = "Confira os dados do formulário."
 
@@ -24,6 +24,9 @@ PEDIDOS = {
 TIPOS_VAZIOS = frozenset({"missing", "string_too_short", "string_type"})
 TIPOS_LONGOS = frozenset({"string_too_long"})
 GENERICA = "Confira este campo."
+# O caractere nulo não aparece na tela, então o aviso diz o que fazer em vez de
+# apontar a posição: apagar e digitar de novo resolve em qualquer um dos campos.
+SEM_CARACTERE_NULO = "Esse texto tem um caractere inválido. Apague e digite de novo."
 
 
 def _campo(local: Sequence[Any]) -> str:
@@ -36,6 +39,8 @@ def _mensagem(campo: str, tipo: str) -> str:
         return PEDIDOS.get(campo, GENERICA)
     if tipo in TIPOS_LONGOS and campo in LIMITES:
         return f"Use no máximo {LIMITES[campo]} caracteres."
+    if tipo == CARACTERE_NULO:
+        return SEM_CARACTERE_NULO
     if tipo == "extra_forbidden":
         return "Campo não esperado neste envio."
     if campo == "email":
