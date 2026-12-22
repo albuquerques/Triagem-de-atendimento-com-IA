@@ -61,7 +61,7 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 - **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`, `pyproject.toml`.
 - **Critério de pronto** — o formulário React envia nome, e-mail e mensagem em JSON. A API e a tela aplicam limites de tamanho para nome, e-mail e mensagem. A API valida os dados, salva o ticket como `pendente` antes de qualquer chamada à IA e confirma a criação em JSON mesmo com a IA indisponível. Testes da API e da tela cobrem o envio válido e a apresentação dos erros de validação.
 
-### T07 · Painel com filtros
+### T07 · Painel com filtros (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T06. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
@@ -73,7 +73,7 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T07. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
 - **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
-- **Critério de pronto** — a API devolve o detalhe em JSON e recebe a classificação manual ou a correção em JSON. A tela React mostra a mensagem, a classificação vigente e a resposta sugerida quando disponível. A API grava a origem `manual` e o status `classificado` na mesma transação. O detalhe tem os botões “Marcar como resolvido” e “Reabrir”. Só ticket classificado pode ser resolvido. Resolver preenche `tickets.resolvido_em` e reabrir volta a deixar o campo nulo, mantendo o status da triagem. Testes da API e da tela cobrem resolução, reabertura, correção e a apresentação de um ticket sem resposta sugerida.
+- **Critério de pronto** — a API devolve o detalhe em JSON e recebe a classificação manual ou a correção em JSON. A tela React mostra a mensagem, a classificação vigente e a resposta sugerida quando disponível. A API grava a origem `manual` e o status `classificado` na mesma transação. O detalhe tem os botões “Marcar como resolvido” e “Reabrir”. Só ticket classificado pode ser resolvido. Resolver preenche `tickets.resolvido_em` e reabrir volta a deixar o campo nulo, mantendo o status da triagem. O botão “Responder por e-mail” abre o programa de e-mail com o destinatário, o assunto e a sugestão preenchidos quando disponíveis. No painel, o assunto usa a cor normal do texto e fica sublinhado ao passar o mouse, e os filtros ficam em duas colunas no celular. Testes da API e da tela cobrem resolução, reabertura, correção e a apresentação de um ticket sem resposta sugerida.
 
 ## v0.3 · Worker e IA (etapa 3)
 
@@ -97,8 +97,8 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — v0.1 aprovada por Ricardo. API Gemini do Google no nível gratuito, apenas com dados fictícios.
-- **Arquivos** — `app/ia/`, `tests/ia/`, `pyproject.toml`, `app/config.py`, `app/iniciar_worker.py`, `compose.yaml` e `.env.example`.
-- **Critério de pronto** — cliente real usa a interface compartilhada, o prompt tem versão e o resultado fornece o modelo e a versão do prompt para persistência pelo worker. JSON inválido, indisponibilidade e timeout correspondem aos erros do contrato. Usar o SDK oficial `google-genai` com saída estruturada e sem tentativas automáticas, pois o worker controla as tentativas. Limite de uso excedido conta como indisponibilidade. Disponibilizar os tokens de cada chamada para a T12. `IA_CLIENTE` aceita `falso` (padrão) ou `gemini`. `IA_MODELO` tem padrão `gemini-3.8-flash`. `GEMINI_API_KEY` vai apenas para o worker e fica fora da API, dos logs e do frontend. O prompt descreve uma plataforma de cursos online por assinatura e usa as regras de prioridade de [DECISOES.md](DECISOES.md). A suíte funciona com cliente falso e sem credenciais reais.
+- **Arquivos** — `app/ia/`, `tests/ia/`, `pyproject.toml`, `app/config.py`, `app/iniciar_worker.py`, `app/worker/`, `tests/worker/`, `tests/test_config.py`, `compose.yaml` e `.env.example`.
+- **Critério de pronto** — cliente real usa a interface compartilhada, o prompt tem versão e o resultado fornece o modelo e a versão do prompt para persistência pelo worker. JSON inválido, indisponibilidade e timeout correspondem aos erros do contrato. Usar o SDK oficial `google-genai` com saída estruturada e sem tentativas automáticas, pois o worker controla as tentativas. Limite de uso excedido conta como indisponibilidade. Disponibilizar os tokens de cada chamada para a T12. `IA_CLIENTE` aceita `falso` (padrão) ou `gemini`. `IA_MODELO` tem padrão `gemini-3.5-flash-lite`. Limites gratuitos confirmados por Ricardo: Gemini 3.5 Flash-Lite, 15 chamadas por minuto e 500 por dia. Gemini 3.8 Flash, 5 chamadas por minuto e 20 por dia. Configurar por variável de ambiente o intervalo mínimo entre inícios de chamada, com padrão de 4 segundos para o Gemini e zero para o cliente falso. Aplicar também à repetição após JSON inválido, dentro do prazo total e preservando o encerramento limpo do worker. `GEMINI_API_KEY` vai apenas para o worker e fica fora da API, dos logs e do frontend. O prompt descreve uma plataforma de cursos online por assinatura e usa as regras de prioridade de [DECISOES.md](DECISOES.md). A suíte funciona com cliente falso e sem credenciais reais.
 
 ## v0.4 · Avaliação (etapa 3)
 
@@ -107,7 +107,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T11.
 - **Arquivos** — `avaliacao/`, `tests/avaliacao/`.
-- **Critério de pronto** — exatamente 50 mensagens fictícias têm categoria e prioridade rotuladas manualmente. Ricardo revisa os rótulos. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
+- **Critério de pronto** — o primeiro PR entrega só um CSV com 50 mensagens fictícias variadas em português, com casos ambíguos, erros de digitação e mensagens curtas e longas. O cabeçalho é `id,mensagem,categoria,prioridade`. Ricardo preenche as colunas `categoria` e `prioridade`, que chegam vazias. O script fica para uma entrega posterior. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Salva cada resultado assim que chega e retoma de onde parou. Com 20 chamadas por dia, o Gemini 3.8 Flash precisará de três dias para processar os 50 exemplos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
 
@@ -132,6 +132,10 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Arquivos** — imagens e vídeo em `docs/demo/`, links em `README.md`.
 - **Critério de pronto** — prints mostram o formulário, o painel e o detalhe do ticket. O vídeo curto mostra o envio, a classificação pelo worker e uma correção manual. Os exemplos usam dados fictícios e os links do README abrem os artefatos.
 
-## Decisão adiada
+## v1.1 · Canal Telegram
 
-- Definir o provedor e o modelo de classificação na v0.3, antes de iniciar a T11.
+Planejada para depois da v1.0. O cliente escreve ao bot, e o ticket nasce com o canal de origem. O atendente revisa a resposta e envia pelo painel. O envio tem registro e novas tentativas em caso de falha. A integração usa long polling, sem expor o sistema à internet.
+
+## v1.2 · Login e publicação
+
+Planejada para depois da v1.1.
