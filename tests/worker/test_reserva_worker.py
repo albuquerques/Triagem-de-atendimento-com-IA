@@ -76,26 +76,34 @@ def criar_ticket(sessoes):
     return criar
 
 
-def test_workers_concorrentes_reservam_tickets_distintos(
-    banco_worker, sessoes, criar_ticket
+@pytest.mark.parametrize(
+    "quantidade_tickets", [1, 2], ids=["unico-ticket", "dois-tickets"]
+)
+def test_workers_concorrentes_nao_reservam_o_mesmo_ticket(
+    banco_worker, sessoes, criar_ticket, quantidade_tickets
 ):
-    primeiro_id = criar_ticket()
-    segundo_id = criar_ticket()
+    tickets = [criar_ticket() for _ in range(quantidade_tickets)]
+    reservas_esperadas = [
+        ReservaTicket(ticket_id, MENSAGEM, 1, AGORA + PRAZO_RESERVA)
+        for ticket_id in tickets
+    ]
+    segunda_esperada = reservas_esperadas[1] if quantidade_tickets == 2 else None
     sessoes_concorrente = sessionmaker(banco_worker)
     reservas_concorrentes = []
 
-    # A segunda conexão reserva enquanto a primeira ainda mantém o lock.
+    # A segunda conexão tenta reservar enquanto a primeira ainda mantém o lock.
     @event.listens_for(sessoes, "before_commit", once=True)
     def reservar_antes_do_primeiro_commit(_sessao):
         reservas_concorrentes.append(reservar_ticket(sessoes_concorrente, agora=AGORA))
 
     primeira = reservar_ticket(sessoes, agora=AGORA)
 
-    assert primeira == ReservaTicket(primeiro_id, MENSAGEM, 1, AGORA + PRAZO_RESERVA)
-    assert reservas_concorrentes == [
-        ReservaTicket(segundo_id, MENSAGEM, 1, AGORA + PRAZO_RESERVA)
-    ]
+    assert primeira == reservas_esperadas[0]
+    assert reservas_concorrentes == [segunda_esperada]
     assert reservar_ticket(sessoes_concorrente, agora=AGORA) is None
+    with sessoes() as sessao:
+        tentativas_gravadas = sessao.scalars(select(Ticket.tentativas)).all()
+        assert tentativas_gravadas == [1] * quantidade_tickets
 
 
 def test_queda_consome_tentativa_e_ticket_volta_apos_vencimento(sessoes, criar_ticket):

@@ -19,7 +19,11 @@ class ReservaTicket:
 def reservar_ticket(
     sessoes: sessionmaker[Session], *, agora: datetime | None = None
 ) -> ReservaTicket | None:
-    """Confirma a recuperação e a reserva antes de devolver um ticket ao worker."""
+    """Confirma a recuperação e a reserva antes de devolver o resultado ao worker.
+
+    Ao retornar None, a saída normal do contexto também confirma a transação
+    e preserva o encaminhamento para revisão manual das reservas esgotadas.
+    """
     with sessoes.begin() as sessao:
         ticket = reservar_proximo_ticket(sessao, agora=agora)
         if ticket is None:
