@@ -5,7 +5,7 @@ Receber mensagens de clientes, classificá-las com IA e não perder nenhuma, mes
 Projeto de portfólio: pequeno, testado, documentado e fácil de executar. O Ricardo precisa entender e saber explicar cada parte.
 
 ## Funcionalidades
-1. **Formulário público:** nome, e-mail e mensagem. O ticket é salvo antes de qualquer chamada à IA.
+1. **Formulário público:** a tela envia nome, e-mail e mensagem para a API em JSON. O ticket é salvo antes de qualquer chamada à IA.
 2. **Classificação:** a IA devolve JSON com categoria, prioridade, assunto e resposta sugerida.
 3. **Painel:** lista de tickets com filtros por status, categoria e prioridade.
 4. **Detalhe do ticket:** mensagem, classificação e resposta sugerida. Permite classificar ou corrigir manualmente.
@@ -28,13 +28,15 @@ Consulte [as decisões da v1](DECISOES.md) para os detalhes dessas regras.
 ## Arquitetura
 Monólito modular em um repositório, com dois processos: API e worker.
 
-- Python, FastAPI com Uvicorn, Jinja, PostgreSQL, SQLAlchemy com Psycopg 3 em modo síncrono, Alembic, Pydantic, Pytest, Ruff, Docker Compose
+- Backend em Python com FastAPI, Uvicorn, PostgreSQL, SQLAlchemy com Psycopg 3 em modo síncrono, Alembic e Pydantic. A validação usa Pytest, `httpx2` e Ruff. O ambiente usa Docker Compose.
+- Frontend em React, TypeScript, Vite, Tailwind e shadcn/ui. Next.js e Redux ficam fora do escopo. A pasta `frontend/` será criada na v0.2.
+- O FastAPI recebe e devolve JSON em `/api`. No Docker, também serve o build do React no mesmo endereço. Em desenvolvimento, o Vite encaminha `/api` para o FastAPI por proxy e usa uma porta configurável por worktree.
 - O PostgreSQL também é a fila. Não usar Redis, RabbitMQ ou microsserviços.
-- Cliente de IA atrás de uma interface única, com uma versão falsa para testes e desenvolvimento. A v0.1 entrega a interface e o cliente falso. O provedor e o modelo serão definidos na v0.3.
+- Cliente de IA atrás de uma interface única, com uma versão falsa para testes e desenvolvimento. A v0.1 entrega a interface e o cliente falso. O provedor e o modelo serão definidos na v0.3. A chave da IA é exclusiva do backend.
 
 ```
-app/api/        rotas
-app/web/        templates e estilos
+app/api/        rotas JSON
+frontend/       telas em React, a partir da v0.2
 app/worker/     processamento dos pendentes
 app/ia/         interface, cliente real, cliente falso, prompt
 app/db/         modelos e migrations
@@ -58,7 +60,7 @@ docs/
 - A queda do worker na terceira reserva leva a `revisao_manual` após o vencimento da reserva, sem uma quarta tentativa
 - Correção manual não é sobrescrita
 
-Os testes usam sempre o cliente falso.
+As tarefas de API e telas incluem testes da API e do frontend. Os testes que exercitam a IA usam o cliente falso.
 
 ## Fora da v1
 Login, envio real de e-mail, WhatsApp, anexos, relatórios e deploy. Registrar a falta de login no README como limitação conhecida: a v1 é para uso local, com dados fictícios.
@@ -67,7 +69,7 @@ Login, envio real de e-mail, WhatsApp, anexos, relatórios e deploy. Registrar a
 | Terminal | IA | Papel | Pastas |
 |---|---|---|---|
 | 1 | Codex | Maestro: planeja, cria a base, delega e integra | raiz, `docs/`, `app/db/` |
-| 2 | Claude Code | API e telas | `app/api/`, `app/web/` |
+| 2 | Claude Code | API e telas | `app/api/`, `frontend/` |
 | 3 | Codex | Worker, IA e avaliação | `app/worker/`, `app/ia/`, `avaliacao/` |
 
 Cada terminal escreve testes para o que constrói. O terminal 2 revisa o 3, e o 3 revisa o 2.
@@ -79,7 +81,7 @@ Cada terminal escreve testes para o que constrói. O terminal 2 revisa o 3, e o 
 - Mensagens entre terminais: número da tarefa, arquivos e critério de pronto. Não colar código nem histórico.
 - Se um terminal falhar duas vezes na mesma tarefa, parar e chamar o Ricardo.
 - Ninguém faz merge na `main`, apaga dados ou adiciona dependência fora desta lista sem aprovação do Ricardo.
-- Chaves reais ficam só no `.env`, que não entra no Git. Usar `.env.example` como modelo.
+- Chaves reais ficam só no `.env` do backend, excluído do Git. Use `.env.example` como modelo. Mantenha a chave da IA fora da configuração e do build do Vite.
 - Cada PR explica em poucas linhas o que mudou e por quê.
 
 ## Pronto significa
