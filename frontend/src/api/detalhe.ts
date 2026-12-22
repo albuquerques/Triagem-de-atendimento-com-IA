@@ -184,6 +184,17 @@ function corpo(texto: string): string {
   return encodeURIComponent(texto.replace(/\r\n|\r|\n/g, "\r\n"))
 }
 
+/** Cabeçalho de um `mailto:`, como o assunto.
+ *
+ * Pela RFC 6068 §5, só o corpo carrega quebra de linha; um cabeçalho é de uma
+ * linha só. O assunto vem do que foi gravado e a API apara apenas as pontas,
+ * então uma quebra no meio chegaria até aqui e viraria `%0D%0A` dentro do
+ * cabeçalho. Reduzir a um espaço mantém o texto legível e o cabeçalho válido.
+ */
+function cabecalho(texto: string): string {
+  return encodeURIComponent(texto.replace(/[\r\n]+/g, " ").trim())
+}
+
 /** Endereço `mailto:` para o botão "Responder por e-mail".
  *
  * Abre o programa de e-mail de quem está atendendo já com o destinatário, o
@@ -198,7 +209,7 @@ export function enderecoDeResposta(ticket: TicketDetalhado): string {
     : `Atendimento ${ticket.id}`
 
   const parametros = [
-    `subject=${encodeURIComponent(assunto)}`,
+    `subject=${cabecalho(assunto)}`,
     `body=${corpo(ticket.classificacao?.resposta_sugerida ?? "")}`,
   ]
 

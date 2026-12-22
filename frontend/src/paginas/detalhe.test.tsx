@@ -398,6 +398,78 @@ describe("classificação manual e correção", () => {
     ).toBeInTheDocument()
   })
 
+  it("confirma a gravação sem perder o aviso na troca da classificação", async () => {
+    const usuario = userEvent.setup()
+    const corrigido = ticket({
+      classificacao: {
+        origem: "manual",
+        categoria: "cancelamento",
+        prioridade: "media",
+        assunto: "Pedido de cancelamento",
+        resposta_sugerida: null,
+        criado_em: "2026-12-01T13:00:00Z",
+      },
+    })
+    servir(ticket(), corrigido)
+    abrir()
+    await aguardarDetalhe()
+
+    const assunto = screen.getByLabelText("Assunto")
+    await usuario.clear(assunto)
+    await usuario.type(assunto, "Pedido de cancelamento")
+    await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
+
+    // A classificação vigente muda junto, e o aviso tem de continuar na tela.
+    const aviso = await screen.findByRole("status")
+    expect(aviso).toHaveTextContent("Classificação salva.")
+    expect(
+      secao("Classificação").getByText("Classificado manualmente")
+    ).toBeInTheDocument()
+  })
+
+  it("mostra nos campos o que a API gravou", async () => {
+    const usuario = userEvent.setup()
+    const corrigido = ticket({
+      classificacao: {
+        ...ticket().classificacao!,
+        assunto: "Pedido de cancelamento",
+        resposta_sugerida: null,
+        criado_em: "2026-12-01T13:00:00Z",
+      },
+    })
+    servir(ticket(), corrigido)
+    abrir()
+    await aguardarDetalhe()
+
+    const assunto = screen.getByLabelText("Assunto")
+    await usuario.clear(assunto)
+    await usuario.type(assunto, "  Pedido de cancelamento  ")
+    await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
+
+    await screen.findByRole("status")
+    expect(screen.getByLabelText("Assunto")).toHaveValue(
+      "Pedido de cancelamento"
+    )
+    expect(screen.getByLabelText(/Sugestão de resposta/)).toHaveValue("")
+  })
+
+  it("tira o aviso de gravação assim que um campo muda", async () => {
+    const usuario = userEvent.setup()
+    servir(pendente(), ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.type(screen.getByLabelText("Assunto"), "Cobrança indevida")
+    await usuario.click(
+      screen.getByRole("button", { name: "Salvar classificação" })
+    )
+    expect(await screen.findByText("Classificação salva.")).toBeInTheDocument()
+
+    await usuario.type(screen.getByLabelText("Assunto"), " urgente")
+
+    expect(screen.queryByText("Classificação salva.")).toBeNull()
+  })
+
   it("classifica um pendente e deixa o ticket classificado", async () => {
     const usuario = userEvent.setup()
     const chamadas = servir(pendente(), ticket())

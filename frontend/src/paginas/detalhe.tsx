@@ -300,7 +300,11 @@ function FormularioDaClassificacao({
 
     setGravando(true)
     try {
-      aoGravar(await classificarTicket(String(ticket.id), valores))
+      const atualizado = await classificarTicket(String(ticket.id), valores)
+      aoGravar(atualizado)
+      // Os campos passam a mostrar o que ficou gravado, já com o espaço das
+      // pontas aparado pela API.
+      setValores(valoresIniciais(atualizado))
       setGravado(true)
     } catch (erro) {
       if (erro instanceof ErroDaApi && erro.status === 422) {
@@ -428,11 +432,12 @@ function FormularioDaClassificacao({
                 ? "Salvar correção"
                 : "Salvar classificação"}
           </Button>
-          {gravado ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Classificação salva.
-            </p>
-          ) : null}
+          <p
+            role="status"
+            className="text-sm text-muted-foreground empty:hidden"
+          >
+            {gravado ? "Classificação salva." : ""}
+          </p>
         </div>
       </form>
     </Secao>
@@ -654,13 +659,10 @@ export function Detalhe() {
 
               <div className="grid content-start gap-6">
                 <Classificacao ticket={ticket} />
-                {/* A chave remonta o formulário quando a classificação muda,
-                    para os campos partirem do que acabou de ser gravado. */}
-                <FormularioDaClassificacao
-                  key={ticket.classificacao?.criado_em ?? "sem-classificacao"}
-                  ticket={ticket}
-                  aoGravar={trocar}
-                />
+                {/* Sem chave: remontar a cada gravação descartaria a confirmação
+                    "Classificação salva." junto com o resto do estado. Os campos
+                    são atualizados pela própria resposta da API. */}
+                <FormularioDaClassificacao ticket={ticket} aoGravar={trocar} />
               </div>
             </div>
           </>

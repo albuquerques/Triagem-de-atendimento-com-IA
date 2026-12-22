@@ -181,6 +181,26 @@ describe("endereço de resposta por e-mail", () => {
     ])
   })
 
+  it("reduz a quebra de linha do assunto a um espaço", () => {
+    // A RFC 6068 §5 deixa a quebra de linha só para o corpo: um cabeçalho é de
+    // uma linha. A API apara as pontas do assunto, mas aceita quebra no meio.
+    const endereco = enderecoDeResposta(
+      ticket({
+        classificacao: {
+          ...ticket().classificacao!,
+          assunto: "Cobrança em duplicidade\r\nna assinatura anual",
+        },
+      })
+    )
+    const assunto = endereco.split("?")[1].split("&")[0]
+
+    expect(assunto).not.toContain("%0D")
+    expect(assunto).not.toContain("%0A")
+    expect(new URLSearchParams(new URL(endereco).search).get("subject")).toBe(
+      "Atendimento 7 — Cobrança em duplicidade na assinatura anual"
+    )
+  })
+
   it("codifica a quebra de linha do corpo como CRLF", () => {
     // A RFC 6068 §5 exige CRLF no corpo; a API guarda o texto com `\n`.
     const endereco = enderecoDeResposta(
