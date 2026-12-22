@@ -18,6 +18,8 @@ Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes
 
 Na T05A, o terminal 2 também pode editar `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml` para integrar o frontend. A autorização para esses arquivos vale apenas para a T05A.
 
+Na etapa 3, a edição de `app/main.py` fica reservada ao terminal 2 nas tarefas T05A a T08, para registrar as rotas da API e configurar a entrega do build do React.
+
 ## Fluxo de trabalho
 
 - Trabalhe em uma branch e em um `git worktree` próprios. Use uma branch e um PR por tarefa de implementação. Restrinja as edições aos arquivos da tarefa e ao escopo do terminal.

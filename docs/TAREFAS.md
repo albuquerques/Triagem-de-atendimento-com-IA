@@ -45,32 +45,34 @@ As dependências indicam quais entregas precisam estar disponíveis para iniciar
 
 ## v0.2 · API e telas (etapa 3)
 
+Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as rotas da API e servir o build do React. A edição desse arquivo na etapa 3 cabe exclusivamente ao terminal 2 nessas tarefas.
+
 ### T05A · Projeto React e integração com FastAPI
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — v0.1 aprovada por Ricardo.
-- **Arquivos** — `frontend/`, `app/api/`, `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml`. A autorização do terminal 2 para editar os arquivos de configuração da raiz e do CI vale apenas para esta tarefa.
+- **Arquivos** — `frontend/`, `app/api/`, `app/main.py`, `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml`. A autorização do terminal 2 para editar os arquivos de configuração da raiz e do CI vale apenas para esta tarefa.
 - **Critério de pronto** — projeto iniciado em `frontend/` com React, TypeScript, Vite, Tailwind e shadcn/ui. Next.js e Redux ficam fora do escopo. No Docker, o FastAPI serve o build do React no mesmo endereço da API, cujas rotas JSON ficam sob `/api`. Em desenvolvimento, o Vite tem porta configurável por worktree e usa proxy de `/api` para o FastAPI. A chave da IA fica apenas no backend. O CI preserva as verificações do backend e executa lint, checagem de tipos, testes e build do frontend.
 
 ### T06 · Formulário público e criação do ticket
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T05A.
-- **Arquivos** — `app/api/`, `tests/api/`, `frontend/`.
+- **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
 - **Critério de pronto** — o formulário React envia nome, e-mail e mensagem em JSON. A API valida os dados, salva o ticket como `pendente` antes de qualquer chamada à IA e confirma a criação em JSON mesmo com a IA indisponível. Testes da API e da tela cobrem o envio válido e a apresentação dos erros de validação.
 
 ### T07 · Painel com filtros
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T06.
-- **Arquivos** — `app/api/`, `tests/api/`, `frontend/`.
+- **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
 - **Critério de pronto** — a API devolve em JSON os tickets filtrados por status, categoria e prioridade. O painel React permite combinar os filtros, mostra a categoria e a prioridade da classificação vigente e dá acesso ao detalhe. Testes da API e da tela cobrem os filtros combinados e a apresentação dos resultados.
 
 ### T08 · Detalhe e classificação manual
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T07.
-- **Arquivos** — `app/api/`, `tests/api/`, `frontend/`.
+- **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
 - **Critério de pronto** — a API devolve o detalhe em JSON e recebe a classificação manual ou a correção em JSON. A tela React mostra a mensagem, a classificação vigente e a resposta sugerida quando disponível. A API grava a origem `manual` e o status `classificado` na mesma transação. Testes da API e da tela cobrem a correção e a apresentação de um ticket sem resposta sugerida.
 
 ## v0.3 · Worker e IA (etapa 3)
