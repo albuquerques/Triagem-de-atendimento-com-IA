@@ -11,8 +11,11 @@ MAXIMO_TENTATIVAS = 3
 
 class Configuracao(BaseModel):
     ia_cliente: Literal["falso"] = "falso"
+    worker_intervalo_consulta_segundos: PositiveInt = 2
     worker_reagendamento_segundos: PositiveInt = 300
-    ia_timeout_total_segundos: int = Field(default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS)
+    ia_timeout_total_segundos: int = Field(
+        default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS
+    )
 
     @property
     def ia_timeout_chamada_segundos(self) -> float:
