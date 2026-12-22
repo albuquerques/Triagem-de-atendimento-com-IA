@@ -207,6 +207,25 @@ def test_o_resumo_corta_mensagem_longa_com_reticencias(app_da_api, pedir, criar)
     assert linha["resumo"] == "m" * RESUMO_MAXIMO + "…"
 
 
+def test_o_resumo_reduz_os_espacos_antes_de_cortar(app_da_api, pedir, criar):
+    """Cortar antes de reduzir esconderia o pedido inteiro sem avisar do corte."""
+    criar(mensagem="Oi" + " " * 170 + "meu acesso foi bloqueado")
+
+    (linha,) = listar(app_da_api, pedir)
+    assert linha["resumo"] == "Oi meu acesso foi bloqueado"
+
+
+def test_o_resumo_corta_depois_de_reduzir_os_espacos(app_da_api, pedir, criar):
+    """O corte conta o texto em uma linha, não os espaços que sumiram."""
+    palavras = " ".join(["palavra"] * 40)
+    criar(mensagem=f"\n\n  {palavras}  \n")
+
+    (linha,) = listar(app_da_api, pedir)
+    esperado = palavras[:RESUMO_MAXIMO].rstrip()
+    assert len(palavras) > RESUMO_MAXIMO
+    assert linha["resumo"] == f"{esperado}…"
+
+
 @pytest.mark.parametrize("status", [StatusTicket.PENDENTE, StatusTicket.REVISAO_MANUAL])
 def test_filtro_de_status_de_triagem(app_da_api, pedir, criar, status):
     criar(status=StatusTicket.PENDENTE, minutos=0)

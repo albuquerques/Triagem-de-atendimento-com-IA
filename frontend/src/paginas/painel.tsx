@@ -192,12 +192,16 @@ function TabelaDeTickets({
               <SeloDePrioridade prioridade={ticket.prioridade} />
               <SeloDeStatus status={ticket.status} />
             </div>
-            {/* Duas linhas no máximo: um resumo longo não pode empurrar o
-                bloco inteiro para fora da tela. */}
+            {/* O resumo que substitui o assunto fica em uma linha, como o
+                guia visual pede; um assunto longo pode usar duas. */}
             <LinkDoTicket
               ticket={ticket}
               busca={busca}
-              className="line-clamp-2 block"
+              className={
+                ticket.assunto === null
+                  ? "block truncate"
+                  : "line-clamp-2 block"
+              }
             />
             <p className="text-sm text-muted-foreground">{ticket.nome}</p>
           </li>
@@ -242,23 +246,24 @@ function useTickets(filtros: Filtros) {
 
   useEffect(() => {
     const controle = new AbortController()
+    // A resposta de um recorte abandonado não pode chegar ao estado. O abort
+    // corta a busca, e a marca cobre o caso de a resposta já ter chegado
+    // quando a troca aconteceu.
+    let abandonado = false
 
     listarTickets(recorteDaConsulta(), controle.signal)
-      .then((tickets) => setResultado({ chave, tickets, erro: false }))
+      .then((tickets) => {
+        if (!abandonado) setResultado({ chave, tickets, erro: false })
+      })
       .catch(() => {
-        if (controle.signal.aborted) return
+        if (abandonado || controle.signal.aborted) return
         setResultado({ chave, tickets: null, erro: true })
       })
 
-    return () => controle.abort()
-  }, [chave, recorteDaConsulta])
-
-  const atualizarEmSilencio = useCallback(() => {
-    listarTickets(recorteDaConsulta())
-      .then((tickets) => setResultado({ chave, tickets, erro: false }))
-      .catch(() => {
-        // Mantém a lista na tela; o próximo ciclo tenta de novo.
-      })
+    return () => {
+      abandonado = true
+      controle.abort()
+    }
   }, [chave, recorteDaConsulta])
 
   const doRecorte = resultado?.chave === chave ? resultado : null
@@ -267,12 +272,41 @@ function useTickets(filtros: Filtros) {
     (ticket) => ticket.status === "pendente"
   )
 
+  // A atualização automática vive dentro do efeito para que a busca em voo
+  // pertença ao ciclo que a começou: ao trocar de filtro ou sair da tela, ela é
+  // cancelada junto. Sem isso, a resposta atrasada do recorte anterior gravaria
+  // a chave antiga e deixaria a tela no esqueleto, sem nova busca.
   useEffect(() => {
     if (!temPendente) return
 
-    const ciclo = setInterval(atualizarEmSilencio, INTERVALO_DE_ATUALIZACAO)
-    return () => clearInterval(ciclo)
-  }, [temPendente, atualizarEmSilencio])
+    const controle = new AbortController()
+    let abandonado = false
+    let emAndamento = false
+
+    const ciclo = setInterval(() => {
+      // Uma busca por vez: enquanto a resposta não chega, o ciclo seguinte não
+      // começa outra, que poderia responder fora de ordem.
+      if (emAndamento) return
+      emAndamento = true
+
+      listarTickets(recorteDaConsulta(), controle.signal)
+        .then((tickets) => {
+          if (!abandonado) setResultado({ chave, tickets, erro: false })
+        })
+        .catch(() => {
+          // Mantém a lista na tela; o próximo ciclo tenta de novo.
+        })
+        .finally(() => {
+          emAndamento = false
+        })
+    }, INTERVALO_DE_ATUALIZACAO)
+
+    return () => {
+      abandonado = true
+      clearInterval(ciclo)
+      controle.abort()
+    }
+  }, [temPendente, chave, recorteDaConsulta])
 
   return {
     tickets,

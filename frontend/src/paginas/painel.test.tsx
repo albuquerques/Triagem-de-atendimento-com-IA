@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -42,6 +48,34 @@ function servir(...listas: TicketDaLista[][]) {
   return pedidos
 }
 
+type PedidoEmVoo = {
+  url: string
+  sinal: AbortSignal | null
+  entregar: (lista: TicketDaLista[]) => void
+}
+
+/** Guarda cada busca sem responder, para o teste decidir a ordem de chegada. */
+function servirSobControle() {
+  const pedidos: PedidoEmVoo[] = []
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(
+      (entrada, init) =>
+        new Promise((resolve) => {
+          pedidos.push({
+            url: String(entrada),
+            sinal: init?.signal ?? null,
+            entregar: (lista) =>
+              resolve(new Response(JSON.stringify(lista), { status: 200 })),
+          })
+        })
+    )
+  )
+
+  return pedidos
+}
+
 function falhar() {
   const chamadas = { total: 0 }
 
@@ -62,7 +96,7 @@ function Endereco() {
 }
 
 function abrir(caminho = "/painel") {
-  render(
+  return render(
     <MemoryRouter initialEntries={[caminho]}>
       <Routes>
         <Route
@@ -445,5 +479,110 @@ describe("painel de tickets", () => {
     await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 3)
 
     expect(pedidos).toHaveLength(1)
+  })
+
+  it("ignora a resposta atrasada do recorte anterior", async () => {
+    vi.useFakeTimers()
+    const pedidos = servirSobControle()
+    abrir()
+
+    // 1. Abertos chega com um pendente, então a atualização automática começa.
+    await vi.waitFor(() => expect(pedidos).toHaveLength(1))
+    pedidos[0].entregar([
+      ticket({ id: 1, status: "pendente", assunto: "Em Abertos" }),
+    ])
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Em Abertos").length).toBe(2)
+    )
+
+    // 2. A atualização automática de Abertos sai e não responde.
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    await vi.waitFor(() => expect(pedidos).toHaveLength(2))
+
+    // 3. O recorte muda e o novo responde primeiro. O clique vai direto no
+    // rádio: com temporizador falso, o userEvent espera por tempo que não corre.
+    fireEvent.click(screen.getByRole("radio", { name: "Resolvidos" }))
+    await vi.waitFor(() => expect(pedidos).toHaveLength(3))
+    expect(pedidos[1].sinal?.aborted).toBe(true)
+    pedidos[2].entregar([
+      ticket({
+        id: 2,
+        status: "classificado",
+        assunto: "Em Resolvidos",
+        categoria: "outros",
+        prioridade: "baixa",
+        resolvido_em: "2026-12-01T13:00:00Z",
+      }),
+    ])
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Em Resolvidos").length).toBe(2)
+    )
+
+    // 4. A resposta atrasada de Abertos chega e não pode voltar ao esqueleto.
+    pedidos[1].entregar([
+      ticket({ id: 1, status: "pendente", assunto: "Em Abertos" }),
+    ])
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(screen.queryByTestId("esqueleto-do-painel")).not.toBeInTheDocument()
+    expect(screen.getAllByText("Em Resolvidos").length).toBe(2)
+    expect(screen.queryByText("Em Abertos")).not.toBeInTheDocument()
+    expect(pedidos).toHaveLength(3)
+  })
+
+  it("não sobrepõe atualizações automáticas do mesmo recorte", async () => {
+    vi.useFakeTimers()
+    const pedidos = servirSobControle()
+    abrir()
+
+    await vi.waitFor(() => expect(pedidos).toHaveLength(1))
+    pedidos[0].entregar([ticket({ status: "pendente" })])
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Pendente").length).toBe(2)
+    )
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    expect(pedidos).toHaveLength(2)
+
+    // Enquanto a busca anterior não responde, o ciclo seguinte não começa outra.
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 2)
+    expect(pedidos).toHaveLength(2)
+
+    pedidos[1].entregar([ticket({ status: "pendente" })])
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    await vi.waitFor(() => expect(pedidos).toHaveLength(3))
+  })
+
+  it("cancela a atualização automática ao sair da tela", async () => {
+    vi.useFakeTimers()
+    const pedidos = servirSobControle()
+    const { unmount } = abrir()
+
+    await vi.waitFor(() => expect(pedidos).toHaveLength(1))
+    pedidos[0].entregar([ticket({ status: "pendente" })])
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("Pendente").length).toBe(2)
+    )
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    await vi.waitFor(() => expect(pedidos).toHaveLength(2))
+
+    unmount()
+
+    expect(pedidos[1].sinal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 2)
+    expect(pedidos).toHaveLength(2)
+  })
+
+  it("mostra o resumo em uma linha no bloco do celular", async () => {
+    servir([ticket({ assunto: null, resumo: "O site não abre desde ontem." })])
+    abrir()
+    await aguardarLista()
+
+    const [, noCelular] = screen.getAllByRole("link", {
+      name: "O site não abre desde ontem.",
+    })
+    expect(noCelular).toHaveClass("truncate")
+    expect(noCelular).not.toHaveClass("line-clamp-2")
   })
 })

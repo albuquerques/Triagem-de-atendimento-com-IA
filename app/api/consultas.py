@@ -6,7 +6,6 @@ Um `LATERAL` traz só esse registro por ticket, o que mantém uma linha por tick
 mesmo com várias classificações no histórico.
 """
 
-import re
 from collections.abc import Sequence
 
 from sqlalchemy import Row, func, select, true
@@ -18,15 +17,25 @@ from app.db.modelos import Classificacao, Ticket
 # Quanto da mensagem a lista carrega quando o ticket ainda não tem assunto.
 RESUMO_MAXIMO = 160
 
-_ESPACOS = re.compile(r"\s+")
+
+def _inicio_da_mensagem():
+    """Começo da mensagem já em uma linha, com um caractere a mais que o resumo.
+
+    A redução dos espaços vem antes do corte. Ao contrário, uma mensagem que
+    começasse com muitos espaços ou quebras de linha seria cortada quase toda
+    antes de virar uma linha, e o resumo apareceria curto e sem reticências,
+    como se a mensagem terminasse ali. O caractere a mais serve só para saber se
+    houve corte.
+    """
+    em_uma_linha = func.btrim(func.regexp_replace(Ticket.mensagem, r"\s+", " ", "g"))
+    return func.left(em_uma_linha, RESUMO_MAXIMO + 1).label("inicio")
 
 
 def _resumo(inicio: str) -> str:
-    """Uma linha do começo da mensagem, com reticências quando o texto foi cortado."""
-    texto = _ESPACOS.sub(" ", inicio).strip()
-    if len(texto) > RESUMO_MAXIMO:
-        return f"{texto[:RESUMO_MAXIMO].rstrip()}…"
-    return texto
+    """Fecha com reticências o começo de mensagem que o banco cortou."""
+    if len(inicio) > RESUMO_MAXIMO:
+        return f"{inicio[:RESUMO_MAXIMO].rstrip()}…"
+    return inicio
 
 
 def _classificacao_vigente():
@@ -68,8 +77,7 @@ def tickets_do_painel(
             vigente.c.categoria,
             vigente.c.prioridade,
             vigente.c.assunto,
-            # Um a mais do que o resumo mostra, só para saber se houve corte.
-            func.left(Ticket.mensagem, RESUMO_MAXIMO + 1).label("inicio"),
+            _inicio_da_mensagem(),
         )
         .select_from(Ticket)
         .outerjoin(vigente, true())
