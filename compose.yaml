@@ -40,6 +40,8 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_TEST_PORT:-5433}:5432"
 
+  # Serve as rotas JSON em /api e o build do React no mesmo endereço.
+  # Em desenvolvimento, use o servidor do Vite em FRONTEND_PORT, que faz proxy de /api.
   api:
     <<: *aplicacao
     ports:
