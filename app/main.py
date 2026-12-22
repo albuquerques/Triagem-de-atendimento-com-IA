@@ -5,17 +5,27 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import roteador
+from app.api.dependencias import criar_fabrica_de_sessoes
+from app.api.erros import registrar_erros_de_validacao
 from app.api.estaticos import diretorio_do_build, registrar_build_do_frontend
 from app.config import ler_configuracao
+from app.db.conexao import criar_engine
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.configuracao = ler_configuracao()
-    yield
+    engine = criar_engine()
+    app.state.sessoes = criar_fabrica_de_sessoes(engine)
+    try:
+        yield
+    finally:
+        app.state.sessoes = None
+        engine.dispose()
 
 
 app = FastAPI(title="Triagem de Atendimento", version="0.1.0", lifespan=lifespan)
+registrar_erros_de_validacao(app)
 app.include_router(roteador)
 
 
