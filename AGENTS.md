@@ -22,6 +22,7 @@ Na etapa 3, a edição de `app/main.py` fica reservada ao terminal 2 nas tarefas
 
 ## Fluxo de trabalho
 
+- Antes de editar `frontend/`, o terminal 2 deve ler o guia visual aprovado e seguir o preset, as dependências autorizadas e os critérios de pronto. [docs/VISUAL.md](docs/VISUAL.md)
 - Trabalhe em uma branch e em um `git worktree` próprios. Use uma branch e um PR por tarefa de implementação. Restrinja as edições aos arquivos da tarefa e ao escopo do terminal.
 - Nas mensagens entre terminais, inclua o número da tarefa, os arquivos e o critério de pronto. Envie apenas essas informações.
 - O terminal 2 revisa as entregas do terminal 3 e o terminal 3 revisa as do terminal 2. Descreva em poucas linhas, em cada PR, o que mudou e por quê.
