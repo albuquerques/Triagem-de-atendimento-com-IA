@@ -3,6 +3,10 @@
  * O recorte de resolução vem primeiro, com os atalhos ao lado, e os filtros de
  * triagem ficam em uma linha abaixo. Todos se combinam: mudar um só troca o seu
  * campo e mantém os demais.
+ *
+ * No celular, a barra não cabe em uma linha: os atalhos e os filtros ficam em
+ * duas colunas, em vez de virar uma pilha alta que empurra a lista para fora da
+ * tela.
  */
 
 import { useId } from "react"
@@ -20,83 +24,37 @@ import {
   temFiltroAlemDoPadrao,
   type Filtros,
 } from "@/api/painel"
-import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-
-type Opcao = { value: string; label: string }
+  CampoEmLista,
+  opcoesDe,
+  type Opcao,
+} from "@/componentes/campo-em-lista"
+import { Button } from "@/components/ui/button"
 
 /** A opção "todos" encabeça cada filtro, porque é o estado sem recorte. */
-function opcoes<T extends string>(
+function comSemRecorte<T extends string>(
   valores: readonly T[],
   rotulos: Record<T, string>,
   semRecorte: string
 ): Opcao[] {
-  return [
-    { value: TODOS, label: semRecorte },
-    ...valores.map((valor) => ({ value: valor, label: rotulos[valor] })),
-  ]
+  return [{ value: TODOS, label: semRecorte }, ...opcoesDe(valores, rotulos)]
 }
 
-const OPCOES_DE_STATUS = opcoes(STATUS, ROTULOS_DE_STATUS, "Qualquer status")
-const OPCOES_DE_CATEGORIA = opcoes(
+const OPCOES_DE_STATUS = comSemRecorte(
+  STATUS,
+  ROTULOS_DE_STATUS,
+  "Qualquer status"
+)
+const OPCOES_DE_CATEGORIA = comSemRecorte(
   CATEGORIAS,
   ROTULOS_DE_CATEGORIA,
   "Qualquer categoria"
 )
-const OPCOES_DE_PRIORIDADE = opcoes(
+const OPCOES_DE_PRIORIDADE = comSemRecorte(
   PRIORIDADES,
   ROTULOS_DE_PRIORIDADE,
   "Qualquer prioridade"
 )
-
-function FiltroEmLista({
-  rotulo,
-  valor,
-  opcoes,
-  aoEscolher,
-}: {
-  rotulo: string
-  valor: string
-  opcoes: Opcao[]
-  aoEscolher: (valor: string) => void
-}) {
-  const id = useId()
-
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {rotulo}
-      </Label>
-      <Select
-        items={opcoes}
-        value={valor}
-        // O base-ui admite limpar a escolha; aqui sempre há um valor, e um
-        // nulo inesperado deixa o filtro como está.
-        onValueChange={(escolhido) => {
-          if (escolhido !== null) aoEscolher(escolhido)
-        }}
-      >
-        <SelectTrigger id={id} className="h-9 w-full min-w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {opcoes.map((opcao) => (
-            <SelectItem key={opcao.value} value={opcao.value}>
-              {opcao.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
 
 /** Botão que liga e desliga um recorte de um clique. O estado fica em
  * `aria-pressed` para não depender da cor. */
@@ -135,8 +93,8 @@ export function FiltrosDoPainel({
 
   return (
     <section aria-label="Filtros" className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <fieldset className="flex items-center gap-1 rounded-lg border border-border p-1">
+      <div className="grid gap-4 md:flex md:flex-wrap md:items-center md:justify-between">
+        <fieldset className="grid grid-cols-3 gap-1 rounded-lg border border-border p-1 md:flex md:items-center">
           <legend className="sr-only">Resolução</legend>
           {RESOLUCOES.map((resolucao) => {
             const id = `${grupo}-${resolucao}`
@@ -155,7 +113,7 @@ export function FiltrosDoPainel({
                 />
                 <label
                   htmlFor={id}
-                  className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:text-foreground peer-checked:hover:text-primary-foreground"
+                  className="w-full cursor-pointer rounded-md px-3 py-1.5 text-center text-sm font-medium text-muted-foreground peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:text-foreground peer-checked:hover:text-primary-foreground"
                 >
                   {ROTULOS_DE_RESOLUCAO[resolucao]}
                 </label>
@@ -164,7 +122,7 @@ export function FiltrosDoPainel({
           })}
         </fieldset>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
           <Atalho
             rotulo="Revisão manual"
             ligado={filtros.status === "revisao_manual"}
@@ -189,25 +147,31 @@ export function FiltrosDoPainel({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <FiltroEmLista
+      <div className="grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap">
+        <CampoEmLista
           rotulo="Status"
+          discreto
+          classeDoCampo="md:min-w-44"
           valor={filtros.status}
           opcoes={OPCOES_DE_STATUS}
           aoEscolher={(status) =>
             aoMudar({ status: status as Filtros["status"] })
           }
         />
-        <FiltroEmLista
+        <CampoEmLista
           rotulo="Categoria"
+          discreto
+          classeDoCampo="md:min-w-44"
           valor={filtros.categoria}
           opcoes={OPCOES_DE_CATEGORIA}
           aoEscolher={(categoria) =>
             aoMudar({ categoria: categoria as Filtros["categoria"] })
           }
         />
-        <FiltroEmLista
+        <CampoEmLista
           rotulo="Prioridade"
+          discreto
+          classeDoCampo="md:min-w-44"
           valor={filtros.prioridade}
           opcoes={OPCOES_DE_PRIORIDADE}
           aoEscolher={(prioridade) =>
