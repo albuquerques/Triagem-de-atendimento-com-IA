@@ -47,7 +47,7 @@ As dependências indicam quais entregas precisam estar disponíveis para iniciar
 
 Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as rotas da API e servir o build do React. A edição desse arquivo na etapa 3 cabe exclusivamente ao terminal 2 nessas tarefas.
 
-### T05A · Projeto React e integração com FastAPI
+### T05A · Projeto React e integração com FastAPI (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — v0.1 aprovada por Ricardo. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
@@ -57,9 +57,9 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 ### T06 · Formulário público e criação do ticket
 
 - **Terminal responsável** — 2 (Claude Code)
-- **Dependências** — T05A. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
-- **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
-- **Critério de pronto** — o formulário React envia nome, e-mail e mensagem em JSON. A API valida os dados, salva o ticket como `pendente` antes de qualquer chamada à IA e confirma a criação em JSON mesmo com a IA indisponível. Testes da API e da tela cobrem o envio válido e a apresentação dos erros de validação.
+- **Dependências** — T05A. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. Para a API, está autorizada a dependência `email-validator`. [docs/VISUAL.md](VISUAL.md)
+- **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`, `pyproject.toml`.
+- **Critério de pronto** — o formulário React envia nome, e-mail e mensagem em JSON. A API e a tela aplicam limites de tamanho para nome, e-mail e mensagem. A API valida os dados, salva o ticket como `pendente` antes de qualquer chamada à IA e confirma a criação em JSON mesmo com a IA indisponível. Testes da API e da tela cobrem o envio válido e a apresentação dos erros de validação.
 
 ### T07 · Painel com filtros
 
@@ -79,7 +79,7 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 
 A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 
-### T09 · Reserva e recuperação da fila
+### T09 · Reserva e recuperação da fila (concluída)
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — v0.1 aprovada por Ricardo.
@@ -90,8 +90,8 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T09.
-- **Arquivos** — `app/worker/`, `tests/worker/`.
-- **Critério de pronto** — worker chama a IA fora da transação de reserva e registra cada chamada, inclusive a repetição imediata, respeitando o limite por chamada e o prazo total configurado. Para uma resposta válida, grava a classificação com origem `ia`, modelo e versão do prompt e muda o ticket para `classificado`. Confirma a vigência da reserva e preserva a classificação manual em uma atualização atômica. Dois JSON inválidos seguidos levam a `revisao_manual`. Timeout ou indisponibilidade, inclusive após JSON inválido, reagenda o ticket pelo intervalo configurado enquanto houver tentativas. Uma falha da API na terceira tentativa leva a `revisao_manual`. A suíte usa o cliente falso para cobrir essas regras e a concorrência com a classificação manual.
+- **Arquivos** — `app/worker/`, `tests/worker/`, `app/iniciar_worker.py`, `app/config.py`, `compose.yaml`, `.env.example`.
+- **Critério de pronto** — worker chama a IA fora da transação de reserva e registra cada chamada, inclusive a repetição imediata, respeitando o limite por chamada e o prazo total configurado. Para uma resposta válida, grava a classificação com origem `ia`, modelo e versão do prompt e muda o ticket para `classificado`. Confirma a vigência da reserva e preserva a classificação manual em uma atualização atômica. Dois JSON inválidos seguidos levam a `revisao_manual`. Timeout ou indisponibilidade, inclusive após JSON inválido, reagenda o ticket pelo intervalo configurado enquanto houver tentativas. Uma falha da API na terceira tentativa leva a `revisao_manual`. O processo roda em ciclo com intervalo de consulta configurável, encerra de forma limpa e continua em execução se o processamento de um ticket falhar. A suíte usa o cliente falso para cobrir essas regras e a concorrência com a classificação manual.
 
 ### T11 · Cliente real e prompt de classificação
 
