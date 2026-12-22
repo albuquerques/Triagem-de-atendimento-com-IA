@@ -8,9 +8,31 @@ def test_padroes_da_classificacao():
     configuracao = Configuracao()
 
     assert configuracao.ia_cliente == "falso"
+    assert configuracao.ia_modelo == "gemini-3.5-flash-lite"
+    assert configuracao.intervalo_entre_chamadas_segundos == 0
     assert configuracao.worker_reagendamento_segundos == 300
     assert configuracao.ia_timeout_total_segundos == 60
     assert configuracao.ia_timeout_chamada_segundos == 30
+
+
+def test_intervalo_padrao_do_gemini():
+    assert Configuracao(ia_cliente="gemini").intervalo_entre_chamadas_segundos == 4
+
+
+@pytest.mark.parametrize(("valor", "segundos"), [("0", 0), ("4.5", 4.5), ("12", 12)])
+def test_intervalo_entre_chamadas_configuravel(monkeypatch, valor, segundos):
+    monkeypatch.setenv("IA_CLIENTE", "gemini")
+    monkeypatch.setenv("IA_INTERVALO_MINIMO_SEGUNDOS", valor)
+
+    assert ler_configuracao().intervalo_entre_chamadas_segundos == segundos
+
+
+@pytest.mark.parametrize("valor", ["-1", "inf", "nan", "inválido"])
+def test_rejeita_intervalo_invalido(monkeypatch, valor):
+    monkeypatch.setenv("IA_INTERVALO_MINIMO_SEGUNDOS", valor)
+
+    with pytest.raises(ValidationError, match="ia_intervalo_minimo_segundos"):
+        ler_configuracao()
 
 
 def test_prazos_configuraveis(monkeypatch):

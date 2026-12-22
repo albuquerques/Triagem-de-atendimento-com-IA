@@ -78,7 +78,7 @@ def cliente():
 
 
 def test_env_seleciona_cliente_e_modelo(monkeypatch, transporte_falso):
-    assert Configuracao().ia_modelo == "gemini-3.8-flash"
+    assert Configuracao().ia_modelo == "gemini-3.5-flash-lite"
     assert isinstance(criar_cliente_ia(Configuracao()), ClienteIAFalso)
 
     monkeypatch.setenv("IA_CLIENTE", "gemini")
