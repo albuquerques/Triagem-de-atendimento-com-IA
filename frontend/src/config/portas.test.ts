@@ -100,3 +100,26 @@ describe("fim de linha do arquivo", () => {
     expect(portas.api).toBe(PORTA_API_PADRAO)
   })
 })
+
+describe("marca de ordem de byte no início do arquivo", () => {
+  const BOM = "\ufeff"
+
+  it.each([
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+  ])("preserva a primeira porta do arquivo com BOM e %s", (_nome, quebra) => {
+    const env = BOM + ["API_PORT=8002", "FRONTEND_PORT=5175"].join(quebra) + quebra
+
+    expect(resolverPortas({}, env)).toEqual({ frontend: 5175, api: 8002 })
+  })
+
+  it("preserva FRONTEND_PORT quando ela é a primeira do arquivo", () => {
+    const env = BOM + "FRONTEND_PORT=5175\r\nAPI_PORT=8002\r\n"
+
+    expect(resolverPortas({}, env)).toEqual({ frontend: 5175, api: 8002 })
+  })
+
+  it("lê a única chave de um arquivo que começa com BOM", () => {
+    expect(lerPortasDoEnv(`${BOM}API_PORT=8002`)).toEqual({ API_PORT: "8002" })
+  })
+})

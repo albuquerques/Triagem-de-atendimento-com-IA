@@ -14,6 +14,9 @@ export type Portas = { frontend: number; api: number }
 
 const LINHA = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*)$/
 const FIM_DE_LINHA = /\r\n|\r|\n/
+/** Editores do Windows gravam a marca de ordem de byte, que o Node devolve no
+ * texto lido e faria a primeira chave do arquivo passar despercebida. */
+const MARCA_DE_ORDEM = /^\uFEFF/
 
 /** Aplica as mesmas regras do Compose: aspas delimitam o valor e `#` depois de
  * espaço começa um comentário. */
@@ -26,12 +29,13 @@ function valorDaLinha(bruto: string): string {
   return texto.split(/\s+#/, 1)[0].trim()
 }
 
-/** Lê do texto de um .env apenas as chaves de porta. Aceita LF e CRLF, porque o
- * arquivo pode vir de um editor do Windows e o Compose lê as duas escritas. */
+/** Lê do texto de um .env apenas as chaves de porta. Aceita LF, CRLF e um BOM
+ * inicial, porque o arquivo pode vir de um editor do Windows e o Compose lê
+ * todas essas escritas. */
 export function lerPortasDoEnv(texto: string): Partial<Record<ChaveDePorta, string>> {
   const encontradas: Partial<Record<ChaveDePorta, string>> = {}
 
-  for (const linha of texto.split(FIM_DE_LINHA)) {
+  for (const linha of texto.replace(MARCA_DE_ORDEM, "").split(FIM_DE_LINHA)) {
     const par = LINHA.exec(linha)
     if (!par) continue
 
