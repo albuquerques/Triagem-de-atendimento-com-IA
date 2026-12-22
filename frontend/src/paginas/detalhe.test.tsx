@@ -414,14 +414,19 @@ describe("classificação manual e correção", () => {
     abrir()
     await aguardarDetalhe()
 
+    // A região viva já está na árvore antes da gravação; o teste guarda esse
+    // elemento para conferir que é o mesmo que recebe o texto depois.
+    const aviso = screen.getByRole("status")
+    expect(aviso).toHaveTextContent("")
+
     const assunto = screen.getByLabelText("Assunto")
     await usuario.clear(assunto)
     await usuario.type(assunto, "Pedido de cancelamento")
     await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
 
     // A classificação vigente muda junto, e o aviso tem de continuar na tela.
-    const aviso = await screen.findByRole("status")
-    expect(aviso).toHaveTextContent("Classificação salva.")
+    await waitFor(() => expect(aviso).toHaveTextContent("Classificação salva."))
+    expect(screen.getByRole("status")).toBe(aviso)
     expect(
       secao("Classificação").getByText("Classificado manualmente")
     ).toBeInTheDocument()
@@ -446,7 +451,11 @@ describe("classificação manual e correção", () => {
     await usuario.type(assunto, "  Pedido de cancelamento  ")
     await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
 
-    await screen.findByRole("status")
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Classificação salva."
+      )
+    )
     expect(screen.getByLabelText("Assunto")).toHaveValue(
       "Pedido de cancelamento"
     )

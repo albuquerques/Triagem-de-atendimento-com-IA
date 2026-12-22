@@ -432,9 +432,14 @@ function FormularioDaClassificacao({
                 ? "Salvar correção"
                 : "Salvar classificação"}
           </Button>
+          {/* A região viva existe desde antes da gravação e é sempre o mesmo
+              elemento, para o leitor de tela anunciar a mudança do texto.
+              Vazia, ela some só da vista: `display: none` a tiraria da árvore
+              de acessibilidade e o anúncio poderia se perder.
+              https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions */}
           <p
             role="status"
-            className="text-sm text-muted-foreground empty:hidden"
+            className={gravado ? "text-sm text-muted-foreground" : "sr-only"}
           >
             {gravado ? "Classificação salva." : ""}
           </p>
