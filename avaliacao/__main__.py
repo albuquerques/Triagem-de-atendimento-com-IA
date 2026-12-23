@@ -27,6 +27,7 @@ from avaliacao.resultados import CAMINHO_PADRAO as REGISTRO_PADRAO
 from avaliacao.resultados import Registro, RegistroCorrompido
 
 RECUSA = 2
+REGISTRO_ENSAIO = REGISTRO_PADRAO.with_name("resultados-ensaio.jsonl")
 
 
 def _argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -43,8 +44,10 @@ def _argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
     analisador.add_argument(
         "--resultados",
         type=Path,
-        default=REGISTRO_PADRAO,
-        help="JSONL onde cada chamada é gravada (padrão: avaliacao/resultados.jsonl).",
+        help=(
+            "JSONL onde cada chamada é gravada (padrão: avaliacao/resultados.jsonl; "
+            "com --cliente falso: avaliacao/resultados-ensaio.jsonl)."
+        ),
     )
     analisador.add_argument(
         "--cliente",
@@ -122,7 +125,12 @@ def principal(argv: Sequence[str] | None = None) -> int:
         return _relatar_recusa(erro, erros)
 
     modelos = _aplicar_limites(opcoes.limite)
-    registro = Registro(opcoes.resultados)
+    caminho_resultados = opcoes.resultados
+    if caminho_resultados is None:
+        caminho_resultados = (
+            REGISTRO_ENSAIO if opcoes.cliente == "falso" else REGISTRO_PADRAO
+        )
+    registro = Registro(caminho_resultados)
 
     try:
         if not opcoes.so_relatorio:

@@ -2,6 +2,7 @@
 
 import pytest
 
+import avaliacao.__main__ as comando
 from avaliacao.__main__ import RECUSA, principal
 from avaliacao.exemplos import CAMINHO_PADRAO, TOTAL_ESPERADO
 from avaliacao.resultados import Registro
@@ -94,6 +95,24 @@ def test_o_ensaio_com_cliente_falso_roda_sem_rede(capsys, conjunto_completo, tmp
     assert "Avaliação dos modelos de classificação" in saida
     # Gemini 3.8 Flash para em 20 por dia; os outros vão até o fim.
     assert len(Registro(resultados).ler()) == 20 + TOTAL_ESPERADO * 2
+
+
+def test_ensaio_padrao_nao_altera_resultados_reais(
+    capsys, conjunto_completo, tmp_path, monkeypatch
+):
+    real = tmp_path / "resultados.jsonl"
+    ensaio = tmp_path / "resultados-ensaio.jsonl"
+    real.write_text('{"registro":"real"}\n', encoding="utf-8")
+    monkeypatch.setattr(comando, "REGISTRO_PADRAO", real)
+    monkeypatch.setattr(comando, "REGISTRO_ENSAIO", ensaio)
+
+    codigo, _, _ = rodar(
+        capsys, "--mensagens", str(conjunto_completo), "--cliente", "falso"
+    )
+
+    assert codigo == 0
+    assert real.read_text(encoding="utf-8") == '{"registro":"real"}\n'
+    assert len(Registro(ensaio).ler()) == 20 + TOTAL_ESPERADO * 2
 
 
 def test_o_limite_do_dia_pode_ser_ajustado(capsys, conjunto_completo, tmp_path):
