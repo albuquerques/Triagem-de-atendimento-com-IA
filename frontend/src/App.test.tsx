@@ -12,6 +12,29 @@ function semTickets() {
   )
 }
 
+/** O detalhe busca o ticket ao abrir, então a rota precisa de uma resposta. */
+function umTicket() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            id: 42,
+            nome: "Ana Souza",
+            email: "ana@exemplo.com",
+            mensagem: "Minha fatura veio com valor errado.",
+            status: "pendente",
+            criado_em: "2026-12-01T12:00:00Z",
+            resolvido_em: null,
+            classificacao: null,
+          }),
+          { status: 200 }
+        )
+    )
+  )
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -42,11 +65,12 @@ describe("rotas das telas", () => {
     ).toBeInTheDocument()
   })
 
-  it("abre o detalhe com o id do ticket", () => {
+  it("abre o detalhe com o id do ticket", async () => {
+    umTicket()
     abrir("/painel/42")
 
     expect(
-      screen.getByRole("heading", { name: "Ticket 42" })
+      await screen.findByRole("heading", { name: "Ticket 42" })
     ).toBeInTheDocument()
   })
 
@@ -68,6 +92,7 @@ describe("nome do sistema", () => {
   })
 
   it("aparece no topo do detalhe e da página não encontrada", () => {
+    umTicket()
     abrir("/painel/42")
     expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
 

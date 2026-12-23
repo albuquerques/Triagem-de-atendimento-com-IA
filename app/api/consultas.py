@@ -1,4 +1,4 @@
-"""Leitura dos tickets para o painel.
+"""Leitura dos tickets para o painel e para o detalhe.
 
 A classificação vigente é a última gravada para o ticket: o worker insere a da
 IA e a correção manual entra como um registro novo, então vence o maior `id`.
@@ -11,7 +11,13 @@ from collections.abc import Sequence
 from sqlalchemy import Row, func, select, true
 from sqlalchemy.orm import Session
 
-from app.api.esquemas import FiltrosDoPainel, Resolucao, TicketDaLista
+from app.api.esquemas import (
+    ClassificacaoVigente,
+    FiltrosDoPainel,
+    Resolucao,
+    TicketDaLista,
+    TicketDetalhado,
+)
 from app.db.modelos import Classificacao, Ticket
 
 # Quanto da mensagem a lista carrega quando o ticket ainda não tem assunto.
@@ -38,9 +44,16 @@ def _resumo(inicio: str) -> str:
     return inicio
 
 
-def _classificacao_vigente():
+def _classificacao_vigente(*colunas):
+    """Junta a classificação vigente ao ticket dentro da mesma consulta.
+
+    Ler o ticket e a classificação em dois comandos abriria uma brecha no
+    `READ COMMITTED`: uma classificação gravada entre um comando e outro faria o
+    detalhe mostrar o status anterior ao lado de uma classificação já vigente.
+    Com um `LATERAL`, os dois valores vêm da mesma leitura.
+    """
     return (
-        select(Classificacao.categoria, Classificacao.prioridade, Classificacao.assunto)
+        select(*colunas)
         .where(Classificacao.ticket_id == Ticket.id)
         .order_by(Classificacao.id.desc())
         .limit(1)
@@ -66,7 +79,9 @@ def tickets_do_painel(
     sessao: Session, filtros: FiltrosDoPainel
 ) -> Sequence[TicketDaLista]:
     """Lista os tickets do recorte pedido, dos mais recentes para os mais antigos."""
-    vigente = _classificacao_vigente()
+    vigente = _classificacao_vigente(
+        Classificacao.categoria, Classificacao.prioridade, Classificacao.assunto
+    )
     consulta = (
         select(
             Ticket.id,
@@ -101,3 +116,71 @@ def tickets_do_painel(
         consulta = consulta.where(vigente.c.prioridade == filtros.prioridade)
 
     return [_em_linha(linha) for linha in sessao.execute(consulta)]
+
+
+def ticket_detalhado(sessao: Session, ticket_id: int) -> TicketDetalhado | None:
+    """Detalhe de um ticket, ou nulo quando o id não existe.
+
+    Ao contrário da listagem, aqui a mensagem vem inteira: é o que a tela do
+    detalhe mostra na coluna da esquerda. O status do ticket e a classificação
+    vigente saem da mesma consulta, para a tela nunca juntar um status antigo a
+    uma classificação recém-gravada por outra transação.
+    """
+    vigente = _classificacao_vigente(
+        Classificacao.origem,
+        Classificacao.categoria,
+        Classificacao.prioridade,
+        Classificacao.assunto,
+        Classificacao.resposta_sugerida,
+        # O ticket também tem `criado_em`: o rótulo separa as duas datas.
+        Classificacao.criado_em.label("classificado_em"),
+    )
+    consulta = (
+        select(
+            Ticket.id,
+            Ticket.nome,
+            Ticket.email,
+            Ticket.mensagem,
+            Ticket.status,
+            Ticket.criado_em,
+            Ticket.resolvido_em,
+            vigente.c.origem,
+            vigente.c.categoria,
+            vigente.c.prioridade,
+            vigente.c.assunto,
+            vigente.c.resposta_sugerida,
+            vigente.c.classificado_em,
+        )
+        .select_from(Ticket)
+        .outerjoin(vigente, true())
+        .where(Ticket.id == ticket_id)
+    )
+    linha = sessao.execute(consulta).first()
+    if linha is None:
+        return None
+
+    return TicketDetalhado(
+        id=linha.id,
+        nome=linha.nome,
+        email=linha.email,
+        mensagem=linha.mensagem,
+        status=linha.status,
+        criado_em=linha.criado_em,
+        resolvido_em=linha.resolvido_em,
+        classificacao=_vigente_da_linha(linha),
+    )
+
+
+def _vigente_da_linha(linha: Row) -> ClassificacaoVigente | None:
+    """`origem` nunca é nula na tabela, então um nulo aqui vem do `OUTER JOIN`."""
+    if linha.origem is None:
+        return None
+
+    return ClassificacaoVigente(
+        origem=linha.origem,
+        categoria=linha.categoria,
+        prioridade=linha.prioridade,
+        assunto=linha.assunto,
+        resposta_sugerida=linha.resposta_sugerida,
+        criado_em=linha.classificado_em,
+    )

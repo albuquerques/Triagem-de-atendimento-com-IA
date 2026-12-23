@@ -20,6 +20,9 @@ PEDIDOS = {
     "nome": "Informe o seu nome.",
     "email": "Informe o seu e-mail.",
     "mensagem": "Escreva a sua mensagem.",
+    "categoria": "Escolha a categoria.",
+    "prioridade": "Escolha a prioridade.",
+    "assunto": "Escreva o assunto do ticket.",
 }
 TIPOS_VAZIOS = frozenset({"missing", "string_too_short", "string_type"})
 TIPOS_LONGOS = frozenset({"string_too_long"})

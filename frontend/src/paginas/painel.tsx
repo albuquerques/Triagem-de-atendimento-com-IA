@@ -56,7 +56,13 @@ function tituloDoTicket(ticket: TicketDaLista): string {
 }
 
 /** O link do assunto carrega os filtros, para o detalhe poder voltar ao mesmo
- * recorte do painel. */
+ * recorte do painel.
+ *
+ * O assunto fica na cor normal do texto, e não no azul dos links: com uma coluna
+ * inteira de assuntos, o azul repetido disputa a atenção com a prioridade, que é
+ * o que o guia visual manda destacar. O sublinhado ao passar o mouse e o anel de
+ * foco continuam mostrando que é um link.
+ */
 function LinkDoTicket({
   ticket,
   busca,
@@ -69,7 +75,7 @@ function LinkDoTicket({
   return (
     <Link
       to={{ pathname: `/painel/${ticket.id}`, search: busca }}
-      className={`rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 ${className}`}
+      className={`rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 ${className}`}
     >
       {tituloDoTicket(ticket)}
     </Link>

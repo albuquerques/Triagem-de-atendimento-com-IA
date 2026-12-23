@@ -6,25 +6,36 @@ Os limites de tamanho valem para a API e são espelhados pela tela em
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     StringConstraints,
     validate_email,
 )
 from pydantic_core import PydanticCustomError
 
-from app.formatos import Categoria, Prioridade, StatusTicket
+from app.formatos import Categoria, OrigemClassificacao, Prioridade, StatusTicket
 
 NOME_MAXIMO = 120
 # Tamanho máximo de um endereço de e-mail na RFC 5321.
 EMAIL_MAXIMO = 254
 MENSAGEM_MAXIMA = 4000
+# O assunto cabe em uma linha da tabela do painel; a sugestão é um texto de
+# resposta, então segue o mesmo limite da mensagem do cliente.
+ASSUNTO_MAXIMO = 120
+RESPOSTA_MAXIMA = 4000
 
-LIMITES = {"nome": NOME_MAXIMO, "email": EMAIL_MAXIMO, "mensagem": MENSAGEM_MAXIMA}
+LIMITES = {
+    "nome": NOME_MAXIMO,
+    "email": EMAIL_MAXIMO,
+    "mensagem": MENSAGEM_MAXIMA,
+    "assunto": ASSUNTO_MAXIMO,
+    "resposta_sugerida": RESPOSTA_MAXIMA,
+}
 
 CARACTERE_NULO = "caractere_nulo"
 
@@ -137,3 +148,77 @@ class TicketDaLista(BaseModel):
     prioridade: Prioridade | None
     assunto: str | None
     resumo: str
+
+
+Assunto = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=ASSUNTO_MAXIMO),
+    SemCaractereNulo,
+]
+RespostaSugerida = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=RESPOSTA_MAXIMA),
+    SemCaractereNulo,
+]
+
+
+def _vazio_vira_nulo(valor: Any) -> Any:
+    """Campo opcional em branco vale como ausência de resposta, não como texto vazio.
+
+    A tela envia o conteúdo do campo mesmo quando quem classifica não escreve uma
+    sugestão. Sem isto, esse envio seria recusado por texto curto demais em vez de
+    gravar a classificação sem resposta, que o banco aceita desde a migração 0001.
+    """
+    if isinstance(valor, str) and not valor.strip():
+        return None
+    return valor
+
+
+class NovaClassificacao(BaseModel):
+    """Classificação manual ou correção enviada pelo detalhe.
+
+    `modelo` e `versao_prompt` ficam nulos: eles descrevem a chamada à IA, que não
+    existe aqui. A resposta sugerida é opcional, porque quem classifica à mão pode
+    só corrigir a triagem.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    categoria: Categoria
+    prioridade: Prioridade
+    assunto: Assunto
+    resposta_sugerida: Annotated[
+        RespostaSugerida | None, BeforeValidator(_vazio_vira_nulo)
+    ] = None
+
+
+class ClassificacaoVigente(BaseModel):
+    """Última classificação gravada para o ticket, seja da IA ou manual."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    origem: OrigemClassificacao
+    categoria: Categoria
+    prioridade: Prioridade
+    assunto: str
+    resposta_sugerida: str | None
+    criado_em: datetime
+
+
+class TicketDetalhado(BaseModel):
+    """Detalhe do ticket, com a mensagem inteira e a classificação vigente.
+
+    `classificacao` fica nula enquanto o ticket não tem nenhuma, e a resposta
+    sugerida dentro dela fica nula quando a classificação não trouxe resposta.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nome: str
+    email: str
+    mensagem: str
+    status: StatusTicket
+    criado_em: datetime
+    resolvido_em: datetime | None
+    classificacao: ClassificacaoVigente | None

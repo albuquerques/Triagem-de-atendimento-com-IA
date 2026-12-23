@@ -20,10 +20,8 @@ import { ErroDaApi } from "@/api/cliente"
 import { MENSAGEM_MAXIMA } from "@/api/limites"
 import {
   CAMPOS,
-  contarCaracteres,
   criarTicket,
   separarErrosDaApi,
-  textoEnviado,
   validarEnvio,
   type CampoDoEnvio,
   type EnvioDeTicket,
@@ -35,6 +33,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { contarCaracteres, textoEnviado } from "@/lib/texto"
 
 const VAZIO: EnvioDeTicket = { nome: "", email: "", mensagem: "" }
 

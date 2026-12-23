@@ -1,8 +1,9 @@
-"""A tela repete os limites da API para avisar antes do envio.
+"""As telas repetem os limites da API para avisar antes do envio.
 
-Os dois lados precisam dos mesmos números: um limite só na tela deixaria passar
-envios que a API recusa, e um limite maior na tela só mostraria o erro depois da
-viagem até o servidor.
+Vale para o formulário público e para a classificação manual do detalhe. Os dois
+lados precisam dos mesmos números: um limite só na tela deixaria passar envios
+que a API recusa, e um limite maior na tela só mostraria o erro depois da viagem
+até o servidor.
 """
 
 import re
@@ -18,7 +19,13 @@ LIMITES_DA_TELA = (
 DECLARACAO = re.compile(
     r"^export const (?P<nome>[A-Z_]+) = (?P<valor>\d+)$", re.MULTILINE
 )
-NOMES = {"nome": "NOME_MAXIMO", "email": "EMAIL_MAXIMO", "mensagem": "MENSAGEM_MAXIMA"}
+NOMES = {
+    "nome": "NOME_MAXIMO",
+    "email": "EMAIL_MAXIMO",
+    "mensagem": "MENSAGEM_MAXIMA",
+    "assunto": "ASSUNTO_MAXIMO",
+    "resposta_sugerida": "RESPOSTA_MAXIMA",
+}
 
 
 @pytest.fixture(scope="module")

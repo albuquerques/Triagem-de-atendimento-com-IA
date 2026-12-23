@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { contarCaracteres } from "@/lib/texto"
+
 import { EMAIL_MAXIMO, MENSAGEM_MAXIMA, NOME_MAXIMO } from "./limites"
 import {
-  contarCaracteres,
   criarTicket,
   separarErrosDaApi,
   validarEnvio,
