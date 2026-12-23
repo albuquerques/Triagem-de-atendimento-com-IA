@@ -68,7 +68,7 @@ Nas tarefas T05A a T08, o terminal 2 pode editar `app/main.py` para registrar as
 - **Arquivos** — `app/api/`, `app/main.py`, `tests/api/`, `frontend/`.
 - **Critério de pronto** — a API e o painel consideram abertos os tickets com `resolvido_em` nulo. O painel mostra Abertos por padrão e oferece Resolvidos e Todos. Esse filtro combina com status de triagem, categoria e prioridade. O painel mostra a categoria e a prioridade da classificação vigente e dá acesso ao detalhe. Encaminha aparece no topo das telas, no título da página e no título da API. No formulário público, retirar “para acompanhar o pedido”, usar fundo cinza claro com conteúdo em cartão branco e validar caractere nulo na API com HTTP 422. Testes da API e da tela cobrem a validação, os filtros combinados e a apresentação dos resultados.
 
-### T08 · Detalhe e classificação manual
+### T08 · Detalhe e classificação manual (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T07. Para o frontend, estão autorizadas as dependências do preset shadcn/ui, `react-router`, Vitest, Testing Library e jsdom. [docs/VISUAL.md](VISUAL.md)
@@ -93,7 +93,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Arquivos** — `app/worker/`, `tests/worker/`, `app/iniciar_worker.py`, `app/config.py`, `compose.yaml`, `.env.example`.
 - **Critério de pronto** — worker chama a IA fora da transação de reserva e registra cada chamada, inclusive a repetição imediata, respeitando o limite por chamada e o prazo total configurado. Para uma resposta válida, grava a classificação com origem `ia`, modelo e versão do prompt e muda o ticket para `classificado`. Confirma a vigência da reserva e preserva a classificação manual em uma atualização atômica. Dois JSON inválidos seguidos levam a `revisao_manual`. Timeout ou indisponibilidade, inclusive após JSON inválido, reagenda o ticket pelo intervalo configurado enquanto houver tentativas. Uma falha da API na terceira tentativa leva a `revisao_manual`. O processo roda em ciclo com intervalo de consulta configurável, encerra de forma limpa e continua em execução se o processamento de um ticket falhar. A suíte usa o cliente falso para cobrir essas regras e a concorrência com a classificação manual.
 
-### T11 · Cliente real e prompt de classificação
+### T11 · Cliente real e prompt de classificação (concluída)
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — v0.1 aprovada por Ricardo. API Gemini do Google no nível gratuito, apenas com dados fictícios.
@@ -104,12 +104,19 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 
 ### T12 · Avaliação com 50 mensagens fictícias
 
-- **Terminal responsável** — 3 (Codex)
+- **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T11.
-- **Arquivos** — `avaliacao/`, `tests/avaliacao/`.
+- **Arquivos** — `avaliacao/`, `tests/avaliacao/`, `app/ia/` (autorizado apenas nesta tarefa).
 - **Critério de pronto** — o primeiro PR entrega só um CSV com 50 mensagens fictícias variadas em português, com casos ambíguos, erros de digitação e mensagens curtas e longas. O cabeçalho é `id,mensagem,categoria,prioridade`. Ricardo preenche as colunas `categoria` e `prioridade`, que chegam vazias. O script fica para uma entrega posterior. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Salva cada resultado assim que chega e retoma de onde parou. Com 20 chamadas por dia, o Gemini 3.8 Flash precisará de três dias para processar os 50 exemplos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
+
+### T08A · Redesenho visual das três telas
+
+- **Terminal responsável** — 2 (Claude Code)
+- **Dependências** — T08 concluída e novo `docs/VISUAL.md` enviado por Ricardo. Começa somente depois do envio desse guia.
+- **Arquivos** — `frontend/`.
+- **Critério de pronto** — redesenhar visualmente as três telas conforme o novo `docs/VISUAL.md`, antes da T13.
 
 ### T13 · Integração e testes de falha de ponta a ponta
 

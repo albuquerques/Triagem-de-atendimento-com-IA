@@ -1,6 +1,6 @@
 # Instruções do projeto
 
-Leia [docs/BRIEFING.md](docs/BRIEFING.md) e [docs/TAREFAS.md](docs/TAREFAS.md) antes de começar. Use a etapa e o número da tarefa autorizados por Ricardo para delimitar o trabalho.
+Leia só a seção da sua tarefa em [docs/TAREFAS.md](docs/TAREFAS.md) e consulte os outros documentos se precisar. Use a etapa e o número da tarefa autorizados por Ricardo para delimitar o trabalho.
 
 O projeto é um monólito modular com dois processos, API e worker. A API salva o ticket antes de qualquer chamada à IA. O PostgreSQL armazena os dados e serve de fila. Use a stack do briefing e o cliente falso de IA em todos os testes. A v1 é local e usa dados fictícios.
 
@@ -14,6 +14,8 @@ Na v0.2, as telas serão implementadas em `frontend/` com React, TypeScript, Vit
 | 2 | Claude Code | API JSON e telas em `app/api/` e `frontend/`. |
 | 3 | Codex | Worker, integração com IA e avaliação em `app/worker/`, `app/ia/` e `avaliacao/`. |
 
+Na T12, o terminal 2 é responsável pelo script de avaliação e pode editar `avaliacao/`, `tests/avaliacao/` e `app/ia/` apenas nessa tarefa.
+
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 
 Na T05A, o terminal 2 também pode editar `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml` para integrar o frontend. A autorização para esses arquivos vale apenas para a T05A.
@@ -25,7 +27,7 @@ Na etapa 3, a edição de `app/main.py` fica reservada ao terminal 2 nas tarefas
 - Antes de editar `frontend/`, o terminal 2 deve ler o guia visual aprovado e seguir o preset, as dependências autorizadas e os critérios de pronto. [docs/VISUAL.md](docs/VISUAL.md)
 - Trabalhe em uma branch e em um `git worktree` próprios. Use uma branch e um PR por tarefa de implementação. Restrinja as edições aos arquivos da tarefa e ao escopo do terminal.
 - Nas mensagens entre terminais, inclua o número da tarefa, os arquivos e o critério de pronto. Envie apenas essas informações.
-- O terminal 2 revisa as entregas do terminal 3 e o terminal 3 revisa as do terminal 2. Descreva em poucas linhas, em cada PR, o que mudou e por quê.
+- A revisão cruzada entre terminais está suspensa. Ricardo revisa cada PR com apoio de outra IA antes do merge. Descreva em poucas linhas, em cada PR, o que mudou e por quê.
 - Se falhar duas vezes na mesma tarefa, pare e chame Ricardo.
 - Peça aprovação de Ricardo antes de fazer merge na `main`, apagar dados ou adicionar dependências fora da lista do briefing.
 - Guarde chaves reais apenas no `.env` local do backend. Use `.env.example` como modelo, com valores fictícios ou vazios. Mantenha a chave da IA fora do frontend, das variáveis do Vite e do build do React.
