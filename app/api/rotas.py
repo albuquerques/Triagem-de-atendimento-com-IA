@@ -8,9 +8,14 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.consultas import ticket_detalhado, tickets_do_painel
+from app.api.consultas import (
+    contagens_do_painel,
+    ticket_detalhado,
+    tickets_do_painel,
+)
 from app.api.dependencias import SessaoDaApi
 from app.api.esquemas import (
+    ContagensDoPainel,
     FiltrosDoPainel,
     NovaClassificacao,
     NovoTicket,
@@ -83,6 +88,16 @@ def listar_tickets(
     `resolvido_em` nulo. Os filtros se combinam.
     """
     return tickets_do_painel(sessao, filtros)
+
+
+@roteador.get("/contagens")
+def contar_tickets(sessao: SessaoDaApi) -> ContagensDoPainel:
+    """Quantos tickets há em cada visão do menu.
+
+    Fica fora de `/tickets` porque não é um recorte da lista: o menu precisa dos
+    três números juntos, inclusive os das visões que não estão abertas.
+    """
+    return contagens_do_painel(sessao)
 
 
 @roteador.get("/tickets/{ticket_id}")

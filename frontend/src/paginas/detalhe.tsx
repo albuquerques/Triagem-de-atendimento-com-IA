@@ -1,19 +1,32 @@
-/** Tela 3 do guia visual: detalhe do ticket, com classificação manual.
+/** Detalhe do ticket: a lista da visão, a conversa e os dados.
  *
- * Duas colunas no computador — a mensagem do cliente à esquerda, com mais
- * espaço, e a classificação à direita — e uma coluna no celular. Classificar ou
- * corrigir acontece na própria coluna direita, sem abrir outra página.
+ * Três colunas no computador. Abaixo de 1240px a lista sai, porque a conversa
+ * precisa da largura; abaixo de 820px tudo vira uma coluna só.
+ *
+ * A caixa de resposta começa com a sugestão da classificação e pode ser
+ * editada. Esse texto serve para copiar e para abrir o programa de e-mail, e
+ * **não é salvo**: o que fica gravado é a sugestão do formulário de correção,
+ * na coluna da direita. São campos diferentes de propósito, e a caixa é estado
+ * local justamente para a atualização automática da lista nunca apagar o que
+ * alguém está escrevendo.
  */
 
 import {
   useCallback,
   useEffect,
-  useId,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react"
-import { ArrowLeft, Check, Copy, Mail } from "lucide-react"
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Mail,
+  Pencil,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react"
 import { Link, useLocation, useParams } from "react-router"
 
 import { ErroDaApi } from "@/api/cliente"
@@ -26,7 +39,6 @@ import {
   resolverTicket,
   separarErrosDaApi,
   validarClassificacao,
-  type CampoDaClassificacao,
   type EnvioDeClassificacao,
   type ErrosDaClassificacao,
   type TicketDetalhado,
@@ -37,282 +49,173 @@ import {
   PRIORIDADES,
   ROTULOS_DE_CATEGORIA,
   ROTULOS_DE_PRIORIDADE,
+  ROTULOS_DE_VISAO,
+  filtrosDaUrl,
+  urlDosFiltros,
   type Categoria,
   type Prioridade,
 } from "@/api/painel"
-import { CampoEmLista, opcoesDe } from "@/componentes/campo-em-lista"
-import {
-  SeloDePrioridade,
-  SeloDeStatus,
-  TextoDeCategoria,
-} from "@/componentes/selos"
-import { Topo } from "@/componentes/topo"
-import { Button, buttonVariants } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
-import { formatarChegada } from "@/lib/datas"
+import { Avatar } from "@/componentes/avatar"
+import { Moldura, useContagens } from "@/componentes/moldura"
+import { SEM_VALOR, TextoDePrioridade } from "@/componentes/prioridade"
+import { SeloDeStatus, estadoDoTicket } from "@/componentes/status"
+import { chegadaCompleta, diaDaConversa, formatarChegada } from "@/lib/datas"
 import { contarCaracteres, textoEnviado } from "@/lib/texto"
+import { BlocoDoTicket, useTickets } from "@/paginas/painel"
 
+const SEM_SUGESTAO = "Sem sugestão da IA. Escreva a resposta."
 const FALHA_NA_LEITURA =
   "Não foi possível carregar o ticket agora. Verifique a conexão com a API."
 const FALHA_NA_ACAO =
   "Não foi possível concluir a ação agora. Verifique a conexão com a API."
-const SEM_SUGESTAO = "Sem sugestão da IA para este ticket."
-const SEM_CLASSIFICACAO = "Este ticket ainda não tem classificação."
 
-const OPCOES_DE_CATEGORIA = opcoesDe(CATEGORIAS, ROTULOS_DE_CATEGORIA)
-const OPCOES_DE_PRIORIDADE = opcoesDe(PRIORIDADES, ROTULOS_DE_PRIORIDADE)
+const BOTAO =
+  "inline-flex h-9 items-center justify-center gap-[7px] rounded-[9px] border border-border bg-card px-[13px] font-[550] whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+const BOTAO_PRINCIPAL =
+  "inline-flex h-9 items-center justify-center gap-[7px] rounded-[9px] border border-primary bg-primary px-[13px] font-[550] whitespace-nowrap text-primary-foreground outline-none hover:bg-primary-strong focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+const CAMPO =
+  "w-full rounded-[9px] border border-input bg-card px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
 
-const CARTAO = "rounded-lg border border-border p-6"
-
-// Mesma variante composta da tela pública: devolve o azul do foco por cima do
-// vermelho do campo inválido, para o foco do teclado continuar visível.
-const FOCO_EM_CAMPO_INVALIDO =
-  "aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50"
-
-function semOErroDe(
-  erros: ErrosDaClassificacao,
-  campo: CampoDaClassificacao
-): ErrosDaClassificacao {
-  const restantes = { ...erros }
-  delete restantes[campo]
-  return restantes
+function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{rotulo}</dt>
+      <dd className="font-medium [overflow-wrap:anywhere]">{children}</dd>
+    </>
+  )
 }
 
-/** Estado inicial do formulário: os valores da classificação vigente, para
- * corrigir partindo do que está gravado em vez de digitar tudo de novo. */
-function valoresIniciais(ticket: TicketDetalhado): EnvioDeClassificacao {
-  const vigente = ticket.classificacao
-
-  return {
-    categoria: vigente?.categoria ?? "outros",
-    prioridade: vigente?.prioridade ?? "media",
-    assunto: vigente?.assunto ?? "",
-    resposta_sugerida: vigente?.resposta_sugerida ?? "",
-  }
-}
-
-function Secao({
-  titulo,
-  acao,
-  children,
+/** Caixa de resposta: a sugestão, editável, com copiar e responder.
+ *
+ * Não existe botão de enviar: quem responde escreve no próprio programa de
+ * e-mail, que abre já com o texto que está aqui.
+ */
+function CaixaDeResposta({
+  ticket,
+  resposta,
+  aoEscrever,
 }: {
-  titulo: string
-  acao?: ReactNode
-  children: ReactNode
+  ticket: TicketDetalhado
+  resposta: string
+  aoEscrever: (texto: string) => void
 }) {
-  const id = useId()
-
-  return (
-    <section aria-labelledby={id} className={CARTAO}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id={id} className="text-base font-semibold">
-          {titulo}
-        </h2>
-        {acao}
-      </div>
-      <div className="mt-4">{children}</div>
-    </section>
-  )
-}
-
-function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[7.5rem_1fr] items-start gap-2 py-1.5">
-      <span className="text-sm text-muted-foreground">{rotulo}</span>
-      <span className="text-sm">{children}</span>
-    </div>
-  )
-}
-
-function Carregando() {
-  return (
-    <div
-      aria-busy="true"
-      aria-live="polite"
-      className="grid gap-6 lg:grid-cols-3"
-      data-testid="esqueleto-do-detalhe"
-    >
-      <span className="sr-only">Carregando o ticket.</span>
-      <Skeleton className="h-64 w-full motion-reduce:animate-none lg:col-span-2" />
-      <Skeleton className="h-64 w-full motion-reduce:animate-none" />
-    </div>
-  )
-}
-
-function Falha({
-  titulo,
-  texto,
-  aoTentar,
-}: {
-  titulo: string
-  texto: string
-  aoTentar?: () => void
-}) {
-  return (
-    <div
-      role="alert"
-      className="grid justify-items-start gap-3 rounded-lg border border-border p-8"
-    >
-      <p className="text-base font-semibold">{titulo}</p>
-      <p className="text-sm text-muted-foreground">{texto}</p>
-      {aoTentar ? (
-        <Button type="button" size="lg" variant="outline" onClick={aoTentar}>
-          Tentar novamente
-        </Button>
-      ) : null}
-    </div>
-  )
-}
-
-/** Botão de copiar a sugestão. A confirmação some sozinha, para o botão voltar
- * a dizer o que faz. */
-function BotaoDeCopiar({ texto }: { texto: string }) {
   const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
     if (!copiado) return
-
     const relogio = setTimeout(() => setCopiado(false), 2000)
     return () => clearTimeout(relogio)
   }, [copiado])
 
+  const origem = ticket.classificacao?.origem
+  const temSugestao = Boolean(ticket.classificacao?.resposta_sugerida)
+  const manual = origem === "manual"
+
   async function copiar() {
     try {
-      await navigator.clipboard.writeText(texto)
+      await navigator.clipboard.writeText(resposta)
       setCopiado(true)
     } catch {
-      // Sem permissão para a área de transferência, o texto continua na tela
-      // para ser copiado à mão; nada muda no botão.
+      // Sem permissão para a área de transferência, o texto continua na caixa
+      // para ser copiado à mão.
     }
   }
 
   return (
-    <Button type="button" size="sm" variant="outline" onClick={copiar}>
-      {copiado ? (
-        <Check aria-hidden="true" className="size-4" />
-      ) : (
-        <Copy aria-hidden="true" className="size-4" />
-      )}
-      {copiado ? "Copiado" : "Copiar"}
-    </Button>
-  )
-}
-
-/** Sugestão de resposta, separada da mensagem do cliente.
- *
- * Não existe botão de enviar: a resposta sai pelo programa de e-mail de quem
- * atende, no botão do cabeçalho.
- */
-function Sugestao({ ticket }: { ticket: TicketDetalhado }) {
-  const vigente = ticket.classificacao
-  const sugestao = vigente?.resposta_sugerida ?? null
-  // A sugestão da correção manual é escrita por quem atende, então o título só
-  // credita a IA quando a classificação vigente veio dela.
-  const titulo =
-    vigente?.origem === "manual" ? "Sugestão de resposta" : "Sugestão da IA"
-
-  if (sugestao === null) {
-    return (
-      <Secao titulo="Sugestão da IA">
-        <p className="text-sm text-muted-foreground">{SEM_SUGESTAO}</p>
-      </Secao>
-    )
-  }
-
-  return (
-    <Secao titulo={titulo} acao={<BotaoDeCopiar texto={sugestao} />}>
-      <p className="text-sm whitespace-pre-wrap">{sugestao}</p>
-    </Secao>
-  )
-}
-
-function Classificacao({ ticket }: { ticket: TicketDetalhado }) {
-  const vigente = ticket.classificacao
-
-  if (vigente === null) {
-    return (
-      <Secao titulo="Classificação">
-        <p className="text-sm text-muted-foreground">{SEM_CLASSIFICACAO}</p>
-      </Secao>
-    )
-  }
-
-  return (
-    <Secao titulo="Classificação">
-      <p className="text-sm font-medium">{ROTULOS_DE_ORIGEM[vigente.origem]}</p>
-      <div className="mt-3 divide-y divide-border">
-        <Linha rotulo="Categoria">
-          <TextoDeCategoria categoria={vigente.categoria} />
-        </Linha>
-        <Linha rotulo="Prioridade">
-          <SeloDePrioridade prioridade={vigente.prioridade} />
-        </Linha>
-        <Linha rotulo="Assunto">{vigente.assunto}</Linha>
+    <div className="mx-2.5 mb-3.5 overflow-hidden rounded-[14px] border border-border shadow-[0_1px_2px_oklch(0.2_0.02_264/0.05)] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 menu:mx-4 menu:mb-4">
+      {/* Sem sugestão, a faixa não aparece: a caixa é só um lugar de escrever. */}
+      {temSugestao ? (
+        <p className="flex items-center gap-[7px] bg-primary-soft px-3.5 py-2.5 text-[13px] font-[550] text-primary-strong">
+          {manual ? (
+            <Pencil aria-hidden="true" className="size-4" />
+          ) : (
+            <Sparkles aria-hidden="true" className="size-4" />
+          )}
+          {manual ? "Sugestão de resposta" : "Sugestão da IA"}
+          <span className="ml-auto font-normal">Revise antes de enviar</span>
+        </p>
+      ) : null}
+      <textarea
+        aria-label="Resposta ao cliente"
+        placeholder={SEM_SUGESTAO}
+        value={resposta}
+        onChange={(evento) => aoEscrever(evento.target.value)}
+        className="block [field-sizing:content] max-h-80 min-h-28 w-full resize-none border-0 px-3.5 py-3 leading-relaxed outline-none"
+      />
+      <div className="flex flex-wrap justify-end gap-2 px-3 pb-3">
+        <button type="button" onClick={copiar} className={BOTAO}>
+          {copiado ? (
+            <Check aria-hidden="true" className="size-4" />
+          ) : (
+            <Copy aria-hidden="true" className="size-4" />
+          )}
+          {copiado ? "Copiado" : "Copiar"}
+        </button>
+        {/* O endereço leva o texto da caixa, não a sugestão gravada. */}
+        <a
+          href={enderecoDeResposta(ticket, resposta)}
+          className={BOTAO_PRINCIPAL}
+        >
+          <Mail aria-hidden="true" className="size-4" />
+          Responder por e-mail
+        </a>
       </div>
-    </Secao>
+    </div>
   )
 }
 
-/** Formulário de classificação manual ou de correção, na própria coluna. */
+/** Formulário de classificação ou correção, aberto na própria coluna. */
 function FormularioDaClassificacao({
   ticket,
   aoGravar,
+  aoCancelar,
 }: {
   ticket: TicketDetalhado
   aoGravar: (atualizado: TicketDetalhado) => void
+  aoCancelar: () => void
 }) {
-  const identificador = useId()
-  const [valores, setValores] = useState(() => valoresIniciais(ticket))
+  const vigente = ticket.classificacao
+  const [valores, setValores] = useState<EnvioDeClassificacao>({
+    categoria: vigente?.categoria ?? "outros",
+    prioridade: vigente?.prioridade ?? "media",
+    assunto: vigente?.assunto ?? "",
+    resposta_sugerida: vigente?.resposta_sugerida ?? "",
+  })
   const [erros, setErros] = useState<ErrosDaClassificacao>({})
   const [falha, setFalha] = useState<string | null>(null)
   const [gravando, setGravando] = useState(false)
-  const [gravado, setGravado] = useState(false)
 
-  const corrigindo = ticket.classificacao !== null
-  const idDoAssunto = `${identificador}-assunto`
-  const idDaResposta = `${identificador}-resposta`
-  const idDoContador = `${identificador}-contador`
-
-  function atribuir<C extends CampoDaClassificacao>(
+  function atribuir<C extends keyof EnvioDeClassificacao>(
     campo: C,
     valor: EnvioDeClassificacao[C]
   ) {
     setValores((anteriores) => ({ ...anteriores, [campo]: valor }))
-    // O aviso sai assim que o campo muda; a conferência inteira volta no envio.
-    setErros((anteriores) => semOErroDe(anteriores, campo))
-    setGravado(false)
+    setErros((anteriores) => {
+      const restantes = { ...anteriores }
+      delete restantes[campo]
+      return restantes
+    })
   }
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     setFalha(null)
-    setGravado(false)
 
     const encontrados = validarClassificacao(valores)
     setErros(encontrados)
-    if (encontrados.assunto || encontrados.resposta_sugerida) {
-      document.getElementById(idDoAssunto)?.focus()
+    if (Object.keys(encontrados).length) {
+      document.getElementById("classificacao-assunto")?.focus()
       return
     }
 
     setGravando(true)
     try {
-      const atualizado = await classificarTicket(String(ticket.id), valores)
-      aoGravar(atualizado)
-      // Os campos passam a mostrar o que ficou gravado, já com o espaço das
-      // pontas aparado pela API.
-      setValores(valoresIniciais(atualizado))
-      setGravado(true)
+      aoGravar(await classificarTicket(String(ticket.id), valores))
     } catch (erro) {
       if (erro instanceof ErroDaApi && erro.status === 422) {
         const { campos, gerais } = separarErrosDaApi(erro.erros)
         setErros(campos)
-        setFalha(
-          gerais[0] ?? (Object.keys(campos).length > 0 ? null : erro.message)
-        )
+        setFalha(gerais[0] ?? null)
         return
       }
       // O texto digitado continua no estado, então nada se perde na falha.
@@ -325,201 +228,193 @@ function FormularioDaClassificacao({
   const escritos = contarCaracteres(textoEnviado(valores.resposta_sugerida))
 
   return (
-    <Secao
-      titulo={corrigindo ? "Corrigir classificação" : "Classificar manualmente"}
-    >
-      <p className="text-sm text-muted-foreground">
-        {corrigindo
-          ? "A correção passa a valer no painel e mantém no histórico a classificação anterior."
-          : "A classificação manual marca o ticket como classificado e dispensa a fila da IA."}
-      </p>
-
-      <form className="mt-6 grid gap-5" onSubmit={enviar} noValidate>
-        <CampoEmLista
-          rotulo="Categoria"
-          valor={valores.categoria}
-          opcoes={OPCOES_DE_CATEGORIA}
-          desabilitado={gravando}
-          aoEscolher={(categoria) =>
-            atribuir("categoria", categoria as Categoria)
-          }
-        />
-        <CampoEmLista
-          rotulo="Prioridade"
-          valor={valores.prioridade}
-          opcoes={OPCOES_DE_PRIORIDADE}
-          desabilitado={gravando}
-          aoEscolher={(prioridade) =>
-            atribuir("prioridade", prioridade as Prioridade)
-          }
-        />
-
-        <div className="grid gap-2">
-          <Label htmlFor={idDoAssunto}>Assunto</Label>
-          <Input
-            id={idDoAssunto}
-            name="assunto"
-            value={valores.assunto}
-            disabled={gravando}
-            aria-invalid={Boolean(erros.assunto)}
-            aria-describedby={erros.assunto ? `${idDoAssunto}-erro` : undefined}
-            onChange={(evento) => atribuir("assunto", evento.target.value)}
-            className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
-          />
-          {erros.assunto ? (
-            <p
-              id={`${idDoAssunto}-erro`}
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {erros.assunto}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="grid gap-2">
-          <Label htmlFor={idDaResposta}>Sugestão de resposta (opcional)</Label>
-          <Textarea
-            id={idDaResposta}
-            name="resposta_sugerida"
-            rows={6}
-            value={valores.resposta_sugerida}
-            disabled={gravando}
-            aria-invalid={Boolean(erros.resposta_sugerida)}
-            aria-describedby={[
-              erros.resposta_sugerida ? `${idDaResposta}-erro` : null,
-              idDoContador,
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            onChange={(evento) =>
-              atribuir("resposta_sugerida", evento.target.value)
-            }
-            className={`min-h-32 ${FOCO_EM_CAMPO_INVALIDO}`}
-          />
-          {erros.resposta_sugerida ? (
-            <p
-              id={`${idDaResposta}-erro`}
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {erros.resposta_sugerida}
-            </p>
-          ) : null}
-          <p
-            id={idDoContador}
-            className={
-              escritos > RESPOSTA_MAXIMA
-                ? "text-xs text-destructive"
-                : "text-xs text-muted-foreground"
-            }
-          >
-            {escritos} de {RESPOSTA_MAXIMA} caracteres
-          </p>
-        </div>
-
-        {falha ? (
-          <p role="alert" className="text-sm text-destructive">
-            {falha}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" size="lg" disabled={gravando}>
-            {gravando
-              ? "Salvando..."
-              : corrigindo
-                ? "Salvar correção"
-                : "Salvar classificação"}
-          </Button>
-          {/* A região viva existe desde antes da gravação e é sempre o mesmo
-              elemento, para o leitor de tela anunciar a mudança do texto.
-              Vazia, ela some só da vista: `display: none` a tiraria da árvore
-              de acessibilidade e o anúncio poderia se perder.
-              https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions */}
-          <p
-            role="status"
-            className={gravado ? "text-sm text-muted-foreground" : "sr-only"}
-          >
-            {gravado ? "Classificação salva." : ""}
-          </p>
-        </div>
-      </form>
-    </Secao>
-  )
-}
-
-/** Ações sobre o ticket inteiro: responder por e-mail e resolver ou reabrir. */
-function AcoesDoTicket({
-  ticket,
-  aoMudar,
-}: {
-  ticket: TicketDetalhado
-  aoMudar: (atualizado: TicketDetalhado) => void
-}) {
-  const [agindo, setAgindo] = useState(false)
-  const [falha, setFalha] = useState<string | null>(null)
-
-  const resolvido = ticket.resolvido_em !== null
-  // Só ticket classificado pode ser resolvido, como a API exige; por isso o
-  // botão não aparece para um pendente ou em revisão manual.
-  const podeResolver = !resolvido && ticket.status === "classificado"
-
-  async function agir(acao: (id: string) => Promise<TicketDetalhado>) {
-    setAgindo(true)
-    setFalha(null)
-    try {
-      aoMudar(await acao(String(ticket.id)))
-    } catch (erro) {
-      setFalha(erro instanceof ErroDaApi ? erro.message : FALHA_NA_ACAO)
-    } finally {
-      setAgindo(false)
-    }
-  }
-
-  return (
-    <div className="grid justify-items-start gap-2">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Abre o programa de e-mail com destinatário, assunto e sugestão. A
-            tela não envia nada: quem responde escreve no próprio programa.
-
-            É uma âncora de verdade, com a aparência de botão: o `Button` do
-            preset monta um `<button>` nativo e um `mailto` não é uma ação da
-            página, é um endereço que o navegador entrega ao programa de e-mail. */}
-        <a
-          href={enderecoDeResposta(ticket)}
-          className={buttonVariants({ size: "lg", variant: "outline" })}
+    <form onSubmit={enviar} noValidate>
+      <div className="mb-3 grid gap-1.5">
+        <label
+          htmlFor="classificacao-categoria"
+          className="text-[13px] font-[550]"
         >
-          <Mail aria-hidden="true" className="size-4" />
-          Responder por e-mail
-        </a>
-        {resolvido ? (
-          <Button
-            type="button"
-            size="lg"
-            disabled={agindo}
-            onClick={() => agir(reabrirTicket)}
-          >
-            Reabrir
-          </Button>
-        ) : null}
-        {podeResolver ? (
-          <Button
-            type="button"
-            size="lg"
-            disabled={agindo}
-            onClick={() => agir(resolverTicket)}
-          >
-            Marcar como resolvido
-          </Button>
+          Categoria
+        </label>
+        <select
+          id="classificacao-categoria"
+          value={valores.categoria}
+          disabled={gravando}
+          onChange={(evento) =>
+            atribuir("categoria", evento.target.value as Categoria)
+          }
+          className={`h-10 ${CAMPO}`}
+        >
+          {CATEGORIAS.map((valor) => (
+            <option key={valor} value={valor}>
+              {ROTULOS_DE_CATEGORIA[valor]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="mb-3 grid gap-1.5">
+        <label
+          htmlFor="classificacao-prioridade"
+          className="text-[13px] font-[550]"
+        >
+          Prioridade
+        </label>
+        <select
+          id="classificacao-prioridade"
+          value={valores.prioridade}
+          disabled={gravando}
+          onChange={(evento) =>
+            atribuir("prioridade", evento.target.value as Prioridade)
+          }
+          className={`h-10 ${CAMPO}`}
+        >
+          {PRIORIDADES.map((valor) => (
+            <option key={valor} value={valor}>
+              {ROTULOS_DE_PRIORIDADE[valor]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="mb-3 grid gap-1.5">
+        <label
+          htmlFor="classificacao-assunto"
+          className="text-[13px] font-[550]"
+        >
+          Assunto
+        </label>
+        <input
+          id="classificacao-assunto"
+          value={valores.assunto}
+          disabled={gravando}
+          aria-invalid={Boolean(erros.assunto)}
+          onChange={(evento) => atribuir("assunto", evento.target.value)}
+          className={`h-10 ${CAMPO}`}
+        />
+        {erros.assunto ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            {erros.assunto}
+          </p>
         ) : null}
       </div>
+
+      <div className="mb-3 grid gap-1.5">
+        <label
+          htmlFor="classificacao-resposta"
+          className="text-[13px] font-[550]"
+        >
+          Sugestão de resposta
+        </label>
+        <textarea
+          id="classificacao-resposta"
+          rows={5}
+          value={valores.resposta_sugerida}
+          disabled={gravando}
+          aria-invalid={Boolean(erros.resposta_sugerida)}
+          onChange={(evento) =>
+            atribuir("resposta_sugerida", evento.target.value)
+          }
+          className={`min-h-32 resize-y py-[11px] leading-relaxed ${CAMPO}`}
+        />
+        {erros.resposta_sugerida ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            {erros.resposta_sugerida}
+          </p>
+        ) : null}
+        <p
+          className={`text-xs ${escritos > RESPOSTA_MAXIMA ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          {escritos} de {RESPOSTA_MAXIMA} caracteres
+        </p>
+      </div>
+
       {falha ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="mb-3 text-[13px] text-destructive">
           {falha}
         </p>
       ) : null}
-    </div>
+
+      <div className="flex gap-2">
+        <button type="submit" disabled={gravando} className={BOTAO_PRINCIPAL}>
+          {gravando ? "Salvando…" : "Salvar"}
+        </button>
+        <button
+          type="button"
+          onClick={aoCancelar}
+          disabled={gravando}
+          className={BOTAO}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function Classificacao({
+  ticket,
+  editando,
+  aoEditar,
+  aoGravar,
+  aoCancelar,
+}: {
+  ticket: TicketDetalhado
+  editando: boolean
+  aoEditar: () => void
+  aoGravar: (atualizado: TicketDetalhado) => void
+  aoCancelar: () => void
+}) {
+  const vigente = ticket.classificacao
+
+  return (
+    <section>
+      <h2 className="mb-2 flex min-h-7 items-center justify-between text-sm font-[650]">
+        Classificação
+        {editando ? null : (
+          <button
+            type="button"
+            onClick={aoEditar}
+            className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13px] font-[550] text-primary-strong outline-none hover:bg-primary-soft focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <Pencil aria-hidden="true" className="size-[13px]" />
+            {vigente ? "Corrigir" : "Classificar"}
+          </button>
+        )}
+      </h2>
+
+      {editando ? (
+        <FormularioDaClassificacao
+          ticket={ticket}
+          aoGravar={aoGravar}
+          aoCancelar={aoCancelar}
+        />
+      ) : (
+        <>
+          <dl className="grid grid-cols-[86px_minmax(0,1fr)] items-center gap-x-2 gap-y-2.5">
+            <Dado rotulo="Status">
+              <SeloDeStatus estado={estadoDoTicket(ticket)} />
+            </Dado>
+            <Dado rotulo="Prioridade">
+              <TextoDePrioridade prioridade={vigente?.prioridade ?? null} />
+            </Dado>
+            <Dado rotulo="Categoria">
+              {vigente ? ROTULOS_DE_CATEGORIA[vigente.categoria] : SEM_VALOR}
+            </Dado>
+          </dl>
+          {vigente ? (
+            <p className="mt-3.5 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+              {vigente.origem === "manual" ? (
+                <Pencil aria-hidden="true" className="size-[13px]" />
+              ) : (
+                <Sparkles aria-hidden="true" className="size-[13px]" />
+              )}
+              {ROTULOS_DE_ORIGEM[vigente.origem]}
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
   )
 }
 
@@ -587,92 +482,241 @@ function useTicket(id: string) {
 
 export function Detalhe() {
   const { id = "" } = useParams()
-  // A volta preserva os filtros que o painel colocou no endereço do link.
+  // A volta preserva o recorte que o painel colocou no endereço.
   const { search } = useLocation()
+  const filtros = filtrosDaUrl(new URLSearchParams(search))
+  const busca = urlDosFiltros(filtros).toString()
+  const voltar = busca ? `/painel?${busca}` : "/painel"
+
   const { ticket, erro, carregando, trocar, tentar } = useTicket(id)
+  // A lista da esquerda é a mesma do painel, com a mesma atualização
+  // automática. Ela nunca toca na caixa de resposta, que é estado local.
+  const { tickets } = useTickets(filtros)
+  const [editando, setEditando] = useState(false)
+  const [acao, setAcao] = useState<{ erro: string | null; ocupado: boolean }>({
+    erro: null,
+    ocupado: false,
+  })
+  const [versaoDoMenu, setVersaoDoMenu] = useState(0)
+  const contagens = useContagens(versaoDoMenu + (tickets?.length ?? 0))
+
+  const sugestaoSalva = ticket?.classificacao?.resposta_sugerida ?? ""
+  const [resposta, setResposta] = useState(sugestaoSalva)
+  const [sugestaoBase, setSugestaoBase] = useState(sugestaoSalva)
+  // Sincroniza durante a renderização, como o React recomenda para estado que
+  // deriva de props. Uma atualização que traz a mesma sugestão não mexe na
+  // caixa; só uma correção salva, que muda o texto gravado, a reinicia.
+  if (ticket && sugestaoSalva !== sugestaoBase) {
+    setSugestaoBase(sugestaoSalva)
+    setResposta(sugestaoSalva)
+  }
+
+  function trocarTicket(atualizado: TicketDetalhado) {
+    trocar(atualizado)
+    setVersaoDoMenu((anterior) => anterior + 1)
+  }
+
+  async function agir(
+    ticketAtual: TicketDetalhado,
+    acaoNaApi: (id: string) => Promise<TicketDetalhado>
+  ) {
+    setAcao({ erro: null, ocupado: true })
+    try {
+      trocarTicket(await acaoNaApi(String(ticketAtual.id)))
+      setAcao({ erro: null, ocupado: false })
+    } catch (falha) {
+      setAcao({
+        erro: falha instanceof ErroDaApi ? falha.message : FALHA_NA_ACAO,
+        ocupado: false,
+      })
+    }
+  }
 
   const ausente = erro instanceof ErroDaApi && erro.status === 404
 
+  if (carregando || erro !== null || ticket === null) {
+    return (
+      <Moldura filtros={filtros} contagens={contagens}>
+        <div className="p-6">
+          <Link
+            to={voltar}
+            className={`${BOTAO} mb-6 w-9 px-0`}
+            aria-label="Voltar ao painel"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+          </Link>
+          {carregando ? (
+            <p
+              aria-busy="true"
+              aria-live="polite"
+              data-testid="esqueleto-do-detalhe"
+              className="text-muted-foreground"
+            >
+              Carregando o ticket.
+            </p>
+          ) : (
+            <div role="alert" className="text-muted-foreground">
+              <strong className="mb-1 block text-base font-[650] text-foreground">
+                {ausente
+                  ? "Ticket não encontrado"
+                  : "Não foi possível carregar"}
+              </strong>
+              <p>
+                {ausente
+                  ? "Nenhum ticket com este número. Volte ao painel para ver a lista."
+                  : FALHA_NA_LEITURA}
+              </p>
+              {ausente ? null : (
+                <button
+                  type="button"
+                  onClick={tentar}
+                  className={`${BOTAO} mt-4`}
+                >
+                  Tentar novamente
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </Moldura>
+    )
+  }
+
+  const resolvido = ticket.resolvido_em !== null
+
   return (
-    <>
-      <Topo />
-      <main className="mx-auto w-full max-w-6xl px-4 py-8">
-        <Link
-          to={{ pathname: "/painel", search }}
-          className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Voltar ao painel
-        </Link>
-
-        {carregando ? (
-          <div className="mt-6">
-            <Carregando />
-          </div>
-        ) : ausente ? (
-          <div className="mt-6">
-            <Falha
-              titulo="Ticket não encontrado"
-              texto="Nenhum ticket com este número. Volte ao painel para ver a lista."
+    <Moldura filtros={filtros} contagens={contagens}>
+      <div className="grid min-h-0 flex-1 menu:grid-cols-[minmax(0,1fr)_300px] menu:overflow-hidden lista:grid-cols-[292px_minmax(0,1fr)_308px]">
+        {/* Lista da visão, só onde há largura para as três colunas. */}
+        <div className="hidden overflow-auto border-r border-line lista:block">
+          <h2 className="sticky top-0 z-10 bg-card px-[18px] pt-5 pb-3 text-[15px] font-[650]">
+            {ROTULOS_DE_VISAO[filtros.visao]}
+          </h2>
+          {(tickets ?? []).map((item) => (
+            <BlocoDoTicket
+              key={item.id}
+              ticket={item}
+              busca={busca}
+              ativo={item.id === ticket.id}
             />
-          </div>
-        ) : erro !== null || ticket === null ? (
-          <div className="mt-6">
-            <Falha
-              titulo="Não foi possível carregar"
-              texto={FALHA_NA_LEITURA}
-              aoTentar={tentar}
-            />
-          </div>
-        ) : (
-          <>
-            <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
-              <div className="grid gap-2">
-                <h1 className="text-2xl font-semibold">Ticket {ticket.id}</h1>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <SeloDeStatus status={ticket.status} />
-                  <span className="text-sm text-muted-foreground">
-                    {ticket.resolvido_em === null
-                      ? "Em aberto"
-                      : `Resolvido em ${formatarChegada(ticket.resolvido_em)}`}
-                  </span>
-                </div>
-              </div>
-              <AcoesDoTicket ticket={ticket} aoMudar={trocar} />
+          ))}
+        </div>
+
+        <div className="flex min-w-0 flex-col menu:overflow-hidden">
+          <div className="flex flex-wrap items-center gap-3 border-b border-line px-3.5 py-3 menu:px-5 menu:py-3.5">
+            <Link
+              to={voltar}
+              className={`${BOTAO} w-9 px-0`}
+              aria-label="Voltar ao painel"
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-base font-[650] tracking-[-0.01em]">
+                {ticket.classificacao?.assunto ?? "Ticket sem classificação"}
+              </h1>
+              <p className="text-[12.5px] text-muted-foreground">
+                Ticket {ticket.id}
+              </p>
             </div>
+            {resolvido ? (
+              <button
+                type="button"
+                disabled={acao.ocupado}
+                onClick={() => agir(ticket, reabrirTicket)}
+                className={`${BOTAO} w-full menu:w-auto`}
+              >
+                <RotateCcw aria-hidden="true" className="size-4" />
+                Reabrir
+              </button>
+            ) : ticket.status === "classificado" ? (
+              <button
+                type="button"
+                disabled={acao.ocupado}
+                onClick={() => agir(ticket, resolverTicket)}
+                className={`${BOTAO} w-full menu:w-auto`}
+              >
+                <Check aria-hidden="true" className="size-4" />
+                Marcar como resolvido
+              </button>
+            ) : null}
+          </div>
 
-            <div className="mt-6 grid gap-6 lg:grid-cols-3">
-              <div className="grid content-start gap-6 lg:col-span-2">
-                <Secao titulo="Mensagem do cliente">
-                  <div className="divide-y divide-border">
-                    <Linha rotulo="Cliente">{ticket.nome}</Linha>
-                    <Linha rotulo="E-mail">{ticket.email}</Linha>
-                    <Linha rotulo="Chegada">
-                      {formatarChegada(ticket.criado_em)}
-                    </Linha>
-                  </div>
-                  <p
-                    data-testid="mensagem-do-ticket"
-                    className="mt-4 text-sm whitespace-pre-wrap"
-                  >
-                    {ticket.mensagem}
-                  </p>
-                </Secao>
+          {acao.erro ? (
+            <p role="alert" className="px-5 pt-3 text-[13px] text-destructive">
+              {acao.erro}
+            </p>
+          ) : null}
 
-                <Sugestao ticket={ticket} />
-              </div>
-
-              <div className="grid content-start gap-6">
-                <Classificacao ticket={ticket} />
-                {/* Sem chave: remontar a cada gravação descartaria a confirmação
-                    "Classificação salva." junto com o resto do estado. Os campos
-                    são atualizados pela própria resposta da API. */}
-                <FormularioDaClassificacao ticket={ticket} aoGravar={trocar} />
+          <div className="flex flex-1 flex-col gap-4 overflow-auto px-3.5 py-5 menu:px-5 menu:py-6">
+            <span className="self-center text-xs text-muted-foreground">
+              {diaDaConversa(ticket.criado_em)}
+            </span>
+            <div className="flex max-w-[94%] items-end gap-2.5 menu:max-w-[82%]">
+              <Avatar
+                nome={ticket.nome}
+                className="size-[30px] text-[11.5px]"
+              />
+              <div className="rounded-2xl rounded-bl-[5px] bg-muted px-[15px] py-3">
+                <p
+                  data-testid="mensagem-do-ticket"
+                  className="leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap"
+                >
+                  {ticket.mensagem}
+                </p>
+                <small className="mt-1.5 block text-xs text-muted-foreground">
+                  {ticket.nome}, {formatarChegada(ticket.criado_em)} pelo
+                  formulário
+                </small>
               </div>
             </div>
-          </>
-        )}
-      </main>
-    </>
+          </div>
+
+          <CaixaDeResposta
+            ticket={ticket}
+            resposta={resposta}
+            aoEscrever={setResposta}
+          />
+        </div>
+
+        <aside className="border-t border-line p-[18px] menu:overflow-auto menu:border-t-0 menu:border-l">
+          <Classificacao
+            ticket={ticket}
+            editando={editando}
+            aoEditar={() => setEditando(true)}
+            aoGravar={(atualizado) => {
+              trocarTicket(atualizado)
+              setEditando(false)
+            }}
+            aoCancelar={() => setEditando(false)}
+          />
+
+          <section className="mt-5 border-t border-line pt-5">
+            <h2 className="mb-2 flex min-h-7 items-center text-sm font-[650]">
+              Cliente
+            </h2>
+            <dl className="grid grid-cols-[86px_minmax(0,1fr)] items-center gap-x-2 gap-y-2.5">
+              <Dado rotulo="Nome">{ticket.nome}</Dado>
+              <Dado rotulo="E-mail">{ticket.email}</Dado>
+              <Dado rotulo="Canal">Formulário</Dado>
+              <Dado rotulo="Chegada">
+                <time
+                  dateTime={ticket.criado_em}
+                  title={chegadaCompleta(ticket.criado_em)}
+                >
+                  {diaDaConversa(ticket.criado_em)},{" "}
+                  {formatarChegada(ticket.criado_em)}
+                </time>
+              </Dado>
+              {resolvido ? (
+                <Dado rotulo="Resolvido em">
+                  {chegadaCompleta(ticket.resolvido_em!)}
+                </Dado>
+              ) : null}
+            </dl>
+          </section>
+        </aside>
+      </div>
+    </Moldura>
   )
 }

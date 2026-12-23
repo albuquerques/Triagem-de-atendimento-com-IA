@@ -4,34 +4,30 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import App from "./App"
 
-/** O painel busca a lista ao abrir; a resposta vazia mantém o teste nas rotas. */
-function semTickets() {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async () => new Response("[]", { status: 200 }))
-  )
+const TICKET = {
+  id: 42,
+  nome: "Ana Souza",
+  email: "ana@exemplo.com",
+  mensagem: "Minha fatura veio com valor errado.",
+  status: "pendente",
+  criado_em: "2026-12-01T12:00:00Z",
+  resolvido_em: null,
+  classificacao: null,
 }
 
-/** O detalhe busca o ticket ao abrir, então a rota precisa de uma resposta. */
-function umTicket() {
+/** As telas de trabalho pedem a lista e as contagens do menu; a resposta vazia
+ * mantém o teste nas rotas. */
+function servirApi() {
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(
-      async () =>
-        new Response(
-          JSON.stringify({
-            id: 42,
-            nome: "Ana Souza",
-            email: "ana@exemplo.com",
-            mensagem: "Minha fatura veio com valor errado.",
-            status: "pendente",
-            criado_em: "2026-12-01T12:00:00Z",
-            resolvido_em: null,
-            classificacao: null,
-          }),
-          { status: 200 }
-        )
-    )
+    vi.fn<typeof fetch>(async (entrada) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) {
+        return Response.json({ abertos: 0, revisao_manual: 0, resolvidos: 0 })
+      }
+      if (url.startsWith("/api/tickets/")) return Response.json(TICKET)
+      return Response.json([])
+    })
   )
 }
 
@@ -49,32 +45,32 @@ function abrir(caminho: string) {
 
 describe("rotas das telas", () => {
   it("abre o formulário público na raiz", () => {
+    servirApi()
     abrir("/")
 
     expect(
-      screen.getByRole("heading", { name: "Falar com o atendimento" })
+      screen.getByRole("heading", { name: "Fale com o atendimento" })
     ).toBeInTheDocument()
   })
 
   it("abre o painel", () => {
-    semTickets()
+    servirApi()
     abrir("/painel")
 
     expect(
-      screen.getByRole("heading", { name: "Painel de tickets" })
+      screen.getByRole("heading", { name: "Abertos", level: 1 })
     ).toBeInTheDocument()
   })
 
   it("abre o detalhe com o id do ticket", async () => {
-    umTicket()
+    servirApi()
     abrir("/painel/42")
 
-    expect(
-      await screen.findByRole("heading", { name: "Ticket 42" })
-    ).toBeInTheDocument()
+    expect(await screen.findByText("Ticket 42")).toBeInTheDocument()
   })
 
   it("mostra a página não encontrada em um endereço desconhecido", () => {
+    servirApi()
     abrir("/inexistente")
 
     expect(
@@ -83,28 +79,31 @@ describe("rotas das telas", () => {
   })
 })
 
-describe("nome do sistema", () => {
-  it("aparece no topo das telas do painel", () => {
-    semTickets()
+describe("marca do sistema", () => {
+  it("aparece nas telas de trabalho", () => {
+    servirApi()
     abrir("/painel")
 
-    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+    expect(screen.getAllByText("Encaminha").length).toBeGreaterThan(0)
   })
 
-  it("aparece no topo do detalhe e da página não encontrada", () => {
-    umTicket()
-    abrir("/painel/42")
-    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+  it("aparece na página não encontrada e na tela pública", () => {
+    servirApi()
+    abrir("/inexistente")
+    expect(screen.getByText("Encaminha")).toBeInTheDocument()
 
     cleanup()
 
-    abrir("/inexistente")
-    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+    abrir("/")
+    expect(screen.getByText("Encaminha")).toBeInTheDocument()
   })
 
-  it("aparece no topo da tela pública", () => {
-    abrir("/")
+  it("marca a visão atual no menu", async () => {
+    servirApi()
+    abrir("/painel")
 
-    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+    const atual = await screen.findByRole("link", { name: /^Abertos/ })
+    expect(atual).toHaveAttribute("href", "/painel")
+    expect(atual).toHaveAttribute("aria-current", "page")
   })
 })
