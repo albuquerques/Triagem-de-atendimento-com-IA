@@ -48,8 +48,13 @@ const COLUNAS = [
   { rotulo: "Cliente", largura: "176px" },
   { rotulo: "Categoria", largura: "150px" },
   { rotulo: "Status", largura: "154px" },
-  { rotulo: "Chegada", largura: "96px" },
+  // A prévia reserva 96px, mas os dados dela são todos de hoje e só mostram a
+  // hora. Uma data como "21 de dez" não cabe nesses 96px, então a coluna ganha
+  // o bastante para o texto aparecer inteiro.
+  { rotulo: "Chegada", largura: "112px" },
 ] as const
+
+const CELULA = "h-13 border-b border-line px-3"
 
 /** O endereço do detalhe carrega o recorte, para a volta cair na mesma lista. */
 function enderecoDoTicket(ticket: TicketDaLista, busca: string): string {
@@ -149,16 +154,18 @@ function LinhaDoTicket({
   const alta = ticket.prioridade === "alta"
 
   return (
+    // A divisória vai em cada célula: a tabela usa `border-separate`, e nesse
+    // modo a borda posta na linha não é desenhada.
     <tr
       onClick={() => aoAbrir(ticket)}
-      className="cursor-pointer border-b border-line last:border-0 hover:bg-muted"
+      className="cursor-pointer hover:bg-muted"
     >
       <td
-        className={`h-13 truncate px-3 pl-6 ${alta ? "shadow-[inset_3px_0_var(--high)]" : ""}`}
+        className={`${CELULA} truncate pl-6 ${alta ? "shadow-[inset_3px_0_var(--high)]" : ""}`}
       >
         <TextoDePrioridade prioridade={ticket.prioridade} />
       </td>
-      <td className="h-13 truncate px-3">
+      <td className={`${CELULA} truncate`}>
         <Link
           to={enderecoDoTicket(ticket, busca)}
           onClick={(evento) => evento.stopPropagation()}
@@ -169,23 +176,25 @@ function LinhaDoTicket({
           {tituloDoTicket(ticket)}
         </Link>
       </td>
-      <td className="h-13 px-3">
+      <td className={CELULA}>
         <span className="flex min-w-0 items-center gap-2.5">
           <Avatar nome={ticket.nome} />
           <span className="truncate">{ticket.nome}</span>
         </span>
       </td>
-      <td className="h-13 truncate px-3">
+      <td className={`${CELULA} truncate`}>
         {ticket.categoria ? (
           ROTULOS_DE_CATEGORIA[ticket.categoria]
         ) : (
           <span className="text-muted-foreground">{SEM_VALOR}</span>
         )}
       </td>
-      <td className="h-13 truncate px-3">
+      <td className={`${CELULA} truncate`}>
         <SeloDeStatus estado={estadoDoTicket(ticket)} />
       </td>
-      <td className="h-13 truncate px-3 pr-6 text-right text-muted-foreground tabular-nums">
+      <td
+        className={`${CELULA} truncate pr-6 text-right text-muted-foreground tabular-nums`}
+      >
         <Chegada iso={ticket.criado_em} />
       </td>
     </tr>
@@ -310,6 +319,11 @@ type Resultado = {
 export function useTickets(filtros: Filtros) {
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [tentativa, setTentativa] = useState(0)
+  // `recarga` força uma busca sem trocar a chave, então a lista na tela
+  // continua visível até a nova chegar. `carregamentos` conta toda chegada de
+  // dados, e é o que faz o menu renovar as contagens junto com a lista.
+  const [recarga, setRecarga] = useState(0)
+  const [carregamentos, setCarregamentos] = useState(0)
 
   // A busca não entra na chave: ela é aplicada sobre a lista já carregada, e
   // incluí-la faria cada letra digitada refazer a consulta.
@@ -330,7 +344,9 @@ export function useTickets(filtros: Filtros) {
 
     listarTickets(recorte(), controle.signal)
       .then((tickets) => {
-        if (!abandonado) setResultado({ chave, tickets, erro: false })
+        if (abandonado) return
+        setResultado({ chave, tickets, erro: false })
+        setCarregamentos((anterior) => anterior + 1)
       })
       .catch(() => {
         if (abandonado || controle.signal.aborted) return
@@ -341,7 +357,7 @@ export function useTickets(filtros: Filtros) {
       abandonado = true
       controle.abort()
     }
-  }, [chave, recorte])
+  }, [chave, recorte, recarga])
 
   const doRecorte = resultado?.chave === chave ? resultado : null
   const tickets = doRecorte?.tickets ?? null
@@ -368,7 +384,9 @@ export function useTickets(filtros: Filtros) {
 
       listarTickets(recorte(), controle.signal)
         .then((tickets) => {
-          if (!abandonado) setResultado({ chave, tickets, erro: false })
+          if (abandonado) return
+          setResultado({ chave, tickets, erro: false })
+          setCarregamentos((anterior) => anterior + 1)
         })
         .catch(() => {
           // Mantém a lista na tela; o próximo ciclo tenta de novo.
@@ -389,6 +407,10 @@ export function useTickets(filtros: Filtros) {
     tickets,
     erro: doRecorte?.erro ?? false,
     carregando: doRecorte === null,
+    carregamentos,
+    /** Busca de novo o mesmo recorte, mantendo a lista na tela enquanto isso. */
+    recarregar: () => setRecarga((anterior) => anterior + 1),
+    /** Recomeça depois de uma falha: a tela volta ao esqueleto. */
     tentar: () => setTentativa((anterior) => anterior + 1),
   }
 }
@@ -403,9 +425,12 @@ export function Painel() {
   const navegar = useNavigate()
   const filtros = filtrosDaUrl(parametros)
   const busca = urlDosFiltros(filtros).toString()
-  const { tickets, erro, carregando, tentar } = useTickets(filtros)
-  // O menu reflete a lista: cada chegada de dados renova as contagens.
-  const contagens = useContagens(tickets?.length ?? 0)
+  const { tickets, erro, carregando, carregamentos, tentar } =
+    useTickets(filtros)
+  // O menu reflete a lista: cada chegada de dados renova as contagens, mesmo
+  // quando o total não muda — um pendente que vira revisão manual troca os
+  // números do menu sem tirar nem pôr ninguém na lista.
+  const contagens = useContagens(carregamentos)
 
   const visiveis = tickets === null ? null : filtrarPorBusca(tickets, filtros.q)
   const comAltaPrioridade = (visiveis ?? []).filter(

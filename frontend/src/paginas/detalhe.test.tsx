@@ -70,6 +70,71 @@ function servir(...respostas: TicketDetalhado[]) {
   return chamadas
 }
 
+type Cenario = {
+  /** Detalhe de cada ticket, por id. */
+  detalhes: TicketDetalhado[]
+  /** O que a lista lateral devolve; por padrão, os mesmos tickets. */
+  lista?: TicketDetalhado[]
+}
+
+/** Serve vários tickets por id, mais a lista lateral e as contagens.
+ *
+ * Guarda as chamadas de detalhe e de lista em separado, porque os testes de
+ * recarga precisam contar as da lista.
+ */
+function servirVarios({ detalhes, lista = detalhes }: Cenario) {
+  const chamadas: Chamada[] = []
+  const listas: string[] = []
+  const contagens: string[] = []
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (entrada, init) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) {
+        contagens.push(url)
+        return Response.json(CONTAGENS)
+      }
+      if (url.startsWith("/api/tickets?")) {
+        listas.push(url)
+        return Response.json(
+          lista.map((item) => ({
+            id: item.id,
+            nome: item.nome,
+            status: item.status,
+            criado_em: item.criado_em,
+            resolvido_em: item.resolvido_em,
+            categoria: item.classificacao?.categoria ?? null,
+            prioridade: item.classificacao?.prioridade ?? null,
+            assunto: item.classificacao?.assunto ?? null,
+            resumo: item.mensagem,
+          }))
+        )
+      }
+
+      chamadas.push({
+        url,
+        metodo: init?.method ?? "GET",
+        corpo: init?.body ? JSON.parse(String(init.body)) : null,
+      })
+      const pedido = Number(url.match(/\/api\/tickets\/(\d+)/)?.[1])
+      const achado = detalhes.find((item) => item.id === pedido)
+      return achado
+        ? Response.json(achado)
+        : new Response(JSON.stringify({ detail: "Ticket não encontrado." }), {
+            status: 404,
+          })
+    })
+  )
+
+  return { chamadas, listas, contagens }
+}
+
+/** O link do ticket na lista lateral. */
+function naLista(nome: string) {
+  return screen.getByRole("link", { name: new RegExp(nome) })
+}
+
 function falhar(status: number, detalhe = "Erro") {
   vi.stubGlobal(
     "fetch",
@@ -627,5 +692,132 @@ describe("estados de falha", () => {
     expect(
       screen.getByRole("link", { name: "Voltar ao painel" })
     ).toBeInTheDocument()
+  })
+})
+
+describe("troca de ticket pela lista lateral", () => {
+  const MESMA = "Olá! Vamos verificar e responder ainda hoje."
+
+  function doisTickets(sugestao: string | null) {
+    const base = (id: number, nome: string) =>
+      ticket({
+        id,
+        nome,
+        email: `${nome.split(" ")[0].toLowerCase()}@exemplo.com`,
+        classificacao:
+          sugestao === null
+            ? null
+            : {
+                ...ticket().classificacao!,
+                assunto: `Assunto ${id}`,
+                resposta_sugerida: sugestao,
+              },
+        status: sugestao === null ? "pendente" : "classificado",
+      })
+    return [base(7, "Ana Souza"), base(8, "Bruno Lima")]
+  }
+
+  it("(a) com a mesma sugestão, o texto digitado não passa para o outro ticket", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(MESMA) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Rascunho para a Ana.")
+
+    await usuario.click(naLista("Bruno Lima"))
+
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue(MESMA)
+  })
+
+  it("(a) sem sugestão nenhuma, o texto digitado não passa para o outro ticket", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(null) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.type(caixaDeResposta(), "Rascunho para a Ana.")
+
+    await usuario.click(naLista("Bruno Lima"))
+
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("")
+  })
+
+  it("(a) o e-mail do novo ticket não leva o texto do anterior", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(null) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.type(caixaDeResposta(), "Rascunho para a Ana.")
+    await usuario.click(naLista("Bruno Lima"))
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+
+    const endereco = new URL(
+      screen
+        .getByRole("link", { name: /Responder por e-mail/ })
+        .getAttribute("href")!
+    )
+    expect(endereco.pathname).toBe("bruno@exemplo.com")
+    expect(new URLSearchParams(endereco.search).get("body")).toBe("")
+  })
+
+  it("(b) o formulário de correção fecha ao trocar de ticket", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(MESMA) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    expect(lado().getByLabelText("Assunto")).toBeInTheDocument()
+
+    await usuario.click(naLista("Bruno Lima"))
+
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+    expect(lado().queryByLabelText("Assunto")).toBeNull()
+    expect(lado().getByRole("button", { name: "Corrigir" })).toBeInTheDocument()
+  })
+})
+
+describe("menu e lista acompanham o ticket", () => {
+  it("(d) resolver recarrega a lista lateral sem apagar a resposta", async () => {
+    const usuario = userEvent.setup()
+    const { listas } = servirVarios({ detalhes: [ticket()] })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+    const antes = listas.length
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Rascunho que não pode sumir.")
+    await usuario.click(
+      screen.getByRole("button", { name: "Marcar como resolvido" })
+    )
+
+    await waitFor(() => expect(listas.length).toBeGreaterThan(antes))
+    expect(caixaDeResposta()).toHaveValue("Rascunho que não pode sumir.")
+  })
+
+  it("(d) corrigir recarrega a lista lateral", async () => {
+    const usuario = userEvent.setup()
+    const { listas } = servirVarios({ detalhes: [ticket()] })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+    const antes = listas.length
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
+
+    await waitFor(() => expect(listas.length).toBeGreaterThan(antes))
   })
 })

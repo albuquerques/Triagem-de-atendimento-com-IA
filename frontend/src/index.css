@@ -153,6 +153,10 @@
     }
   body {
     @apply bg-background text-foreground;
+    /* Texto base da prévia. O padrão do Tailwind é 16px, que alarga as colunas
+       estreitas da tabela e corta "Problema técnico" e datas como "21 de dez". */
+    font-size: 14px;
+    line-height: 1.45;
     }
   html {
     @apply font-sans;

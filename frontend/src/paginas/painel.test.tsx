@@ -1,13 +1,16 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Contagens, TicketDaLista } from "@/api/painel"
 
 import { INTERVALO_DE_ATUALIZACAO, Painel } from "./painel"
 
 const CONTAGENS: Contagens = { abertos: 3, revisao_manual: 1, resolvidos: 2 }
+
+/** Endereços de contagem pedidos, zerados a cada teste. */
+let contagensPedidas: string[] = []
 
 function ticket(mudancas: Partial<TicketDaLista> = {}): TicketDaLista {
   return {
@@ -35,7 +38,10 @@ function servir(...listas: TicketDaLista[][]) {
     "fetch",
     vi.fn<typeof fetch>(async (entrada) => {
       const url = String(entrada)
-      if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
+      if (url.startsWith("/api/contagens")) {
+        contagensPedidas.push(url)
+        return Response.json(CONTAGENS)
+      }
 
       pedidos.push(url)
       const lista = listas[Math.min(posicao, listas.length - 1)] ?? []
@@ -115,6 +121,10 @@ function linhasDaTabela() {
 function tabela() {
   return within(screen.getByRole("table"))
 }
+
+beforeEach(() => {
+  contagensPedidas = []
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -564,5 +574,80 @@ describe("atualização automática", () => {
     await usuario.type(screen.getByLabelText("Buscar"), "ana")
 
     expect(screen.getByLabelText("Buscar")).toHaveValue("ana")
+  })
+})
+
+describe("contagens do menu", () => {
+  it("(c) atualiza a cada recarga da lista, mesmo sem mudar o total", async () => {
+    vi.useFakeTimers()
+    // O mesmo ticket deixa de ser pendente e vai para revisão manual: a lista
+    // continua com um item, mas as contagens do menu mudam.
+    const pedidos = servir(
+      [ticket({ id: 1, status: "pendente" })],
+      [ticket({ id: 1, status: "revisao_manual" })]
+    )
+    abrir()
+
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-painel")
+      ).not.toBeInTheDocument()
+    )
+    const antes = contagensPedidas.length
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    await vi.waitFor(() => expect(pedidos).toHaveLength(2))
+
+    await vi.waitFor(() =>
+      expect(contagensPedidas.length).toBeGreaterThan(antes)
+    )
+    vi.useRealTimers()
+  })
+
+  it("(c) atualiza ao refazer a busca depois de uma falha", async () => {
+    const usuario = userEvent.setup()
+    falhar()
+    abrir()
+    await screen.findByText("Não foi possível carregar")
+
+    servir([ticket({ assunto: "Chegou" })])
+    const antes = contagensPedidas.length
+    await usuario.click(
+      screen.getByRole("button", { name: "Tentar novamente" })
+    )
+
+    await waitFor(() => expect(contagensPedidas.length).toBeGreaterThan(antes))
+  })
+})
+
+describe("menu no celular", () => {
+  it("(h) rola para deixar a visão aberta à vista", async () => {
+    const rolagens: Element[] = []
+    // O jsdom não implementa scrollIntoView; o espião confirma a chamada.
+    Element.prototype.scrollIntoView = function () {
+      rolagens.push(this)
+    }
+    servir([])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+
+    await waitFor(() => expect(rolagens.length).toBeGreaterThan(0))
+    expect(rolagens[0]).toHaveTextContent("Resolvidos")
+  })
+
+  it("(h) rola de novo quando as contagens chegam e alargam os itens", async () => {
+    const rolagens: Element[] = []
+    Element.prototype.scrollIntoView = function () {
+      rolagens.push(this)
+    }
+    servir([])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+    // Os números chegam depois dos rótulos e empurram a visão aberta para fora
+    // da barra; sem refazer a conta, ela fica cortada.
+    await screen.findByText("2")
+
+    await waitFor(() => expect(rolagens.length).toBeGreaterThan(1))
+    expect(rolagens.at(-1)).toHaveTextContent("Resolvidos")
   })
 })

@@ -10,6 +10,7 @@
  */
 
 import { Inbox, CircleCheck, ExternalLink, UserRoundPen } from "lucide-react"
+import { useEffect, useRef } from "react"
 import { Link } from "react-router"
 
 import {
@@ -70,6 +71,19 @@ export function MenuLateral({
   filtros: Filtros
   contagens: Contagens | null
 }) {
+  const ativa = useRef<HTMLAnchorElement>(null)
+
+  // No celular o menu é uma barra que rola na horizontal, e a visão aberta
+  // pode estar fora da vista. `nearest` nas duas direções move só o necessário,
+  // sem puxar a página para cima no computador.
+  //
+  // As contagens chegam depois e alargam os itens, o que pode empurrar a visão
+  // aberta para fora: por isso a conta refaz quando os números aparecem.
+  const comContagens = contagens !== null
+  useEffect(() => {
+    ativa.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
+  }, [filtros.visao, comContagens])
+
   return (
     <nav
       aria-label="Visões do painel"
@@ -84,30 +98,31 @@ export function MenuLateral({
 
       {VISOES.map((visao) => {
         const Icone = ICONES[visao]
-        const ativa = filtros.visao === visao
+        const atual = filtros.visao === visao
         const quantos = contagens?.[visao]
 
         return (
           <Link
             key={visao}
             to={enderecoDaVisao(visao)}
-            aria-current={ativa ? "page" : undefined}
+            ref={atual ? ativa : undefined}
+            aria-current={atual ? "page" : undefined}
             className={`flex h-10 flex-none items-center gap-2.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 menu:h-[38px] menu:w-full ${
-              ativa
+              atual
                 ? "bg-card text-foreground shadow-[0_1px_2px_oklch(0.2_0.02_264/0.05),0_4px_16px_oklch(0.2_0.02_264/0.035)]"
                 : "text-muted-foreground hover:bg-border/60 hover:text-foreground"
             }`}
           >
             <Icone
               aria-hidden="true"
-              className={`hidden size-4 menu:block ${ativa ? "text-primary" : ""}`}
+              className={`hidden size-4 menu:block ${atual ? "text-primary" : ""}`}
             />
             {ROTULOS_DE_VISAO[visao]}
             {/* Revisão manual destaca o número mesmo fora da visão: é a fila
                 que pede ação de uma pessoa. */}
             <Contagem
               valor={quantos}
-              destacada={ativa || (visao === "revisao_manual" && !!quantos)}
+              destacada={atual || (visao === "revisao_manual" && !!quantos)}
             />
           </Link>
         )

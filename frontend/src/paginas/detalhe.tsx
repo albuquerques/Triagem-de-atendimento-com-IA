@@ -69,8 +69,13 @@ const FALHA_NA_LEITURA =
 const FALHA_NA_ACAO =
   "Não foi possível concluir a ação agora. Verifique a conexão com a API."
 
-const BOTAO =
-  "inline-flex h-9 items-center justify-center gap-[7px] rounded-[9px] border border-border bg-card px-[13px] font-[550] whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+const BOTAO_BASE =
+  "inline-flex h-9 items-center justify-center gap-[7px] rounded-[9px] border border-border bg-card font-[550] whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+const BOTAO = `${BOTAO_BASE} px-[13px]`
+// Quadrado, só com o ícone. Sem o padding desde o começo: juntar `px-0` ao
+// `px-[13px]` do botão comum deixa a decisão para a ordem do CSS, e o ícone
+// acabava espremido em 8px.
+const BOTAO_ICONE = `${BOTAO_BASE} w-9 px-0`
 const BOTAO_PRINCIPAL =
   "inline-flex h-9 items-center justify-center gap-[7px] rounded-[9px] border border-primary bg-primary px-[13px] font-[550] whitespace-nowrap text-primary-foreground outline-none hover:bg-primary-strong focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
 const CAMPO =
@@ -491,29 +496,43 @@ export function Detalhe() {
   const { ticket, erro, carregando, trocar, tentar } = useTicket(id)
   // A lista da esquerda é a mesma do painel, com a mesma atualização
   // automática. Ela nunca toca na caixa de resposta, que é estado local.
-  const { tickets } = useTickets(filtros)
+  const { tickets, carregamentos, recarregar } = useTickets(filtros)
   const [editando, setEditando] = useState(false)
   const [acao, setAcao] = useState<{ erro: string | null; ocupado: boolean }>({
     erro: null,
     ocupado: false,
   })
-  const [versaoDoMenu, setVersaoDoMenu] = useState(0)
-  const contagens = useContagens(versaoDoMenu + (tickets?.length ?? 0))
+  const contagens = useContagens(carregamentos)
 
   const sugestaoSalva = ticket?.classificacao?.resposta_sugerida ?? ""
-  const [resposta, setResposta] = useState(sugestaoSalva)
-  const [sugestaoBase, setSugestaoBase] = useState(sugestaoSalva)
+  const [resposta, setResposta] = useState("")
+  // A caixa de resposta pertence a um ticket, não a um texto: guardamos de qual
+  // ticket é o rascunho, e com que sugestão ele começou.
+  const [base, setBase] = useState<{ id: number | null; sugestao: string }>({
+    id: null,
+    sugestao: "",
+  })
+
   // Sincroniza durante a renderização, como o React recomenda para estado que
-  // deriva de props. Uma atualização que traz a mesma sugestão não mexe na
-  // caixa; só uma correção salva, que muda o texto gravado, a reinicia.
-  if (ticket && sugestaoSalva !== sugestaoBase) {
-    setSugestaoBase(sugestaoSalva)
+  // deriva de props.
+  //
+  // Trocar de ticket sempre reinicia a caixa, mesmo que os dois tenham a mesma
+  // sugestão ou nenhuma: comparar só o texto faria o rascunho de um cliente
+  // aparecer na conversa de outro, e ir junto no e-mail. Uma correção salva
+  // também reinicia, porque muda o texto gravado. Uma atualização automática,
+  // que traz o mesmo ticket com a mesma sugestão, não mexe no que está escrito.
+  if (ticket && (ticket.id !== base.id || sugestaoSalva !== base.sugestao)) {
+    setBase({ id: ticket.id, sugestao: sugestaoSalva })
     setResposta(sugestaoSalva)
+    // O formulário de correção é do ticket anterior: fecha junto.
+    if (ticket.id !== base.id) setEditando(false)
   }
 
   function trocarTicket(atualizado: TicketDetalhado) {
     trocar(atualizado)
-    setVersaoDoMenu((anterior) => anterior + 1)
+    // Resolver, reabrir ou corrigir muda a lista e os números do menu: a lista
+    // é buscada de novo, e as contagens vão junto, pelo contador de cargas.
+    recarregar()
   }
 
   async function agir(
@@ -540,10 +559,10 @@ export function Detalhe() {
         <div className="p-6">
           <Link
             to={voltar}
-            className={`${BOTAO} mb-6 w-9 px-0`}
+            className={`${BOTAO_ICONE} mb-6`}
             aria-label="Voltar ao painel"
           >
-            <ArrowLeft aria-hidden="true" className="size-4" />
+            <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
           </Link>
           {carregando ? (
             <p
@@ -606,10 +625,10 @@ export function Detalhe() {
           <div className="flex flex-wrap items-center gap-3 border-b border-line px-3.5 py-3 menu:px-5 menu:py-3.5">
             <Link
               to={voltar}
-              className={`${BOTAO} w-9 px-0`}
+              className={BOTAO_ICONE}
               aria-label="Voltar ao painel"
             >
-              <ArrowLeft aria-hidden="true" className="size-4" />
+              <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
             </Link>
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-base font-[650] tracking-[-0.01em]">
