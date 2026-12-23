@@ -1,177 +1,96 @@
 # Visual do Encaminha
 
-Painel de trabalho: claro, direto e fácil de ler com muitos tickets. A cor indica urgência ou ação, nunca decoração.
+A referência é `docs/referencias/previa.html`: abra no navegador e use como modelo de layout, medidas, cores e comportamento. Os dados dela são fictícios. Se este texto e a prévia divergirem, vale a prévia. Regra de negócio continua valendo a do código atual.
 
-## Criação do projeto
+A prévia é HTML puro. Recrie em React com os componentes que o projeto já tem; não copie o script dela.
 
-Na raiz do worktree, dentro da T05A:
+## Princípios
 
-```
-npx shadcn@latest init --preset b1Ymqvgm8 --template vite --name frontend
-```
+- Fundo cinza muito claro, conteúdo em cartão branco, cor forte só onde há ação ou urgência.
+- Densidade de ferramenta de trabalho: muitos tickets visíveis e fáceis de comparar.
+- Só mostrar o que o sistema faz. Nada de SLA, responsável, base de conhecimento ou gráficos.
+- Só tema claro. O bloco `.dark` do CSS fica como está.
 
-- O template é `vite`, não `next`.
-- Usar npm e versionar o `package-lock.json`. Não criar outro repositório Git dentro de `frontend/`.
-- O preset define estilo Nova, base neutra, tema azul, fonte Inter e ícones Lucide. Não trocar.
-- Adicionar só os componentes do shadcn/ui que forem usados.
-- Dependências autorizadas além das que o shadcn/ui instala: `react-router`, Vitest, Testing Library e jsdom. Outras precisam da aprovação do Ricardo.
+## Tema (`frontend/src/index.css`)
 
-## Tema
-
-Conferir se o CSS gerado tem estes valores no `:root` e no `.dark`. Há um ajuste intencional: `--ring` no tema claro usa o azul principal, porque o cinza original deixava o foco do teclado pouco visível.
+Trocar no `:root`. O que não está aqui não muda.
 
 ```css
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.488 0.243 264.376);
-  --primary-foreground: oklch(0.97 0.014 254.604);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.488 0.243 264.376);
-  --accent-foreground: oklch(0.97 0.014 254.604);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.488 0.243 264.376);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.546 0.245 262.881);
-  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.424 0.199 265.638);
-  --primary-foreground: oklch(0.97 0.014 254.604);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.424 0.199 265.638);
-  --accent-foreground: oklch(0.97 0.014 254.604);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.623 0.214 259.815);
-  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
+--background: oklch(0.968 0.004 264);
+--foreground: oklch(0.2 0.015 264);
+--card: oklch(1 0 0);
+--card-foreground: oklch(0.2 0.015 264);
+--popover-foreground: oklch(0.2 0.015 264);
+--muted: oklch(0.967 0.004 264);
+--muted-foreground: oklch(0.5 0.018 264);
+--border: oklch(0.92 0.006 264);
+--input: oklch(0.87 0.01 264);
 ```
 
-A v1 usa só o tema claro, sem botão de alternância. O bloco `.dark` fica guardado para depois.
+Criar também, expostas ao Tailwind em `@theme inline`:
 
-## Uso das cores
-
-- **Azul (`primary`):** botão principal, links, foco e item ativo. Um botão azul por área da tela.
-- **`accent` é azul forte neste tema:** deixar para itens de menu e seleção. O hover das linhas da tabela usa `muted`.
-- **Texto secundário (`muted-foreground`):** só sobre fundo branco. Sobre `muted`, usar `foreground`.
-- Nenhuma informação depende só da cor: todo selo tem texto.
-
-### Prioridade: selo preenchido
-
-| Valor | Texto | Classes |
+| Token | Valor | Uso |
 |---|---|---|
-| `alta` | Alta | `bg-red-100 text-red-800` |
-| `media` | Média | `bg-amber-100 text-amber-800` |
-| `baixa` | Baixa | `bg-zinc-100 text-zinc-700` |
+| `--primary-strong` | `oklch(0.42 0.21 264.4)` | texto azul e hover do botão principal |
+| `--primary-soft` | `oklch(0.955 0.024 264)` | item selecionado, faixa da sugestão, revisão manual |
+| `--line` | `oklch(0.95 0.005 264)` | divisória entre linhas |
+| `--high` | `oklch(0.51 0.19 27)` | prioridade alta |
+| `--medium` | `oklch(0.5 0.12 60)` | prioridade média |
+| `--success` | `oklch(0.47 0.12 152)` | texto de classificado e resolvido |
+| `--success-soft` | `oklch(0.955 0.035 155)` | fundo de classificado e resolvido |
 
-### Status: ícone e texto, sem fundo
+Cores sempre por token, nunca escritas dentro do componente. O contraste desses pares já foi medido e passa de 4,5.
 
-| Valor | Texto | Ícone Lucide | Cor do ícone |
-|---|---|---|---|
-| `pendente` | Pendente | `Clock` | cinza |
-| `classificado` | Classificado | `Check` | verde |
-| `revisao_manual` | Revisão manual | `UserRoundPen` | azul principal |
+## Peças
 
-### Categoria: texto simples, sem cor
+Um arquivo por peça em `frontend/src/componentes/`, porque o Ricardo vai trocar componentes depois.
 
-Financeiro, Acesso à conta, Cancelamento, Problema técnico, Outros.
+- **Marca:** símbolo da prévia (caminho que se divide em dois) em SVG, com o nome. Usar também como favicon.
+- **Menu lateral:** 236px, sobre o fundo cinza. Abertos, Revisão manual e Resolvidos, com contagem. "Formulário público" no rodapé, abrindo em nova aba. Abaixo de 820px vira uma barra no topo com rolagem horizontal. Componente próprio, sem instalar o `sidebar` do shadcn/ui.
+- **Avatar:** iniciais do primeiro e do último nome, com cor calculada a partir do nome. Decorativo (`aria-hidden`).
+- **Prioridade:** ícone e texto, sem fundo. Alta `ArrowUp`, Média `Equal`, Baixa `ArrowDown`.
+- **Status:** selo com ícone, texto e fundo suave. Pendente `Clock`, Classificado `Check`, Revisão manual `UserRoundPen`, Resolvido `CircleCheck`. Ticket resolvido mostra Resolvido.
 
-## Tipografia e espaço
-
-- Inter em tudo. Título da página 24px, título de seção 16px, texto 14px. Mínimo de 12px.
-- Pesos 400, 500 e 600.
-- Espaços múltiplos de 4px. Linhas da tabela com cerca de 48px.
-- Bordas finas para separar áreas. Sombra só em menus e modais.
+Cantos: 16px no cartão, 9px em botões e campos, 7px em selos. Inter em tudo, com título de página em 22px e peso 650.
 
 ## Telas
 
-Use Encaminha no topo de todas as telas e no título da página.
+### Painel (`/painel`)
+- Três visões no menu, guardadas na URL: Abertos (padrão), Revisão manual (abertos nesse status) e Resolvidos.
+- Título da visão e, abaixo, o total e quantos têm prioridade alta.
+- Busca por assunto, mensagem resumida ou cliente, feita sobre a lista já carregada e guardada na URL. Filtros de prioridade e categoria, com "Limpar" quando houver algum.
+- Colunas: prioridade, assunto, cliente, categoria, status e chegada. Cabeçalho fixo ao rolar.
+- Faixa vermelha de 3px na borda esquerda dos tickets de prioridade alta.
+- Chegada: hora se for hoje, dia e mês se não for, com a data completa em `title`.
+- A linha inteira abre o ticket, e o assunto é um link de verdade.
+- Abaixo de 820px, a tabela vira a lista de blocos da prévia.
 
-### 1. Formulário público (`/`)
-- Fundo cinza claro e conteúdo em cartão branco, em uma coluna centralizada de até 560px, sem o menu do painel.
-- Retirar a expressão “para acompanhar o pedido”.
-- Nome, e-mail e mensagem, com rótulo visível acima do campo.
-- Erro logo abaixo do campo, dizendo como corrigir. A API devolve HTTP 422 para caractere nulo.
-- Ao enviar, o botão mostra "Enviando..." e fica desativado. Se falhar, o texto digitado permanece.
-- Sucesso: confirmação com o número do ticket e opção de enviar outra mensagem.
+### Detalhe (`/painel/:id`)
+- Três colunas: lista da visão atual (292px), conversa e dados (308px). Abaixo de 1240px a lista some. No celular, uma coluna.
+- Mensagem do cliente em balão. Caixa de resposta embaixo, já com a sugestão da IA, editável.
+- O texto editado vale para "Copiar" e "Responder por e-mail", mas não é salvo. Deixar isso claro no código, sem aviso na tela.
+- Sem sugestão: caixa vazia com "Escreva a resposta" e sem a faixa da IA. Sugestão manual usa o título "Sugestão de resposta".
+- "Corrigir" (ou "Classificar") abre os campos na própria coluna, incluindo a sugestão de resposta, que hoje já pode ser editada. Salvar e Cancelar fecham.
+- Ações "Marcar como resolvido" e "Reabrir" com as regras atuais.
+- Atualização automática nunca apaga texto que a pessoa está digitando.
 
-### 2. Painel (`/painel`)
-- Barra superior simples com o nome do sistema. Sem menu lateral, porque só existe uma seção.
-- Filtro de resolução com Abertos (padrão), Resolvidos e Todos. Manter os atalhos Revisão manual e Prioridade alta.
-- Filtros de status, categoria e prioridade em uma linha, com "Limpar filtros". Os filtros ficam na URL.
-- Tabela: prioridade, assunto, cliente, categoria, status e data de chegada. Mais recentes primeiro.
-- Sem assunto ainda: mostrar o começo da mensagem em uma linha, com reticências.
-- O assunto é um link para o detalhe.
-- Enquanto houver ticket pendente na tela, atualizar a cada 10 segundos, sem piscar nem perder filtros.
-- No celular, cada ticket vira um bloco com prioridade, assunto, cliente e status.
+### Formulário público (`/`)
+- Duas metades: azul com marca, frase e símbolo ampliado; branca com os campos. No celular, a parte azul vira um cabeçalho.
+- Manter validação, limites, contador e mensagens de erro que já existem.
 
-### 3. Detalhe (`/painel/:id`)
-- Link de volta que preserva os filtros.
-- Duas colunas no computador: mensagem do cliente à esquerda, com mais espaço; classificação à direita. Uma coluna no celular.
-- Indicar a origem: "Classificado pela IA" ou "Classificado manualmente".
-- A resposta aparece como "Sugestão da IA", separada da mensagem, com botão de copiar. Não existe botão de enviar.
-- Sem resposta sugerida: "Sem sugestão da IA para este ticket."
-- Classificar ou corrigir na própria coluna direita, sem abrir outra página.
-- Exibir “Marcar como resolvido” para ticket classificado em aberto e “Reabrir” para ticket resolvido.
+### Página não encontrada
+- Mesmo fundo e marca, com link para o painel.
 
-## Estados obrigatórios
+## API necessária
 
-Carregando (esqueleto), vazio (o que fazer em seguida), erro (o que houve e "Tentar novamente") e sucesso.
+`GET /api/contagens` devolve `abertos`, `revisao_manual` e `resolvidos` em uma única consulta. Revisão manual conta só abertos. O menu atualiza junto com a lista. Nenhuma outra mudança no backend.
 
-## Acessibilidade
+## Obrigatório
 
-- Tudo funciona pelo teclado, com foco visível.
-- Rótulos ligados aos campos e erros anunciados por leitor de tela.
-- Respeitar `prefers-reduced-motion`.
-
-## Não usar
-
-Gradientes, brilho, 3D, fundo animado, emoji como ícone, ilustração de robô, cartões de métricas e gráficos. Relatórios estão fora da v1.
+- Manter tudo que já funciona: filtros na URL, atualização a cada 10 segundos com pendentes, esqueleto, vazio, erro com "Tentar novamente" e foco visível.
+- Tudo utilizável pelo teclado. Nenhuma informação só pela cor. Respeitar `prefers-reduced-motion`.
+- Nenhuma dependência nova.
 
 ## Pronto significa
 
-Além do critério da tarefa: conferir em 1440px e 390px, com 0, 1 e 30 tickets, nome e assunto longos e um ticket sem classificação. Anexar os prints ao PR.
+Conferir em 1440px, 1100px e 390px, com 0, 1 e 30 tickets, assunto e nome longos, ticket pendente, em revisão, corrigido e resolvido. Sem rolagem horizontal da página. Prints das três telas no PR.

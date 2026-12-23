@@ -107,6 +107,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T11.
 - **Arquivos** — `avaliacao/`, `tests/avaliacao/`, `app/ia/` (autorizado apenas nesta tarefa).
+- **Estado** — CSV e script entregues. O cliente GLM foi adiado; a rodada dele aguarda implementação posterior. A avaliação com modelos reais aguarda Ricardo preencher os rótulos `categoria` e `prioridade` do CSV.
 - **Critério de pronto** — o primeiro PR entrega só um CSV com 50 mensagens fictícias variadas em português, com casos ambíguos, erros de digitação e mensagens curtas e longas. O cabeçalho é `id,mensagem,categoria,prioridade`. Ricardo preenche as colunas `categoria` e `prioridade`, que chegam vazias. O script fica para uma entrega posterior. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Salva cada resultado assim que chega e retoma de onde parou. Com 20 chamadas por dia, o Gemini 3.8 Flash precisará de três dias para processar os 50 exemplos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
@@ -114,9 +115,9 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 ### T08A · Redesenho visual das três telas
 
 - **Terminal responsável** — 2 (Claude Code)
-- **Dependências** — T08 concluída e novo `docs/VISUAL.md` enviado por Ricardo. Começa somente depois do envio desse guia.
-- **Arquivos** — `frontend/`.
-- **Critério de pronto** — redesenhar visualmente as três telas conforme o novo `docs/VISUAL.md`, antes da T13.
+- **Dependências** — T08 concluída e novo `docs/VISUAL.md` aprovado por Ricardo.
+- **Arquivos** — `frontend/`, `app/api/` e `tests/api/`. No backend, apenas a rota `GET /api/contagens` do guia visual.
+- **Critério de pronto** — redesenhar visualmente as três telas conforme `docs/VISUAL.md` e `docs/referencias/previa.html`, antes da T13. Busca e contagens fazem parte da tarefa. Não adicionar dependências.
 
 ### T13 · Integração e testes de falha de ponta a ponta
 

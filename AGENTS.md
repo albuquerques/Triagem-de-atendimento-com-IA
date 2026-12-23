@@ -16,6 +16,8 @@ Na v0.2, as telas serão implementadas em `frontend/` com React, TypeScript, Vit
 
 Na T12, o terminal 2 é responsável pelo script de avaliação e pode editar `avaliacao/`, `tests/avaliacao/` e `app/ia/` apenas nessa tarefa.
 
+Na T08A, o terminal 2 pode editar `frontend/`, `app/api/` e `tests/api/`. No backend, a única mudança autorizada é a rota `GET /api/contagens` descrita no guia visual. Não adicione dependências.
+
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 
 Na T05A, o terminal 2 também pode editar `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml` para integrar o frontend. A autorização para esses arquivos vale apenas para a T05A.
