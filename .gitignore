@@ -22,3 +22,5 @@ frontend/coverage/
 htmlcov/
 
 .DS_Store
+avaliacao/resultados.jsonl
+avaliacao/resultados-ensaio.jsonl
