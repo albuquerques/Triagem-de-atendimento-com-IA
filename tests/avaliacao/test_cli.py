@@ -1,0 +1,190 @@
+"""Linha de comando: a recusa é a primeira coisa, e nada é chamado antes dela."""
+
+import pytest
+
+from avaliacao.__main__ import RECUSA, principal
+from avaliacao.exemplos import CAMINHO_PADRAO, TOTAL_ESPERADO
+from avaliacao.resultados import Registro
+
+
+def rodar(capsys, *argumentos) -> tuple[int, str, str]:
+    codigo = principal(list(argumentos))
+    capturado = capsys.readouterr()
+    return codigo, capturado.out, capturado.err
+
+
+def test_recusa_o_conjunto_versionado_sem_chamar_nada(capsys, tmp_path):
+    """Hoje o CSV chega sem rótulo: o comando precisa parar aqui."""
+    resultados = tmp_path / "resultados.jsonl"
+
+    codigo, _, erros = rodar(
+        capsys,
+        "--mensagens",
+        str(CAMINHO_PADRAO),
+        "--resultados",
+        str(resultados),
+        "--cliente",
+        "falso",
+    )
+
+    assert codigo == RECUSA
+    assert "Nenhuma chamada a modelo foi feita." in erros
+    assert not resultados.exists()
+
+
+def test_a_recusa_lista_os_ids_que_faltam(capsys, escrever_csv, linha, tmp_path):
+    linhas = [linha(numero) for numero in range(1, TOTAL_ESPERADO + 1)]
+    linhas[1]["categoria"] = ""
+    linhas[8]["prioridade"] = ""
+
+    codigo, _, erros = rodar(
+        capsys,
+        "--mensagens",
+        str(escrever_csv(linhas)),
+        "--resultados",
+        str(tmp_path / "r.jsonl"),
+        "--cliente",
+        "falso",
+    )
+
+    assert codigo == RECUSA
+    assert "Preencha `categoria` e `prioridade` nestes ids:" in erros
+    assert "M002, M009" in erros
+
+
+def test_a_recusa_separa_o_rotulo_errado(capsys, escrever_csv, linha, tmp_path):
+    linhas = [linha(numero) for numero in range(1, TOTAL_ESPERADO + 1)]
+    linhas[0]["prioridade"] = "urgentissima"
+
+    codigo, _, erros = rodar(
+        capsys,
+        "--mensagens",
+        str(escrever_csv(linhas)),
+        "--resultados",
+        str(tmp_path / "r.jsonl"),
+    )
+
+    assert codigo == RECUSA
+    assert "Corrija o rótulo destes ids:" in erros
+    assert "M001" in erros
+
+
+def test_avisa_quando_o_arquivo_nao_existe(capsys, tmp_path):
+    codigo, _, erros = rodar(capsys, "--mensagens", str(tmp_path / "sumiu.csv"))
+
+    assert codigo == RECUSA
+    assert "Não encontrei o conjunto" in erros
+
+
+def test_o_ensaio_com_cliente_falso_roda_sem_rede(capsys, conjunto_completo, tmp_path):
+    resultados = tmp_path / "resultados.jsonl"
+
+    codigo, saida, _ = rodar(
+        capsys,
+        "--mensagens",
+        str(conjunto_completo),
+        "--resultados",
+        str(resultados),
+        "--cliente",
+        "falso",
+    )
+
+    assert codigo == 0
+    assert "Execução de hoje" in saida
+    assert "Avaliação dos modelos de classificação" in saida
+    # Gemini 3.8 Flash para em 20 por dia; os outros vão até o fim.
+    assert len(Registro(resultados).ler()) == 20 + TOTAL_ESPERADO * 2
+
+
+def test_o_limite_do_dia_pode_ser_ajustado(capsys, conjunto_completo, tmp_path):
+    resultados = tmp_path / "resultados.jsonl"
+
+    codigo, _, _ = rodar(
+        capsys,
+        "--mensagens",
+        str(conjunto_completo),
+        "--resultados",
+        str(resultados),
+        "--cliente",
+        "falso",
+        "--limite",
+        "gemini-3.8-flash=5",
+        "--limite",
+        "gemini-3.5-flash-lite=5",
+        "--limite",
+        "z-ai/glm-5.3-flash=5",
+    )
+
+    assert codigo == 0
+    assert len(Registro(resultados).ler()) == 15
+
+
+def test_limite_malformado_para_o_comando(capsys, conjunto_completo, tmp_path):
+    with pytest.raises(SystemExit, match="--limite espera MODELO=N"):
+        principal(
+            [
+                "--mensagens",
+                str(conjunto_completo),
+                "--resultados",
+                str(tmp_path / "r.jsonl"),
+                "--limite",
+                "modelo-inventado=5",
+            ]
+        )
+
+
+def test_so_relatorio_nao_chama_nada(capsys, conjunto_completo, tmp_path):
+    resultados = tmp_path / "resultados.jsonl"
+
+    codigo, saida, _ = rodar(
+        capsys,
+        "--mensagens",
+        str(conjunto_completo),
+        "--resultados",
+        str(resultados),
+        "--so-relatorio",
+    )
+
+    assert codigo == 0
+    assert "Execução de hoje" not in saida
+    assert "Nenhuma chamada registrada ainda." in saida
+    assert not resultados.exists()
+
+
+def test_a_segunda_execucao_relata_sem_repetir_chamada(
+    capsys, conjunto_completo, tmp_path
+):
+    resultados = tmp_path / "resultados.jsonl"
+    argumentos = (
+        "--mensagens",
+        str(conjunto_completo),
+        "--resultados",
+        str(resultados),
+        "--cliente",
+        "falso",
+    )
+    rodar(capsys, *argumentos)
+    gravadas = len(Registro(resultados).ler())
+
+    codigo, saida, _ = rodar(capsys, *argumentos)
+
+    assert codigo == 0
+    assert "Nenhuma chamada foi feita nesta execução." in saida
+    assert len(Registro(resultados).ler()) == gravadas
+
+
+def test_registro_corrompido_para_o_comando(capsys, conjunto_completo, tmp_path):
+    resultados = tmp_path / "resultados.jsonl"
+    resultados.write_text("isto não é json\n", encoding="utf-8")
+
+    codigo, _, erros = rodar(
+        capsys,
+        "--mensagens",
+        str(conjunto_completo),
+        "--resultados",
+        str(resultados),
+        "--so-relatorio",
+    )
+
+    assert codigo == RECUSA
+    assert "Linha 1" in erros
