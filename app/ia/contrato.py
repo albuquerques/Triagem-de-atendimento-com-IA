@@ -6,16 +6,21 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.formatos import Categoria, Prioridade
 
-TextoObrigatorio = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+TextoObrigatorio = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1)
+]
 
 
-class ClassificacaoIA(BaseModel):
+class ConteudoClassificacao(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     categoria: Categoria
     prioridade: Prioridade
     assunto: TextoObrigatorio
     resposta_sugerida: TextoObrigatorio
+
+
+class ClassificacaoIA(ConteudoClassificacao):
     modelo: TextoObrigatorio
     versao_prompt: TextoObrigatorio
 

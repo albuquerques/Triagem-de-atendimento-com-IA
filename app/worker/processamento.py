@@ -1,7 +1,9 @@
 """Classificação e conclusão de uma reserva da fila."""
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import timedelta
-from time import monotonic
+from time import monotonic, sleep
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -19,18 +21,36 @@ from app.ia.contrato import (
 from app.worker.fila import ReservaTicket
 
 
+@dataclass
+class IntervaloChamadas:
+    segundos: float
+    proxima_chamada_em: float = field(init=False, default=0.0)
+
+
+def aguardar_ate(instante: float, parar: Callable[[], bool]) -> bool:
+    """Espera pelo relógio monotônico, consultando o sinal de encerramento."""
+    while not parar():
+        restante = instante - monotonic()
+        if restante <= 0:
+            return True
+        sleep(min(restante, 0.25))
+    return False
+
+
 def _chamar_ia(
     sessoes: sessionmaker[Session],
     cliente: ClienteIA,
     reserva: ReservaTicket,
     prazo_total: float,
     limite_chamada: float,
+    intervalo: IntervaloChamadas,
 ) -> ClassificacaoIA:
     inicio = monotonic()
     timeout = min(limite_chamada, prazo_total - inicio)
     if timeout <= 0:
         raise TempoLimiteIA("Prazo total esgotado antes da chamada")
 
+    intervalo.proxima_chamada_em = inicio + intervalo.segundos
     resultado = "sucesso"
     erro = None
     try:
@@ -112,11 +132,22 @@ def processar_ticket(
     cliente: ClienteIA,
     configuracao: Configuracao,
     reserva: ReservaTicket,
+    *,
+    intervalo: IntervaloChamadas | None = None,
+    parar: Callable[[], bool] = lambda: False,
 ) -> None:
+    if intervalo is None:
+        intervalo = IntervaloChamadas(configuracao.intervalo_entre_chamadas_segundos)
     prazo_total = monotonic() + configuracao.ia_timeout_total_segundos
     classificacao = None
-    status = StatusTicket.REVISAO_MANUAL
+    status = (
+        StatusTicket.PENDENTE
+        if reserva.tentativa < MAXIMO_TENTATIVAS
+        else StatusTicket.REVISAO_MANUAL
+    )
     for _ in range(2):
+        if not aguardar_ate(min(intervalo.proxima_chamada_em, prazo_total), parar):
+            break
         try:
             classificacao = _chamar_ia(
                 sessoes,
@@ -124,15 +155,16 @@ def processar_ticket(
                 reserva,
                 prazo_total,
                 configuracao.ia_timeout_chamada_segundos,
+                intervalo,
             )
         except RespostaInvalida:
             continue
         except APIIndisponivel:
-            if reserva.tentativa < MAXIMO_TENTATIVAS:
-                status = StatusTicket.PENDENTE
             break
         else:
             status = StatusTicket.CLASSIFICADO
             break
+    else:
+        status = StatusTicket.REVISAO_MANUAL
 
     _concluir_reserva(sessoes, configuracao, reserva, status, classificacao)

@@ -1,21 +1,32 @@
 """Configuração compartilhada pelos dois processos."""
 
 from os import environ
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, PositiveInt
 
+from app.ia.contrato import TextoObrigatorio
+
 DURACAO_RESERVA_SEGUNDOS = 300
 MAXIMO_TENTATIVAS = 3
+IntervaloSegundos = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 class Configuracao(BaseModel):
-    ia_cliente: Literal["falso"] = "falso"
+    ia_cliente: Literal["falso", "gemini"] = "falso"
+    ia_modelo: TextoObrigatorio = "gemini-3.5-flash-lite"
+    ia_intervalo_minimo_segundos: IntervaloSegundos | None = None
     worker_intervalo_consulta_segundos: PositiveInt = 2
     worker_reagendamento_segundos: PositiveInt = 300
     ia_timeout_total_segundos: int = Field(
         default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS
     )
+
+    @property
+    def intervalo_entre_chamadas_segundos(self) -> float:
+        if self.ia_intervalo_minimo_segundos is not None:
+            return self.ia_intervalo_minimo_segundos
+        return 4 if self.ia_cliente == "gemini" else 0
 
     @property
     def ia_timeout_chamada_segundos(self) -> float:
