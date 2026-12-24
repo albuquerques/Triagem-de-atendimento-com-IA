@@ -203,15 +203,19 @@ function cabecalho(texto: string): string {
  *
  * [RFC 6068](https://www.rfc-editor.org/rfc/rfc6068)
  */
-export function enderecoDeResposta(ticket: TicketDetalhado): string {
+export function enderecoDeResposta(
+  ticket: TicketDetalhado,
+  textoDaResposta?: string
+): string {
   const assunto = ticket.classificacao
     ? `Atendimento ${ticket.id} — ${ticket.classificacao.assunto}`
     : `Atendimento ${ticket.id}`
 
-  const parametros = [
-    `subject=${cabecalho(assunto)}`,
-    `body=${corpo(ticket.classificacao?.resposta_sugerida ?? "")}`,
-  ]
+  // O corpo vem da caixa de resposta, que começa na sugestão gravada e pode ter
+  // sido editada. Sem caixa na tela, vale a sugestão como está no banco.
+  const texto = textoDaResposta ?? ticket.classificacao?.resposta_sugerida ?? ""
+
+  const parametros = [`subject=${cabecalho(assunto)}`, `body=${corpo(texto)}`]
 
   return `mailto:${destinatario(ticket.email)}?${parametros.join("&")}`
 }

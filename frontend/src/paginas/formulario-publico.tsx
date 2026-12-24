@@ -1,4 +1,8 @@
-/** Tela 1 do guia visual: formulário público de atendimento.
+/** Formulário público de atendimento.
+ *
+ * Duas metades: a azul apresenta o serviço, a branca recebe a mensagem. No
+ * celular a parte azul vira um cabeçalho, porque lado a lado não sobraria
+ * largura para os campos.
  *
  * O envio só depende da API, que grava o ticket como pendente e confirma com o
  * número. A classificação fica a cargo do worker, então a confirmação aparece
@@ -15,6 +19,7 @@ import {
   type ReactNode,
 } from "react"
 import { CircleCheck } from "lucide-react"
+import { Link } from "react-router"
 
 import { ErroDaApi } from "@/api/cliente"
 import { MENSAGEM_MAXIMA } from "@/api/limites"
@@ -28,8 +33,7 @@ import {
   type ErrosPorCampo,
   type TicketCriado,
 } from "@/api/tickets"
-import { TopoPublico } from "@/componentes/topo"
-import { Button } from "@/components/ui/button"
+import { Marca, SimboloDaMarca } from "@/componentes/marca"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -37,21 +41,15 @@ import { contarCaracteres, textoEnviado } from "@/lib/texto"
 
 const VAZIO: EnvioDeTicket = { nome: "", email: "", mensagem: "" }
 
-// Fundo cinza claro com o conteúdo em cartão branco, em uma coluna centralizada,
-// como o guia visual pede para a tela pública.
-const PAGINA = "min-h-dvh bg-muted"
-const COLUNA = "mx-auto w-full max-w-[560px] px-4 py-10"
-const CARTAO = "rounded-lg border border-border bg-card p-6 sm:p-8"
+const CAMPO =
+  "w-full rounded-[9px] border border-input bg-card px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+const BOTAO =
+  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-[9px] border border-border bg-card px-3.5 font-[550] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+const BOTAO_PRINCIPAL =
+  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-[9px] border border-primary bg-primary px-3.5 font-[550] text-primary-foreground outline-none hover:bg-primary-strong focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
 
 const FALHA_NO_ENVIO =
   "Não foi possível enviar a sua mensagem agora. O texto continua aqui; tente novamente."
-
-// O preset marca o campo inválido com a borda e o anel vermelhos, que valem
-// tanto com foco quanto sem ele: com mais de um campo inválido, o foco some no
-// meio dos iguais. A variante composta tem especificidade maior e devolve o
-// azul do foco por cima do estado inválido, como o guia pede para o foco.
-const FOCO_EM_CAMPO_INVALIDO =
-  "aria-invalid:focus-visible:border-ring aria-invalid:focus-visible:ring-ring/50"
 
 function semOErroDe(erros: ErrosPorCampo, campo: CampoDoEnvio): ErrosPorCampo {
   const restantes = { ...erros }
@@ -73,16 +71,48 @@ function Campo({
   children: ReactNode
 }) {
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{rotulo}</Label>
+    <div className="mb-4 grid gap-1.5">
+      <Label htmlFor={id} className="text-[13px] font-[550]">
+        {rotulo}
+      </Label>
       {children}
       {/* O erro vem logo abaixo do campo; a dica fica depois dele. */}
       {erro ? (
-        <p id={`${id}-erro`} role="alert" className="text-sm text-destructive">
+        <p
+          id={`${id}-erro`}
+          role="alert"
+          className="text-[13px] text-destructive"
+        >
           {erro}
         </p>
       ) : null}
       {dica}
+    </div>
+  )
+}
+
+/** A metade azul: marca, frase e o símbolo ampliado ao fundo. */
+function Apresentacao() {
+  return (
+    <div className="relative flex flex-col overflow-hidden bg-primary px-5 pt-6 pb-7 text-primary-foreground menu:px-12 menu:py-10">
+      <Link
+        to="/"
+        className="relative w-fit rounded-[9px] outline-none focus-visible:ring-3 focus-visible:ring-primary-foreground/50"
+      >
+        <Marca invertido />
+      </Link>
+      <h1 className="relative mt-7 max-w-[12em] text-[clamp(28px,3.1vw,42px)] leading-[1.12] font-[650] tracking-[-0.03em] text-balance menu:mt-auto">
+        Conte o que aconteceu. A gente encaminha.
+      </h1>
+      <p className="relative mt-3.5 max-w-[34em] text-[15px] leading-relaxed text-primary-foreground/90 menu:mb-auto menu:text-base">
+        Sua mensagem chega à pessoa certa e a resposta vai para o seu{" "}
+        <span className="whitespace-nowrap">e-mail</span>.
+      </p>
+      {/* Decoração: o mesmo símbolo da marca, ampliado e apagado ao fundo. */}
+      <SimboloDaMarca
+        espessura={1.1}
+        className="pointer-events-none absolute -right-14 -bottom-10 w-[260px] opacity-[0.16] menu:w-[460px]"
+      />
     </div>
   )
 }
@@ -103,27 +133,32 @@ function Confirmacao({
   }, [])
 
   return (
-    <section aria-labelledby="confirmacao-titulo" className="grid gap-4">
-      <CircleCheck aria-hidden="true" className="size-6 text-primary" />
-      <h1
+    <section
+      aria-labelledby="confirmacao-titulo"
+      className="w-full max-w-[440px]"
+    >
+      <p className="mb-3.5 inline-flex h-6 items-center gap-1.5 rounded-[7px] bg-success-soft pr-2.5 pl-[7px] text-xs font-[550] text-success">
+        <CircleCheck aria-hidden="true" className="size-[13px]" />
+        Mensagem recebida
+      </p>
+      <h2
         id="confirmacao-titulo"
         ref={titulo}
         tabIndex={-1}
-        className="text-2xl font-semibold outline-none"
+        className="text-[22px] font-[650] tracking-[-0.02em] outline-none"
       >
-        Mensagem recebida
-      </h1>
-      <p className="text-sm">
-        O seu atendimento ficou registrado com o número{" "}
-        <strong className="font-semibold">{ticket.id}</strong>.
+        Seu ticket é o {ticket.id}
+      </h2>
+      <p className="mt-3 mb-5 leading-relaxed text-muted-foreground">
+        Vamos responder pelo e-mail informado.
       </p>
-      <p className="text-sm text-muted-foreground">
-        Nossa equipe vai analisar a mensagem e responder pelo e-mail informado.
-      </p>
-      <div>
-        <Button type="button" size="lg" variant="outline" onClick={aoRecomecar}>
+      <div className="grid gap-2.5">
+        <button type="button" onClick={aoRecomecar} className={BOTAO}>
           Enviar outra mensagem
-        </Button>
+        </button>
+        <Link to="/painel" className={BOTAO}>
+          Ver o painel
+        </Link>
       </div>
     </section>
   )
@@ -207,91 +242,88 @@ export function FormularioPublico() {
   // extremidades, igual ao limite que a API aplica.
   const escritos = contarCaracteres(textoEnviado(valores.mensagem))
 
+  const metades =
+    "grid min-h-dvh bg-card menu:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
+  const branca = "grid place-items-center px-5 py-7 menu:px-6 menu:py-10"
+
   if (criado) {
     return (
-      <div className={PAGINA}>
-        <TopoPublico />
-        <main className={COLUNA}>
-          <div className={CARTAO}>
-            <Confirmacao ticket={criado} aoRecomecar={recomecar} />
-          </div>
-        </main>
+      <div className={metades}>
+        <Apresentacao />
+        <div className={branca}>
+          <Confirmacao ticket={criado} aoRecomecar={recomecar} />
+        </div>
       </div>
     )
   }
 
   return (
-    <div className={PAGINA}>
-      <TopoPublico />
-      <main className={COLUNA}>
-        <div className={CARTAO}>
-          <h1 className="text-2xl font-semibold">Falar com o atendimento</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Conte o que aconteceu. Respondemos pelo e-mail informado.
-          </p>
+    <div className={metades}>
+      <Apresentacao />
+      <div className={branca}>
+        <form className="w-full max-w-[440px]" onSubmit={enviar} noValidate>
+          <h2 className="mb-5 text-[22px] font-[650] tracking-[-0.02em]">
+            Fale com o atendimento
+          </h2>
 
-          <form className="mt-8 grid gap-6" onSubmit={enviar} noValidate>
-            <Campo id={idDoCampo("nome")} rotulo="Nome" erro={erros.nome}>
-              <Input
-                {...atributos("nome")}
-                autoComplete="name"
-                className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
-              />
-            </Campo>
+          <Campo id={idDoCampo("nome")} rotulo="Nome" erro={erros.nome}>
+            <Input
+              {...atributos("nome")}
+              autoComplete="name"
+              className={`h-11 ${CAMPO}`}
+            />
+          </Campo>
 
-            <Campo id={idDoCampo("email")} rotulo="E-mail" erro={erros.email}>
-              <Input
-                {...atributos("email")}
-                type="email"
-                autoComplete="email"
-                className={`h-10 ${FOCO_EM_CAMPO_INVALIDO}`}
-              />
-            </Campo>
+          <Campo id={idDoCampo("email")} rotulo="E-mail" erro={erros.email}>
+            <Input
+              {...atributos("email")}
+              type="email"
+              autoComplete="email"
+              className={`h-11 ${CAMPO}`}
+            />
+          </Campo>
 
-            <Campo
-              id={idDoCampo("mensagem")}
-              rotulo="Mensagem"
-              erro={erros.mensagem}
-              dica={
-                <p
-                  id={idDoContador}
-                  className={
-                    escritos > MENSAGEM_MAXIMA
-                      ? "text-xs text-destructive"
-                      : "text-xs text-muted-foreground"
-                  }
-                >
-                  {escritos} de {MENSAGEM_MAXIMA} caracteres
-                </p>
-              }
-            >
-              {/* `field-sizing-content` do preset ignora `rows`, então a altura
-                  inicial vem da classe. */}
-              <Textarea
-                {...atributos("mensagem")}
-                rows={8}
-                className={`min-h-40 ${FOCO_EM_CAMPO_INVALIDO}`}
-              />
-            </Campo>
-
-            {falha ? (
-              <p role="alert" className="text-sm text-destructive">
-                {falha}
+          <Campo
+            id={idDoCampo("mensagem")}
+            rotulo="Mensagem"
+            erro={erros.mensagem}
+            dica={
+              <p
+                id={idDoContador}
+                className={
+                  escritos > MENSAGEM_MAXIMA
+                    ? "text-xs text-destructive"
+                    : "text-xs text-muted-foreground"
+                }
+              >
+                {escritos} de {MENSAGEM_MAXIMA} caracteres
               </p>
-            ) : null}
+            }
+          >
+            {/* `field-sizing-content` do preset ignora `rows`, então a altura
+                inicial vem da classe. */}
+            <Textarea
+              {...atributos("mensagem")}
+              rows={6}
+              className={`min-h-32 resize-y py-[11px] leading-relaxed ${CAMPO}`}
+            />
+          </Campo>
 
-            <div>
-              <Button type="submit" size="lg" disabled={enviando}>
-                {enviando
-                  ? "Enviando..."
-                  : falha
-                    ? "Tentar novamente"
-                    : "Enviar mensagem"}
-              </Button>
-            </div>
-          </form>
-        </div>
-      </main>
+          {falha ? (
+            <p role="alert" className="mb-3 text-[13px] text-destructive">
+              {falha}
+            </p>
+          ) : null}
+
+          <button type="submit" disabled={enviando} className={BOTAO_PRINCIPAL}>
+            {enviando
+              ? "Enviando..."
+              : falha
+                ? "Tentar novamente"
+                : "Enviar mensagem"}
+          </button>
+        </form>
+      </div>
     </div>
   )
 }

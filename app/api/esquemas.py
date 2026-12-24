@@ -222,3 +222,18 @@ class TicketDetalhado(BaseModel):
     criado_em: datetime
     resolvido_em: datetime | None
     classificacao: ClassificacaoVigente | None
+
+
+class ContagensDoPainel(BaseModel):
+    """Quantos tickets há em cada visão do menu.
+
+    `revisao_manual` conta só os abertos nesse status, porque é assim que a
+    visão correspondente recorta a lista. Um ticket resolvido que estava em
+    revisão manual entra apenas em `resolvidos`.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    abertos: int
+    revisao_manual: int
+    resolvidos: int

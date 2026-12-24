@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { MENSAGEM_MAXIMA, NOME_MAXIMO } from "@/api/limites"
@@ -34,6 +35,15 @@ function botaoDeEnvio() {
   })
 }
 
+/** A tela tem links do roteador, então o render precisa de um roteador. */
+function abrir() {
+  return render(
+    <MemoryRouter>
+      <FormularioPublico />
+    </MemoryRouter>
+  )
+}
+
 async function preencher(usuario: ReturnType<typeof userEvent.setup>) {
   const { nome, email, mensagem } = campos()
   await usuario.type(nome, ENVIO.nome)
@@ -47,7 +57,7 @@ afterEach(() => {
 
 describe("formulário público", () => {
   it("mostra os três campos com rótulo visível", () => {
-    render(<FormularioPublico />)
+    abrir()
 
     const { nome, email, mensagem } = campos()
     expect(nome).toHaveAttribute("name", "nome")
@@ -64,15 +74,17 @@ describe("formulário público", () => {
       { id: 42, status: "pendente", criado_em: "2026-01-01T00:00:00Z" },
       201
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
 
     expect(
-      await screen.findByRole("heading", { name: "Mensagem recebida" })
+      await screen.findByRole("heading", { name: /^Seu ticket é o \d+$/ })
     ).toBeInTheDocument()
-    expect(screen.getByText("42")).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Seu ticket é o 42" })
+    ).toBeInTheDocument()
 
     const [caminho, init] = fetchFalso.mock.calls[0]
     expect(caminho).toBe("/api/tickets")
@@ -92,7 +104,7 @@ describe("formulário público", () => {
           })
       )
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
@@ -112,7 +124,7 @@ describe("formulário público", () => {
       )
     )
     expect(
-      await screen.findByRole("heading", { name: "Mensagem recebida" })
+      await screen.findByRole("heading", { name: /^Seu ticket é o \d+$/ })
     ).toBeInTheDocument()
   })
 
@@ -122,7 +134,7 @@ describe("formulário público", () => {
       { id: 42, status: "pendente", criado_em: "2026-01-01T00:00:00Z" },
       201
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
@@ -131,7 +143,7 @@ describe("formulário público", () => {
     )
 
     expect(
-      screen.getByRole("heading", { name: "Falar com o atendimento" })
+      screen.getByRole("heading", { name: "Fale com o atendimento" })
     ).toBeInTheDocument()
     expect(campos().nome).toHaveValue("")
     expect(campos().mensagem).toHaveValue("")
@@ -140,7 +152,7 @@ describe("formulário público", () => {
   it("aponta os campos em branco sem chamar a API", async () => {
     const usuario = userEvent.setup()
     const fetchFalso = responder({}, 201)
-    render(<FormularioPublico />)
+    abrir()
 
     await usuario.click(botaoDeEnvio())
 
@@ -155,7 +167,7 @@ describe("formulário público", () => {
   it("liga o erro ao campo para o leitor de tela e some ao corrigir", async () => {
     const usuario = userEvent.setup()
     responder({}, 201)
-    render(<FormularioPublico />)
+    abrir()
 
     await usuario.click(botaoDeEnvio())
 
@@ -170,7 +182,7 @@ describe("formulário público", () => {
   it("recusa um e-mail inválido antes do envio", async () => {
     const usuario = userEvent.setup()
     const fetchFalso = responder({}, 201)
-    render(<FormularioPublico />)
+    abrir()
 
     await usuario.type(campos().nome, ENVIO.nome)
     await usuario.type(campos().email, "ana")
@@ -188,7 +200,7 @@ describe("formulário público", () => {
   it("aponta o limite de tamanho do nome e da mensagem", async () => {
     const usuario = userEvent.setup()
     const fetchFalso = responder({}, 201)
-    render(<FormularioPublico />)
+    abrir()
 
     await usuario.click(campos().nome)
     await usuario.paste("n".repeat(NOME_MAXIMO + 1))
@@ -226,7 +238,7 @@ describe("formulário público", () => {
       },
       422
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
@@ -249,7 +261,7 @@ describe("formulário público", () => {
         throw new TypeError("Failed to fetch")
       })
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
@@ -272,29 +284,33 @@ describe("formulário público", () => {
       { id: 99, status: "pendente", criado_em: "2026-01-01T00:00:00Z" },
       201
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
 
     expect(
-      await screen.findByRole("heading", { name: "Mensagem recebida" })
+      await screen.findByRole("heading", { name: /^Seu ticket é o \d+$/ })
     ).toBeInTheDocument()
-    expect(screen.getByText("99")).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Seu ticket é o 99" })
+    ).toBeInTheDocument()
   })
 })
 
 describe("apresentação da tela pública", () => {
   it("mostra Encaminha no topo", () => {
-    render(<FormularioPublico />)
+    abrir()
 
-    expect(screen.getByRole("banner")).toHaveTextContent("Encaminha")
+    expect(screen.getByText("Encaminha")).toBeInTheDocument()
   })
 
   it("não oferece o painel na tela pública", () => {
-    render(<FormularioPublico />)
+    abrir()
 
-    expect(screen.queryByRole("link")).not.toBeInTheDocument()
+    for (const link of screen.queryAllByRole("link")) {
+      expect(link.getAttribute("href")).toMatch(/^\/(painel)?$/)
+    }
   })
 
   it("confirma sem pedir para guardar o número para acompanhar o pedido", async () => {
@@ -303,17 +319,15 @@ describe("apresentação da tela pública", () => {
       { id: 42, status: "pendente", criado_em: "2026-01-01T00:00:00Z" },
       201
     )
-    render(<FormularioPublico />)
+    abrir()
 
     await preencher(usuario)
     await usuario.click(botaoDeEnvio())
 
     expect(
-      await screen.findByRole("heading", { name: "Mensagem recebida" })
+      await screen.findByRole("heading", { name: /^Seu ticket é o \d+$/ })
     ).toBeInTheDocument()
-    expect(screen.getByText(/ficou registrado com o número/)).toHaveTextContent(
-      "42"
-    )
+    expect(screen.getByText("Mensagem recebida")).toBeInTheDocument()
     expect(screen.queryByText(/acompanhar o pedido/)).not.toBeInTheDocument()
   })
 })

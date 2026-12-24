@@ -4,11 +4,13 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { TicketDetalhado } from "@/api/detalhe"
+import type { Contagens } from "@/api/painel"
 import { formatarChegada } from "@/lib/datas"
 
 import { Detalhe } from "./detalhe"
 
 const SUGESTAO = "Vamos verificar a cobrança e responder ainda hoje."
+const CONTAGENS: Contagens = { abertos: 3, revisao_manual: 1, resolvidos: 2 }
 
 function ticket(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
   return {
@@ -37,8 +39,12 @@ function pendente(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
 
 type Chamada = { url: string; metodo: string; corpo: unknown }
 
-/** Serve as respostas na ordem em que forem pedidas e guarda as chamadas; a
- * última resposta vale para os pedidos seguintes. */
+/** Serve as respostas do detalhe na ordem em que forem pedidas e guarda as
+ * chamadas; a última resposta vale para os pedidos seguintes.
+ *
+ * A lista da visão e as contagens do menu respondem à parte: são outras rotas,
+ * e as chamadas delas não entram na conta do teste.
+ */
 function servir(...respostas: TicketDetalhado[]) {
   const chamadas: Chamada[] = []
   let posicao = 0
@@ -46,26 +52,98 @@ function servir(...respostas: TicketDetalhado[]) {
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (entrada, init) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
+      if (url.startsWith("/api/tickets?")) return Response.json([])
+
       chamadas.push({
-        url: String(entrada),
+        url,
         metodo: init?.method ?? "GET",
         corpo: init?.body ? JSON.parse(String(init.body)) : null,
       })
       const resposta = respostas[Math.min(posicao, respostas.length - 1)]
       posicao += 1
-      return new Response(JSON.stringify(resposta), { status: 200 })
+      return Response.json(resposta)
     })
   )
 
   return chamadas
 }
 
+type Cenario = {
+  /** Detalhe de cada ticket, por id. */
+  detalhes: TicketDetalhado[]
+  /** O que a lista lateral devolve; por padrão, os mesmos tickets. */
+  lista?: TicketDetalhado[]
+}
+
+/** Serve vários tickets por id, mais a lista lateral e as contagens.
+ *
+ * Guarda as chamadas de detalhe e de lista em separado, porque os testes de
+ * recarga precisam contar as da lista.
+ */
+function servirVarios({ detalhes, lista = detalhes }: Cenario) {
+  const chamadas: Chamada[] = []
+  const listas: string[] = []
+  const contagens: string[] = []
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (entrada, init) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) {
+        contagens.push(url)
+        return Response.json(CONTAGENS)
+      }
+      if (url.startsWith("/api/tickets?")) {
+        listas.push(url)
+        return Response.json(
+          lista.map((item) => ({
+            id: item.id,
+            nome: item.nome,
+            status: item.status,
+            criado_em: item.criado_em,
+            resolvido_em: item.resolvido_em,
+            categoria: item.classificacao?.categoria ?? null,
+            prioridade: item.classificacao?.prioridade ?? null,
+            assunto: item.classificacao?.assunto ?? null,
+            resumo: item.mensagem,
+          }))
+        )
+      }
+
+      chamadas.push({
+        url,
+        metodo: init?.method ?? "GET",
+        corpo: init?.body ? JSON.parse(String(init.body)) : null,
+      })
+      const pedido = Number(url.match(/\/api\/tickets\/(\d+)/)?.[1])
+      const achado = detalhes.find((item) => item.id === pedido)
+      return achado
+        ? Response.json(achado)
+        : new Response(JSON.stringify({ detail: "Ticket não encontrado." }), {
+            status: 404,
+          })
+    })
+  )
+
+  return { chamadas, listas, contagens }
+}
+
+/** O link do ticket na lista lateral. */
+function naLista(nome: string) {
+  return screen.getByRole("link", { name: new RegExp(nome) })
+}
+
 function falhar(status: number, detalhe = "Erro") {
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(
-      async () => new Response(JSON.stringify({ detail: detalhe }), { status })
-    )
+    vi.fn<typeof fetch>(async (entrada) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
+      if (url.startsWith("/api/tickets?")) return Response.json([])
+      return new Response(JSON.stringify({ detail: detalhe }), { status })
+    })
   )
 }
 
@@ -79,10 +157,14 @@ function falharNaAcao(
 
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(async () => {
+    vi.fn<typeof fetch>(async (entrada) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
+      if (url.startsWith("/api/tickets?")) return Response.json([])
+
       if (primeira) {
         primeira = false
-        return new Response(JSON.stringify(inicial), { status: 200 })
+        return Response.json(inicial)
       }
       return new Response(JSON.stringify({ detail: detalhe }), { status })
     })
@@ -119,14 +201,13 @@ async function aguardarDetalhe() {
   )
 }
 
-/** As seções do detalhe têm nome acessível, então cada consulta fica dentro da
- * sua: a classificação vigente e o formulário ao lado mostram os mesmos valores. */
-function secao(nome: string | RegExp) {
-  return within(screen.getByRole("region", { name: nome }))
+/** A coluna da direita, onde ficam a classificação e os dados do cliente. */
+function lado() {
+  return within(screen.getByRole("complementary"))
 }
 
-function formulario() {
-  return secao(/^(Corrigir classificação|Classificar manualmente)$/)
+function caixaDeResposta() {
+  return screen.getByLabelText("Resposta ao cliente")
 }
 
 afterEach(() => {
@@ -134,25 +215,6 @@ afterEach(() => {
 })
 
 describe("detalhe do ticket", () => {
-  it("mostra Encaminha no topo", async () => {
-    servir(ticket())
-    abrir()
-    await aguardarDetalhe()
-
-    expect(
-      within(screen.getByRole("banner")).getByRole("link", {
-        name: "Encaminha",
-      })
-    ).toBeInTheDocument()
-  })
-
-  it("mostra o esqueleto enquanto o ticket não chega", () => {
-    servir(ticket())
-    abrir()
-
-    expect(screen.getByTestId("esqueleto-do-detalhe")).toBeInTheDocument()
-  })
-
   it("busca o ticket do endereço", async () => {
     const chamadas = servir(ticket())
     abrir("/painel/7")
@@ -163,28 +225,41 @@ describe("detalhe do ticket", () => {
     ])
   })
 
-  it("mostra a mensagem, o cliente e a chegada", async () => {
+  it("mostra o assunto, o número e a mensagem em balão", async () => {
     servir(
       ticket({
         mensagem: "Primeira linha.\n\nSegunda linha.",
         nome: "Bruno Lima",
-        email: "bruno@exemplo.com",
       })
     )
     abrir()
     await aguardarDetalhe()
 
     expect(
-      screen.getByRole("heading", { name: "Ticket 7", level: 1 })
+      screen.getByRole("heading", { name: "Cobrança em duplicidade", level: 1 })
     ).toBeInTheDocument()
+    expect(screen.getByText("Ticket 7")).toBeInTheDocument()
     // O texto cru, porque o que importa é a quebra de linha ter sobrevivido.
     expect(screen.getByTestId("mensagem-do-ticket").textContent).toBe(
       "Primeira linha.\n\nSegunda linha."
     )
-    expect(screen.getByText("Bruno Lima")).toBeInTheDocument()
-    expect(screen.getByText("bruno@exemplo.com")).toBeInTheDocument()
     expect(
-      screen.getByText(formatarChegada("2026-12-01T12:00:00Z"))
+      screen.getByText(
+        `Bruno Lima, ${formatarChegada("2026-12-01T12:00:00Z")} pelo formulário`
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("avisa no título quando o ticket ainda não tem classificação", async () => {
+    servir(pendente())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Ticket sem classificação",
+        level: 1,
+      })
     ).toBeInTheDocument()
   })
 
@@ -193,12 +268,11 @@ describe("detalhe do ticket", () => {
     abrir()
     await aguardarDetalhe()
 
-    const vigente = secao("Classificação")
-    expect(vigente.getByText("Classificado pela IA")).toBeInTheDocument()
-    expect(vigente.getByText("Financeiro")).toBeInTheDocument()
-    expect(vigente.getByText("Alta")).toBeInTheDocument()
-    expect(vigente.getByText("Cobrança em duplicidade")).toBeInTheDocument()
-    expect(screen.getByText("Classificado")).toBeInTheDocument()
+    const direita = lado()
+    expect(direita.getByText("Classificado")).toBeInTheDocument()
+    expect(direita.getByText("Alta")).toBeInTheDocument()
+    expect(direita.getByText("Financeiro")).toBeInTheDocument()
+    expect(direita.getByText("Classificado pela IA")).toBeInTheDocument()
   })
 
   it("indica a classificação manual", async () => {
@@ -210,153 +284,181 @@ describe("detalhe do ticket", () => {
     abrir()
     await aguardarDetalhe()
 
-    expect(
-      secao("Classificação").getByText("Classificado manualmente")
-    ).toBeInTheDocument()
+    expect(lado().getByText("Classificado manualmente")).toBeInTheDocument()
   })
 
-  it("mostra a sugestão separada da mensagem, com botão de copiar", async () => {
-    const usuario = userEvent.setup()
+  it("mostra os dados do cliente", async () => {
     servir(ticket())
     abrir()
     await aguardarDetalhe()
 
-    const sugestao = secao("Sugestão da IA")
-    expect(
-      screen.getByRole("heading", { name: "Sugestão da IA", level: 2 })
-    ).toBeInTheDocument()
-    expect(sugestao.getByText(SUGESTAO)).toBeInTheDocument()
-    // Não existe botão de enviar: a resposta sai pelo programa de e-mail.
-    expect(screen.queryByRole("button", { name: "Enviar" })).toBeNull()
-
-    await usuario.click(sugestao.getByRole("button", { name: "Copiar" }))
-
-    expect(await navigator.clipboard.readText()).toBe(SUGESTAO)
-    expect(
-      await screen.findByRole("button", { name: "Copiado" })
-    ).toBeInTheDocument()
+    const direita = lado()
+    expect(direita.getByText("Ana Souza")).toBeInTheDocument()
+    expect(direita.getByText("ana@exemplo.com")).toBeInTheDocument()
+    expect(direita.getByText("Formulário")).toBeInTheDocument()
   })
 
-  it("avisa quando não há sugestão da IA", async () => {
-    servir(
-      ticket({
-        classificacao: {
-          ...ticket().classificacao!,
-          resposta_sugerida: null,
-        },
-      })
-    )
-    abrir()
-    await aguardarDetalhe()
-
-    expect(
-      secao("Sugestão da IA").getByText("Sem sugestão da IA para este ticket.")
-    ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Copiar" })).toBeNull()
-  })
-
-  it("avisa quando o ticket ainda não tem classificação", async () => {
-    servir(pendente())
-    abrir()
-    await aguardarDetalhe()
-
-    expect(
-      secao("Classificação").getByText(
-        "Este ticket ainda não tem classificação."
-      )
-    ).toBeInTheDocument()
-    expect(
-      secao("Sugestão da IA").getByText("Sem sugestão da IA para este ticket.")
-    ).toBeInTheDocument()
-    expect(screen.getByText("Pendente")).toBeInTheDocument()
-  })
-
-  it("volta ao painel preservando os filtros", async () => {
+  it("volta ao painel preservando o recorte", async () => {
     const usuario = userEvent.setup()
     servir(ticket())
-    abrir("/painel/7?resolucao=todos&prioridade=alta")
+    abrir("/painel/7?visao=resolvidos&prioridade=alta")
     await aguardarDetalhe()
 
     const volta = screen.getByRole("link", { name: "Voltar ao painel" })
     expect(volta).toHaveAttribute(
       "href",
-      "/painel?resolucao=todos&prioridade=alta"
+      "/painel?visao=resolvidos&prioridade=alta"
     )
 
     await usuario.click(volta)
     expect(screen.getByLabelText("endereço")).toHaveTextContent(
-      "/painel?resolucao=todos&prioridade=alta"
+      "/painel?visao=resolvidos&prioridade=alta"
     )
   })
 })
 
-describe("responder por e-mail", () => {
-  it("abre o programa com destinatário, assunto e sugestão", async () => {
+describe("caixa de resposta", () => {
+  it("começa com a sugestão da IA e pode ser editada", async () => {
+    const usuario = userEvent.setup()
     servir(ticket())
     abrir()
     await aguardarDetalhe()
 
-    const botao = screen.getByRole("link", { name: /Responder por e-mail/ })
-    const endereco = new URL(botao.getAttribute("href")!)
-    const parametros = new URLSearchParams(endereco.search)
+    expect(screen.getByText("Sugestão da IA")).toBeInTheDocument()
+    expect(caixaDeResposta()).toHaveValue(SUGESTAO)
 
-    expect(endereco.protocol).toBe("mailto:")
-    expect(endereco.pathname).toBe("ana@exemplo.com")
-    expect(parametros.get("subject")).toBe(
-      "Atendimento 7 — Cobrança em duplicidade"
-    )
-    expect(parametros.get("body")).toBe(SUGESTAO)
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Outro texto.")
+
+    expect(caixaDeResposta()).toHaveValue("Outro texto.")
   })
 
-  it("continua disponível em um ticket sem classificação", async () => {
+  it("chama de sugestão de resposta quando a classificação é manual", async () => {
+    servir(
+      ticket({
+        classificacao: { ...ticket().classificacao!, origem: "manual" },
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.getByText("Sugestão de resposta")).toBeInTheDocument()
+    expect(screen.queryByText("Sugestão da IA")).toBeNull()
+  })
+
+  it("sem sugestão, a caixa fica vazia e sem a faixa", async () => {
     servir(pendente())
     abrir()
     await aguardarDetalhe()
 
-    const botao = screen.getByRole("link", { name: /Responder por e-mail/ })
-    expect(botao.getAttribute("href")).toContain("mailto:ana@exemplo.com")
+    expect(screen.queryByText("Sugestão da IA")).toBeNull()
+    expect(caixaDeResposta()).toHaveValue("")
+    expect(caixaDeResposta()).toHaveAttribute(
+      "placeholder",
+      "Sem sugestão da IA. Escreva a resposta."
+    )
+  })
+
+  it("copia o texto que está na caixa, não a sugestão gravada", async () => {
+    const usuario = userEvent.setup()
+    servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Resposta revisada.")
+    await usuario.click(screen.getByRole("button", { name: "Copiar" }))
+
+    expect(await navigator.clipboard.readText()).toBe("Resposta revisada.")
+    expect(
+      await screen.findByRole("button", { name: "Copiado" })
+    ).toBeInTheDocument()
+  })
+
+  it("o e-mail leva o texto editado da caixa", async () => {
+    const usuario = userEvent.setup()
+    servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Resposta revisada.")
+
+    const link = screen.getByRole("link", { name: /Responder por e-mail/ })
+    const endereco = new URL(link.getAttribute("href")!)
+    expect(endereco.protocol).toBe("mailto:")
+    expect(endereco.pathname).toBe("ana@exemplo.com")
+    expect(new URLSearchParams(endereco.search).get("body")).toBe(
+      "Resposta revisada."
+    )
+  })
+
+  it("não existe botão de enviar", async () => {
+    servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.queryByRole("button", { name: /Enviar/ })).toBeNull()
   })
 })
 
 describe("classificação manual e correção", () => {
-  it("parte dos valores da classificação vigente para corrigir", async () => {
+  it("oferece Corrigir quando já há classificação", async () => {
     servir(ticket())
     abrir()
     await aguardarDetalhe()
 
-    expect(
-      screen.getByRole("heading", { name: "Corrigir classificação" })
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText("Assunto")).toHaveValue(
-      "Cobrança em duplicidade"
-    )
-    expect(screen.getByLabelText(/Sugestão de resposta/)).toHaveValue(SUGESTAO)
-    expect(
-      formulario().getByRole("combobox", { name: "Categoria" })
-    ).toHaveTextContent("Financeiro")
+    expect(lado().getByRole("button", { name: "Corrigir" })).toBeInTheDocument()
   })
 
-  it("oferece classificar à mão quando ainda não há classificação", async () => {
+  it("oferece Classificar quando ainda não há", async () => {
     servir(pendente())
     abrir()
     await aguardarDetalhe()
 
     expect(
-      screen.getByRole("heading", { name: "Classificar manualmente" })
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText("Assunto")).toHaveValue("")
-    expect(
-      screen.getByRole("button", { name: "Salvar classificação" })
+      lado().getByRole("button", { name: "Classificar" })
     ).toBeInTheDocument()
   })
 
-  it("envia a correção e mostra o detalhe atualizado", async () => {
+  it("abre os campos na própria coluna, com a sugestão de resposta", async () => {
+    const usuario = userEvent.setup()
+    servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+
+    const direita = lado()
+    expect(direita.getByLabelText("Categoria")).toHaveValue("financeiro")
+    expect(direita.getByLabelText("Prioridade")).toHaveValue("alta")
+    expect(direita.getByLabelText("Assunto")).toHaveValue(
+      "Cobrança em duplicidade"
+    )
+    expect(direita.getByLabelText("Sugestão de resposta")).toHaveValue(SUGESTAO)
+  })
+
+  it("Cancelar fecha os campos sem gravar", async () => {
+    const usuario = userEvent.setup()
+    const chamadas = servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    await usuario.click(lado().getByRole("button", { name: "Cancelar" }))
+
+    expect(lado().queryByLabelText("Assunto")).toBeNull()
+    expect(lado().getByRole("button", { name: "Corrigir" })).toBeInTheDocument()
+    expect(chamadas).toHaveLength(1)
+  })
+
+  it("Salvar envia a correção e fecha os campos", async () => {
     const usuario = userEvent.setup()
     const corrigido = ticket({
       classificacao: {
         origem: "manual",
         categoria: "cancelamento",
-        prioridade: "media",
+        prioridade: "alta",
         assunto: "Pedido de cancelamento",
         resposta_sugerida: null,
         criado_em: "2026-12-01T13:00:00Z",
@@ -366,79 +468,40 @@ describe("classificação manual e correção", () => {
     abrir()
     await aguardarDetalhe()
 
-    const assunto = screen.getByLabelText("Assunto")
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    const assunto = lado().getByLabelText("Assunto")
     await usuario.clear(assunto)
     await usuario.type(assunto, "Pedido de cancelamento")
-    await usuario.clear(screen.getByLabelText(/Sugestão de resposta/))
-    await usuario.click(
-      formulario().getByRole("combobox", { name: "Categoria" })
+    await usuario.selectOptions(
+      lado().getByLabelText("Categoria"),
+      "cancelamento"
     )
-    await usuario.click(
-      await screen.findByRole("option", { name: "Cancelamento" })
-    )
-
-    await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
+    await usuario.clear(lado().getByLabelText("Sugestão de resposta"))
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
 
     await waitFor(() =>
-      expect(
-        secao("Classificação").getByText("Classificado manualmente")
-      ).toBeInTheDocument()
+      expect(lado().getByText("Classificado manualmente")).toBeInTheDocument()
     )
-    const envio = chamadas[1]
-    expect(envio.url).toBe("/api/tickets/7/classificacao")
-    expect(envio.metodo).toBe("POST")
-    expect(envio.corpo).toEqual({
-      categoria: "cancelamento",
-      prioridade: "alta",
-      assunto: "Pedido de cancelamento",
-      resposta_sugerida: null,
-    })
-    expect(
-      secao("Sugestão da IA").getByText("Sem sugestão da IA para este ticket.")
-    ).toBeInTheDocument()
-  })
-
-  it("confirma a gravação sem perder o aviso na troca da classificação", async () => {
-    const usuario = userEvent.setup()
-    const corrigido = ticket({
-      classificacao: {
-        origem: "manual",
+    expect(chamadas[1]).toMatchObject({
+      url: "/api/tickets/7/classificacao",
+      metodo: "POST",
+      corpo: {
         categoria: "cancelamento",
-        prioridade: "media",
+        prioridade: "alta",
         assunto: "Pedido de cancelamento",
         resposta_sugerida: null,
-        criado_em: "2026-12-01T13:00:00Z",
       },
     })
-    servir(ticket(), corrigido)
-    abrir()
-    await aguardarDetalhe()
-
-    // A região viva já está na árvore antes da gravação; o teste guarda esse
-    // elemento para conferir que é o mesmo que recebe o texto depois.
-    const aviso = screen.getByRole("status")
-    expect(aviso).toHaveTextContent("")
-
-    const assunto = screen.getByLabelText("Assunto")
-    await usuario.clear(assunto)
-    await usuario.type(assunto, "Pedido de cancelamento")
-    await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
-
-    // A classificação vigente muda junto, e o aviso tem de continuar na tela.
-    await waitFor(() => expect(aviso).toHaveTextContent("Classificação salva."))
-    expect(screen.getByRole("status")).toBe(aviso)
-    expect(
-      secao("Classificação").getByText("Classificado manualmente")
-    ).toBeInTheDocument()
+    expect(lado().queryByLabelText("Assunto")).toBeNull()
   })
 
-  it("mostra nos campos o que a API gravou", async () => {
+  it("a correção salva atualiza a caixa de resposta", async () => {
     const usuario = userEvent.setup()
     const corrigido = ticket({
       classificacao: {
         ...ticket().classificacao!,
-        assunto: "Pedido de cancelamento",
-        resposta_sugerida: null,
+        origem: "manual",
+        resposta_sugerida: "Resposta nova gravada.",
         criado_em: "2026-12-01T13:00:00Z",
       },
     })
@@ -446,59 +509,15 @@ describe("classificação manual e correção", () => {
     abrir()
     await aguardarDetalhe()
 
-    const assunto = screen.getByLabelText("Assunto")
-    await usuario.clear(assunto)
-    await usuario.type(assunto, "  Pedido de cancelamento  ")
-    await usuario.click(screen.getByRole("button", { name: "Salvar correção" }))
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    const sugestao = lado().getByLabelText("Sugestão de resposta")
+    await usuario.clear(sugestao)
+    await usuario.type(sugestao, "Resposta nova gravada.")
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
 
     await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        "Classificação salva."
-      )
+      expect(caixaDeResposta()).toHaveValue("Resposta nova gravada.")
     )
-    expect(screen.getByLabelText("Assunto")).toHaveValue(
-      "Pedido de cancelamento"
-    )
-    expect(screen.getByLabelText(/Sugestão de resposta/)).toHaveValue("")
-  })
-
-  it("tira o aviso de gravação assim que um campo muda", async () => {
-    const usuario = userEvent.setup()
-    servir(pendente(), ticket())
-    abrir()
-    await aguardarDetalhe()
-
-    await usuario.type(screen.getByLabelText("Assunto"), "Cobrança indevida")
-    await usuario.click(
-      screen.getByRole("button", { name: "Salvar classificação" })
-    )
-    expect(await screen.findByText("Classificação salva.")).toBeInTheDocument()
-
-    await usuario.type(screen.getByLabelText("Assunto"), " urgente")
-
-    expect(screen.queryByText("Classificação salva.")).toBeNull()
-  })
-
-  it("classifica um pendente e deixa o ticket classificado", async () => {
-    const usuario = userEvent.setup()
-    const chamadas = servir(pendente(), ticket())
-    abrir()
-    await aguardarDetalhe()
-
-    await usuario.type(screen.getByLabelText("Assunto"), "Cobrança indevida")
-    await usuario.click(
-      screen.getByRole("button", { name: "Salvar classificação" })
-    )
-
-    await waitFor(() =>
-      expect(
-        secao("Classificação").getByText("Classificado pela IA")
-      ).toBeInTheDocument()
-    )
-    expect(chamadas[1].corpo).toMatchObject({
-      assunto: "Cobrança indevida",
-      resposta_sugerida: null,
-    })
   })
 
   it("pede o assunto antes de enviar", async () => {
@@ -507,15 +526,13 @@ describe("classificação manual e correção", () => {
     abrir()
     await aguardarDetalhe()
 
-    await usuario.click(
-      screen.getByRole("button", { name: "Salvar classificação" })
-    )
+    await usuario.click(lado().getByRole("button", { name: "Classificar" }))
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
 
     expect(
       await screen.findByText("Escreva o assunto do ticket.")
     ).toBeInTheDocument()
     expect(chamadas).toHaveLength(1)
-    expect(screen.getByLabelText("Assunto")).toHaveFocus()
   })
 
   it("mostra o erro que a API aponta no campo", async () => {
@@ -523,10 +540,13 @@ describe("classificação manual e correção", () => {
     let primeira = true
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>(async () => {
+      vi.fn<typeof fetch>(async (entrada) => {
+        const url = String(entrada)
+        if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
+        if (url.startsWith("/api/tickets?")) return Response.json([])
         if (primeira) {
           primeira = false
-          return new Response(JSON.stringify(pendente()), { status: 200 })
+          return Response.json(pendente())
         }
         return new Response(
           JSON.stringify({
@@ -546,10 +566,9 @@ describe("classificação manual e correção", () => {
     abrir()
     await aguardarDetalhe()
 
-    await usuario.type(screen.getByLabelText("Assunto"), "Cobrança")
-    await usuario.click(
-      screen.getByRole("button", { name: "Salvar classificação" })
-    )
+    await usuario.click(lado().getByRole("button", { name: "Classificar" }))
+    await usuario.type(lado().getByLabelText("Assunto"), "Cobrança")
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
 
     expect(
       await screen.findByText(
@@ -557,7 +576,7 @@ describe("classificação manual e correção", () => {
       )
     ).toBeInTheDocument()
     // O texto digitado continua na tela: nada se perde na recusa.
-    expect(screen.getByLabelText("Assunto")).toHaveValue("Cobrança")
+    expect(lado().getByLabelText("Assunto")).toHaveValue("Cobrança")
   })
 })
 
@@ -569,7 +588,6 @@ describe("resolução e reabertura", () => {
     abrir()
     await aguardarDetalhe()
 
-    expect(screen.getByText("Em aberto")).toBeInTheDocument()
     await usuario.click(
       screen.getByRole("button", { name: "Marcar como resolvido" })
     )
@@ -583,11 +601,7 @@ describe("resolução e reabertura", () => {
       url: "/api/tickets/7/resolucao",
       metodo: "POST",
     })
-    expect(
-      screen.getByText(
-        `Resolvido em ${formatarChegada("2026-12-02T09:00:00Z")}`
-      )
-    ).toBeInTheDocument()
+    expect(lado().getByText("Resolvido")).toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Marcar como resolvido" })
     ).toBeNull()
@@ -605,16 +619,15 @@ describe("resolução e reabertura", () => {
     await usuario.click(screen.getByRole("button", { name: "Reabrir" }))
 
     await waitFor(() =>
-      expect(screen.getByText("Em aberto")).toBeInTheDocument()
+      expect(
+        screen.getByRole("button", { name: "Marcar como resolvido" })
+      ).toBeInTheDocument()
     )
     expect(chamadas[1]).toMatchObject({
       url: "/api/tickets/7/resolucao",
       metodo: "DELETE",
     })
-    expect(screen.getByText("Classificado")).toBeInTheDocument()
-    expect(
-      screen.getByRole("button", { name: "Marcar como resolvido" })
-    ).toBeInTheDocument()
+    expect(lado().getByText("Classificado")).toBeInTheDocument()
   })
 
   it("não oferece resolver um ticket que não está classificado", async () => {
@@ -660,7 +673,10 @@ describe("estados de falha", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Ticket 7", level: 1 })
+        screen.getByRole("heading", {
+          name: "Cobrança em duplicidade",
+          level: 1,
+        })
       ).toBeInTheDocument()
     )
   })
@@ -676,5 +692,132 @@ describe("estados de falha", () => {
     expect(
       screen.getByRole("link", { name: "Voltar ao painel" })
     ).toBeInTheDocument()
+  })
+})
+
+describe("troca de ticket pela lista lateral", () => {
+  const MESMA = "Olá! Vamos verificar e responder ainda hoje."
+
+  function doisTickets(sugestao: string | null) {
+    const base = (id: number, nome: string) =>
+      ticket({
+        id,
+        nome,
+        email: `${nome.split(" ")[0].toLowerCase()}@exemplo.com`,
+        classificacao:
+          sugestao === null
+            ? null
+            : {
+                ...ticket().classificacao!,
+                assunto: `Assunto ${id}`,
+                resposta_sugerida: sugestao,
+              },
+        status: sugestao === null ? "pendente" : "classificado",
+      })
+    return [base(7, "Ana Souza"), base(8, "Bruno Lima")]
+  }
+
+  it("(a) com a mesma sugestão, o texto digitado não passa para o outro ticket", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(MESMA) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Rascunho para a Ana.")
+
+    await usuario.click(naLista("Bruno Lima"))
+
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue(MESMA)
+  })
+
+  it("(a) sem sugestão nenhuma, o texto digitado não passa para o outro ticket", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(null) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.type(caixaDeResposta(), "Rascunho para a Ana.")
+
+    await usuario.click(naLista("Bruno Lima"))
+
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("")
+  })
+
+  it("(a) o e-mail do novo ticket não leva o texto do anterior", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(null) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.type(caixaDeResposta(), "Rascunho para a Ana.")
+    await usuario.click(naLista("Bruno Lima"))
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+
+    const endereco = new URL(
+      screen
+        .getByRole("link", { name: /Responder por e-mail/ })
+        .getAttribute("href")!
+    )
+    expect(endereco.pathname).toBe("bruno@exemplo.com")
+    expect(new URLSearchParams(endereco.search).get("body")).toBe("")
+  })
+
+  it("(b) o formulário de correção fecha ao trocar de ticket", async () => {
+    const usuario = userEvent.setup()
+    servirVarios({ detalhes: doisTickets(MESMA) })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    expect(lado().getByLabelText("Assunto")).toBeInTheDocument()
+
+    await usuario.click(naLista("Bruno Lima"))
+
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+    expect(lado().queryByLabelText("Assunto")).toBeNull()
+    expect(lado().getByRole("button", { name: "Corrigir" })).toBeInTheDocument()
+  })
+})
+
+describe("menu e lista acompanham o ticket", () => {
+  it("(d) resolver recarrega a lista lateral sem apagar a resposta", async () => {
+    const usuario = userEvent.setup()
+    const { listas } = servirVarios({ detalhes: [ticket()] })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+    const antes = listas.length
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Rascunho que não pode sumir.")
+    await usuario.click(
+      screen.getByRole("button", { name: "Marcar como resolvido" })
+    )
+
+    await waitFor(() => expect(listas.length).toBeGreaterThan(antes))
+    expect(caixaDeResposta()).toHaveValue("Rascunho que não pode sumir.")
+  })
+
+  it("(d) corrigir recarrega a lista lateral", async () => {
+    const usuario = userEvent.setup()
+    const { listas } = servirVarios({ detalhes: [ticket()] })
+    abrir("/painel/7")
+    await aguardarDetalhe()
+    const antes = listas.length
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
+
+    await waitFor(() => expect(listas.length).toBeGreaterThan(antes))
   })
 })

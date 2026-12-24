@@ -1,14 +1,15 @@
-/** Listagem do painel: formatos da API, filtros e a tradução deles para a URL.
+/** Listagem do painel: formatos da API, visões, filtros e a URL.
  *
- * Os filtros ficam na URL para que um recorte possa ser compartilhado e para
- * que voltar do detalhe traga a mesma lista. O valor `TODOS` representa "sem
- * recorte" nos filtros de status, categoria e prioridade; ele não some da tela,
- * só é omitido da URL e da consulta à API.
+ * O menu tem três visões, e cada uma é um recorte que a API já sabe fazer:
+ * Abertos são os tickets sem data de resolução, Revisão manual são os abertos
+ * nesse status de triagem e Resolvidos são os que têm data. Visão, filtros e
+ * busca ficam na URL, para o recorte poder ser compartilhado e para voltar do
+ * detalhe trazer a mesma lista.
  */
 
 import { pedirJson } from "@/api/cliente"
 
-export const RESOLUCOES = ["abertos", "resolvidos", "todos"] as const
+export const VISOES = ["abertos", "revisao_manual", "resolvidos"] as const
 export const STATUS = ["pendente", "classificado", "revisao_manual"] as const
 export const CATEGORIAS = [
   "financeiro",
@@ -19,27 +20,28 @@ export const CATEGORIAS = [
 ] as const
 export const PRIORIDADES = ["alta", "media", "baixa"] as const
 
-export type Resolucao = (typeof RESOLUCOES)[number]
+export type Visao = (typeof VISOES)[number]
 export type StatusTicket = (typeof STATUS)[number]
 export type Categoria = (typeof CATEGORIAS)[number]
 export type Prioridade = (typeof PRIORIDADES)[number]
 
-/** Nenhum status, categoria ou prioridade coincide com este valor, então ele
- * serve de "todos" nos três filtros sem se confundir com um recorte de verdade. */
+/** Nenhuma categoria ou prioridade coincide com este valor, então ele serve de
+ * "sem recorte" nos dois filtros sem se confundir com um recorte de verdade. */
 export const TODOS = "todos"
 
 export type Filtros = {
-  resolucao: Resolucao
-  status: StatusTicket | typeof TODOS
+  visao: Visao
   categoria: Categoria | typeof TODOS
   prioridade: Prioridade | typeof TODOS
+  /** Busca por assunto, resumo ou cliente, feita sobre a lista já carregada. */
+  q: string
 }
 
 export const FILTROS_PADRAO: Filtros = {
-  resolucao: "abertos",
-  status: TODOS,
+  visao: "abertos",
   categoria: TODOS,
   prioridade: TODOS,
+  q: "",
 }
 
 export type TicketDaLista = {
@@ -55,10 +57,13 @@ export type TicketDaLista = {
   resumo: string
 }
 
-export const ROTULOS_DE_RESOLUCAO: Record<Resolucao, string> = {
+/** Quantos tickets há em cada visão, para os números do menu. */
+export type Contagens = Record<Visao, number>
+
+export const ROTULOS_DE_VISAO: Record<Visao, string> = {
   abertos: "Abertos",
+  revisao_manual: "Revisão manual",
   resolvidos: "Resolvidos",
-  todos: "Todos",
 }
 
 export const ROTULOS_DE_STATUS: Record<StatusTicket, string> = {
@@ -88,19 +93,19 @@ function escolhido<T extends string>(
   return aceitos.includes(valor as T) ? (valor as T) : TODOS
 }
 
-/** Lê os filtros da URL. Um valor desconhecido cai no padrão em vez de virar
- * erro: a tela continua utilizável mesmo com um endereço digitado à mão, e quem
- * chama a API direto continua recebendo 422. */
+/** Lê visão, filtros e busca da URL. Um valor desconhecido cai no padrão em vez
+ * de virar erro: a tela continua utilizável com um endereço digitado à mão, e
+ * quem chama a API direto continua recebendo 422. */
 export function filtrosDaUrl(parametros: URLSearchParams): Filtros {
-  const resolucao = parametros.get("resolucao")
+  const visao = parametros.get("visao")
 
   return {
-    resolucao: RESOLUCOES.includes(resolucao as Resolucao)
-      ? (resolucao as Resolucao)
-      : FILTROS_PADRAO.resolucao,
-    status: escolhido(STATUS, parametros.get("status")),
+    visao: VISOES.includes(visao as Visao)
+      ? (visao as Visao)
+      : FILTROS_PADRAO.visao,
     categoria: escolhido(CATEGORIAS, parametros.get("categoria")),
     prioridade: escolhido(PRIORIDADES, parametros.get("prioridade")),
+    q: parametros.get("q") ?? "",
   }
 }
 
@@ -109,30 +114,85 @@ export function filtrosDaUrl(parametros: URLSearchParams): Filtros {
 export function urlDosFiltros(filtros: Filtros): URLSearchParams {
   const parametros = new URLSearchParams()
 
-  if (filtros.resolucao !== FILTROS_PADRAO.resolucao) {
-    parametros.set("resolucao", filtros.resolucao)
+  if (filtros.visao !== FILTROS_PADRAO.visao) {
+    parametros.set("visao", filtros.visao)
   }
-  for (const campo of ["status", "categoria", "prioridade"] as const) {
+  for (const campo of ["prioridade", "categoria"] as const) {
     if (filtros[campo] !== TODOS) parametros.set(campo, filtros[campo])
   }
+  if (filtros.q.trim()) parametros.set("q", filtros.q)
 
   return parametros
 }
 
-/** A consulta enviada à API sempre leva a resolução, porque o padrão dela é
- * recortar pelos abertos e um recorte precisa ser explícito no pedido. */
-export function consultaDaApi(filtros: Filtros): string {
-  const parametros = new URLSearchParams({ resolucao: filtros.resolucao })
+/** O recorte que a visão representa na API.
+ *
+ * Revisão manual é um recorte de abertos, não uma terceira resolução: um ticket
+ * resolvido que passou por revisão pertence a Resolvidos.
+ */
+export function recorteDaVisao(visao: Visao): {
+  resolucao: string
+  status?: StatusTicket
+} {
+  if (visao === "resolvidos") return { resolucao: "resolvidos" }
+  if (visao === "revisao_manual") {
+    return { resolucao: "abertos", status: "revisao_manual" }
+  }
+  return { resolucao: "abertos" }
+}
 
-  for (const campo of ["status", "categoria", "prioridade"] as const) {
+/** A consulta enviada à API. A busca não entra: ela é feita sobre a lista já
+ * carregada, então mudar o texto não gera uma viagem nova. */
+export function consultaDaApi(filtros: Filtros): string {
+  const { resolucao, status } = recorteDaVisao(filtros.visao)
+  const parametros = new URLSearchParams({ resolucao })
+
+  if (status) parametros.set("status", status)
+  for (const campo of ["categoria", "prioridade"] as const) {
     if (filtros[campo] !== TODOS) parametros.set(campo, filtros[campo])
   }
 
   return parametros.toString()
 }
 
-export function temFiltroAlemDoPadrao(filtros: Filtros): boolean {
-  return urlDosFiltros(filtros).toString() !== ""
+/** Há filtro ou busca além do padrão da visão? É o que decide o "Limpar". */
+export function temRecorte(filtros: Filtros): boolean {
+  return (
+    filtros.categoria !== TODOS ||
+    filtros.prioridade !== TODOS ||
+    filtros.q.trim() !== ""
+  )
+}
+
+/** Texto do ticket na lista: o assunto, ou o começo da mensagem enquanto não há
+ * classificação. */
+export function tituloDoTicket(ticket: TicketDaLista): string {
+  return ticket.assunto ?? ticket.resumo
+}
+
+/** Aplica a busca sobre a lista já carregada, por assunto, resumo ou cliente.
+ *
+ * Compara sem acento e sem caixa, porque quem digita "duplicidade" espera achar
+ * "Duplicidade" e quem digita "Julia" espera achar "Júlia".
+ */
+export function filtrarPorBusca(
+  tickets: TicketDaLista[],
+  busca: string
+): TicketDaLista[] {
+  const procurado = normalizar(busca)
+  if (!procurado) return tickets
+
+  return tickets.filter((ticket) =>
+    normalizar(`${tituloDoTicket(ticket)} ${ticket.nome}`).includes(procurado)
+  )
+}
+
+function normalizar(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim()
 }
 
 export async function listarTickets(
@@ -142,4 +202,8 @@ export async function listarTickets(
   return pedirJson<TicketDaLista[]>(`/tickets?${consultaDaApi(filtros)}`, {
     signal: sinal,
   })
+}
+
+export async function buscarContagens(sinal?: AbortSignal): Promise<Contagens> {
+  return pedirJson<Contagens>("/contagens", { signal: sinal })
 }

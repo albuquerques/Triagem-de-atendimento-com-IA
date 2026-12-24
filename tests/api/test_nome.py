@@ -14,7 +14,7 @@ from app.main import app
 NOME = "Encaminha"
 RAIZ = Path(__file__).resolve().parents[2]
 PAGINA = RAIZ / "frontend" / "index.html"
-TOPO = RAIZ / "frontend" / "src" / "componentes" / "topo.tsx"
+MARCA = RAIZ / "frontend" / "src" / "componentes" / "marca.tsx"
 
 
 def test_o_titulo_da_api_traz_o_nome():
@@ -28,15 +28,15 @@ def test_o_titulo_da_pagina_traz_o_nome():
     assert titulo[1] == NOME
 
 
-def test_o_topo_das_telas_traz_o_nome():
+def test_a_marca_das_telas_traz_o_nome():
     declarado = re.search(
-        r'export const NOME_DO_SISTEMA = "(.*?)"', TOPO.read_text(encoding="utf-8")
+        r'export const NOME_DO_SISTEMA = "(.*?)"', MARCA.read_text(encoding="utf-8")
     )
 
     assert declarado is not None
     assert declarado[1] == NOME
 
 
-@pytest.mark.parametrize("arquivo", [PAGINA, TOPO])
+@pytest.mark.parametrize("arquivo", [PAGINA, MARCA])
 def test_o_nome_antigo_saiu_das_telas(arquivo):
     assert "Triagem de Atendimento" not in arquivo.read_text(encoding="utf-8")

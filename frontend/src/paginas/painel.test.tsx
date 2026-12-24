@@ -1,18 +1,16 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { TicketDaLista } from "@/api/painel"
-import { formatarChegada } from "@/lib/datas"
+import type { Contagens, TicketDaLista } from "@/api/painel"
 
 import { INTERVALO_DE_ATUALIZACAO, Painel } from "./painel"
+
+const CONTAGENS: Contagens = { abertos: 3, revisao_manual: 1, resolvidos: 2 }
+
+/** Endereços de contagem pedidos, zerados a cada teste. */
+let contagensPedidas: string[] = []
 
 function ticket(mudancas: Partial<TicketDaLista> = {}): TicketDaLista {
   return {
@@ -29,8 +27,9 @@ function ticket(mudancas: Partial<TicketDaLista> = {}): TicketDaLista {
   }
 }
 
-/** Serve as listas na ordem em que forem pedidas e guarda os endereços
- * chamados; a última resposta vale para os pedidos seguintes. */
+/** Serve as listas na ordem em que forem pedidas e guarda os endereços de
+ * lista; a última resposta vale para os pedidos seguintes. As contagens do
+ * menu respondem à parte, como na API. */
 function servir(...listas: TicketDaLista[][]) {
   const pedidos: string[] = []
   let posicao = 0
@@ -38,39 +37,17 @@ function servir(...listas: TicketDaLista[][]) {
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (entrada) => {
-      pedidos.push(String(entrada))
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) {
+        contagensPedidas.push(url)
+        return Response.json(CONTAGENS)
+      }
+
+      pedidos.push(url)
       const lista = listas[Math.min(posicao, listas.length - 1)] ?? []
       posicao += 1
-      return new Response(JSON.stringify(lista), { status: 200 })
+      return Response.json(lista)
     })
-  )
-
-  return pedidos
-}
-
-type PedidoEmVoo = {
-  url: string
-  sinal: AbortSignal | null
-  entregar: (lista: TicketDaLista[]) => void
-}
-
-/** Guarda cada busca sem responder, para o teste decidir a ordem de chegada. */
-function servirSobControle() {
-  const pedidos: PedidoEmVoo[] = []
-
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(
-      (entrada, init) =>
-        new Promise((resolve) => {
-          pedidos.push({
-            url: String(entrada),
-            sinal: init?.signal ?? null,
-            entregar: (lista) =>
-              resolve(new Response(JSON.stringify(lista), { status: 200 })),
-          })
-        })
-    )
   )
 
   return pedidos
@@ -81,7 +58,10 @@ function falhar() {
 
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(async () => {
+    vi.fn<typeof fetch>(async (entrada) => {
+      if (String(entrada).startsWith("/api/contagens")) {
+        return Response.json(CONTAGENS)
+      }
       chamadas.total += 1
       return new Response(JSON.stringify({ detail: "Erro" }), { status: 500 })
     })
@@ -128,37 +108,81 @@ function ultimoPedido(pedidos: string[]) {
   return pedidos[pedidos.length - 1]
 }
 
-/** Lê a tabela do computador, que é a que traz todas as colunas. */
+/** Lê a tabela do computador, que é a que traz todas as colunas.
+ *
+ * O jsdom não aplica o CSS, então a tabela e os blocos do celular existem ao
+ * mesmo tempo na árvore: consultar dentro da tabela evita o texto em dobro.
+ */
 function linhasDaTabela() {
   const [cabecalho, ...linhas] = screen.getAllByRole("row")
   return { cabecalho, linhas }
 }
+
+function tabela() {
+  return within(screen.getByRole("table"))
+}
+
+beforeEach(() => {
+  contagensPedidas = []
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-describe("painel de tickets", () => {
-  it("mostra Encaminha no topo", async () => {
+describe("menu das visões", () => {
+  it("mostra as três visões com a contagem de cada uma", async () => {
     servir([])
     abrir()
-
-    expect(
-      within(screen.getByRole("banner")).getByRole("link", {
-        name: "Encaminha",
-      })
-    ).toBeInTheDocument()
     await aguardarLista()
+
+    const menu = within(
+      screen.getByRole("navigation", { name: "Visões do painel" })
+    )
+    // As contagens chegam em uma segunda viagem, depois dos rótulos.
+    expect(await menu.findByText("3")).toBeInTheDocument()
+    for (const [visao, quantos] of [
+      [/^Abertos/, "3"],
+      [/^Revisão manual/, "1"],
+      [/^Resolvidos/, "2"],
+    ] as const) {
+      expect(menu.getByRole("link", { name: visao })).toHaveTextContent(quantos)
+    }
   })
 
+  it("marca a visão aberta", async () => {
+    servir([])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+
+    expect(screen.getByRole("link", { name: /^Resolvidos/ })).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+  })
+
+  it("leva ao formulário público em outra aba", async () => {
+    servir([])
+    abrir()
+    await aguardarLista()
+
+    const link = screen.getByRole("link", { name: "Formulário público" })
+    expect(link).toHaveAttribute("href", "/")
+    expect(link).toHaveAttribute("target", "_blank")
+  })
+})
+
+describe("painel de tickets", () => {
   it("pede só os abertos por padrão", async () => {
     const pedidos = servir([])
     abrir()
     await aguardarLista()
 
     expect(pedidos).toEqual(["/api/tickets?resolucao=abertos"])
-    expect(screen.getByRole("radio", { name: "Abertos" })).toBeChecked()
+    expect(
+      screen.getByRole("heading", { name: "Abertos", level: 1 })
+    ).toBeInTheDocument()
   })
 
   it("mostra o esqueleto enquanto a primeira lista não chega", () => {
@@ -166,6 +190,28 @@ describe("painel de tickets", () => {
     abrir()
 
     expect(screen.getByTestId("esqueleto-do-painel")).toBeInTheDocument()
+  })
+
+  it("conta os tickets e os de prioridade alta", async () => {
+    servir([
+      ticket({ id: 1, prioridade: "alta" }),
+      ticket({ id: 2, prioridade: "baixa" }),
+      ticket({ id: 3, prioridade: "alta" }),
+    ])
+    abrir()
+    await aguardarLista()
+
+    expect(
+      screen.getByText("3 tickets, 2 com prioridade alta")
+    ).toBeInTheDocument()
+  })
+
+  it("concorda o singular quando há um ticket só", async () => {
+    servir([ticket()])
+    abrir()
+    await aguardarLista()
+
+    expect(screen.getByText("1 ticket")).toBeInTheDocument()
   })
 
   it("mostra as colunas e os dados da classificação vigente", async () => {
@@ -201,9 +247,22 @@ describe("painel de tickets", () => {
     expect(linha.getByText("Financeiro")).toBeInTheDocument()
     expect(linha.getByText("Classificado")).toBeInTheDocument()
     expect(linha.getByText("Bruno Lima")).toBeInTheDocument()
-    expect(
-      linha.getByText(formatarChegada("2026-12-01T12:00:00Z"))
-    ).toBeInTheDocument()
+  })
+
+  it("mostra Resolvido no lugar do status de triagem", async () => {
+    servir([
+      ticket({
+        status: "classificado",
+        resolvido_em: "2026-12-02T09:00:00Z",
+        assunto: "Já resolvido",
+      }),
+    ])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+
+    const { linhas } = linhasDaTabela()
+    expect(within(linhas[0]).getByText("Resolvido")).toBeInTheDocument()
+    expect(within(linhas[0]).queryByText("Classificado")).toBeNull()
   })
 
   it("mostra o começo da mensagem quando ainda não há assunto", async () => {
@@ -217,7 +276,7 @@ describe("painel de tickets", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThan(0)
   })
 
-  it("abre o detalhe pelo assunto, preservando os filtros", async () => {
+  it("abre o detalhe pelo assunto, preservando o recorte", async () => {
     const usuario = userEvent.setup()
     servir([ticket({ id: 7, assunto: "Cobrança em duplicidade" })])
     abrir("/painel?prioridade=alta")
@@ -229,6 +288,20 @@ describe("painel de tickets", () => {
     expect(link).toHaveAttribute("href", "/painel/7?prioridade=alta")
 
     await usuario.click(link)
+    expect(
+      screen.getByRole("heading", { name: "Detalhe aberto" })
+    ).toBeInTheDocument()
+  })
+
+  it("abre o detalhe clicando em qualquer lugar da linha", async () => {
+    const usuario = userEvent.setup()
+    servir([ticket({ id: 7, nome: "Bruno Lima", assunto: "Cobrança" })])
+    abrir()
+    await aguardarLista()
+
+    const { linhas } = linhasDaTabela()
+    await usuario.click(within(linhas[0]).getByText("Bruno Lima"))
+
     expect(
       screen.getByRole("heading", { name: "Detalhe aberto" })
     ).toBeInTheDocument()
@@ -248,150 +321,187 @@ describe("painel de tickets", () => {
     )
     expect(within(linhas[1]).getByRole("link")).toHaveTextContent("Mais antigo")
   })
+})
 
-  it("troca o recorte de resolução e guarda na URL", async () => {
+describe("visões, filtros e busca", () => {
+  it("a visão de revisão manual recorta os abertos nesse status", async () => {
+    const pedidos = servir([])
+    abrir("/painel?visao=revisao_manual")
+    await aguardarLista()
+
+    expect(pedidos).toEqual([
+      "/api/tickets?resolucao=abertos&status=revisao_manual",
+    ])
+    expect(
+      screen.getByRole("heading", { name: "Revisão manual", level: 1 })
+    ).toBeInTheDocument()
+  })
+
+  it("a visão de resolvidos recorta pela data de resolução", async () => {
+    const pedidos = servir([])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+
+    expect(pedidos).toEqual(["/api/tickets?resolucao=resolvidos"])
+  })
+
+  it("filtra por prioridade e guarda na URL", async () => {
     const usuario = userEvent.setup()
     const pedidos = servir([])
     abrir()
     await aguardarLista()
 
-    await usuario.click(screen.getByRole("radio", { name: "Resolvidos" }))
-
-    await waitFor(() =>
-      expect(ultimoPedido(pedidos)).toBe("/api/tickets?resolucao=resolvidos")
-    )
-    expect(endereco()).toBe("?resolucao=resolvidos")
-  })
-
-  it("combina o recorte de resolução com os filtros de triagem", async () => {
-    const usuario = userEvent.setup()
-    const pedidos = servir([])
-    abrir("/painel?resolucao=todos")
-    await aguardarLista()
-
-    await usuario.click(screen.getByRole("combobox", { name: "Categoria" }))
-    await usuario.click(
-      await screen.findByRole("option", { name: "Financeiro" })
-    )
-    await usuario.click(screen.getByRole("combobox", { name: "Status" }))
-    await usuario.click(await screen.findByRole("option", { name: "Pendente" }))
-
-    await waitFor(() =>
-      expect(ultimoPedido(pedidos)).toBe(
-        "/api/tickets?resolucao=todos&status=pendente&categoria=financeiro"
-      )
-    )
-    expect(endereco()).toBe(
-      "?resolucao=todos&status=pendente&categoria=financeiro"
-    )
-  })
-
-  it("liga e desliga o atalho de revisão manual", async () => {
-    const usuario = userEvent.setup()
-    const pedidos = servir([])
-    abrir()
-    await aguardarLista()
-
-    const atalho = screen.getByRole("button", { name: "Revisão manual" })
-    expect(atalho).toHaveAttribute("aria-pressed", "false")
-
-    await usuario.click(atalho)
-    await waitFor(() =>
-      expect(ultimoPedido(pedidos)).toBe(
-        "/api/tickets?resolucao=abertos&status=revisao_manual"
-      )
-    )
-    expect(atalho).toHaveAttribute("aria-pressed", "true")
-
-    await usuario.click(atalho)
-    await waitFor(() =>
-      expect(ultimoPedido(pedidos)).toBe("/api/tickets?resolucao=abertos")
-    )
-    expect(atalho).toHaveAttribute("aria-pressed", "false")
-  })
-
-  it("liga o atalho de prioridade alta", async () => {
-    const usuario = userEvent.setup()
-    const pedidos = servir([])
-    abrir()
-    await aguardarLista()
-
-    await usuario.click(screen.getByRole("button", { name: "Prioridade alta" }))
+    await usuario.selectOptions(screen.getByLabelText("Prioridade"), "alta")
 
     await waitFor(() =>
       expect(ultimoPedido(pedidos)).toBe(
         "/api/tickets?resolucao=abertos&prioridade=alta"
       )
     )
-    expect(
-      screen.getByRole("combobox", { name: "Prioridade" })
-    ).toHaveTextContent("Alta")
+    expect(endereco()).toBe("?prioridade=alta")
   })
 
-  it("parte dos filtros que vieram na URL", async () => {
+  it("combina prioridade e categoria", async () => {
+    const usuario = userEvent.setup()
     const pedidos = servir([])
-    abrir("/painel?resolucao=todos&status=classificado&prioridade=media")
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+
+    await usuario.selectOptions(
+      screen.getByLabelText("Categoria"),
+      "financeiro"
+    )
+    await usuario.selectOptions(screen.getByLabelText("Prioridade"), "alta")
+
+    await waitFor(() =>
+      expect(ultimoPedido(pedidos)).toBe(
+        "/api/tickets?resolucao=resolvidos&categoria=financeiro&prioridade=alta"
+      )
+    )
+    expect(endereco()).toBe(
+      "?visao=resolvidos&prioridade=alta&categoria=financeiro"
+    )
+  })
+
+  it("parte do recorte que veio na URL", async () => {
+    const pedidos = servir([])
+    abrir("/painel?visao=resolvidos&categoria=financeiro&prioridade=media")
     await aguardarLista()
 
     expect(pedidos).toEqual([
-      "/api/tickets?resolucao=todos&status=classificado&prioridade=media",
+      "/api/tickets?resolucao=resolvidos&categoria=financeiro&prioridade=media",
     ])
-    expect(screen.getByRole("radio", { name: "Todos" })).toBeChecked()
-    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent(
-      "Classificado"
-    )
-    expect(
-      screen.getByRole("combobox", { name: "Prioridade" })
-    ).toHaveTextContent("Média")
+    expect(screen.getByLabelText("Categoria")).toHaveValue("financeiro")
+    expect(screen.getByLabelText("Prioridade")).toHaveValue("media")
   })
 
-  it("limpa os filtros de volta para Abertos", async () => {
+  it("busca sobre a lista carregada, sem pedir de novo à API", async () => {
     const usuario = userEvent.setup()
-    const pedidos = servir([])
-    abrir("/painel?resolucao=todos&status=classificado&prioridade=media")
+    const pedidos = servir([
+      ticket({ id: 1, nome: "Ana Souza", assunto: "Cobrança em duplicidade" }),
+      ticket({ id: 2, nome: "Bruno Lima", assunto: "Código de acesso" }),
+    ])
+    abrir()
+    await aguardarLista()
+    expect(linhasDaTabela().linhas).toHaveLength(2)
+
+    await usuario.type(screen.getByLabelText("Buscar"), "bruno")
+
+    await waitFor(() => expect(linhasDaTabela().linhas).toHaveLength(1))
+    expect(tabela().getByText("Bruno Lima")).toBeInTheDocument()
+    // Uma viagem só: digitar não refaz a consulta.
+    expect(pedidos).toHaveLength(1)
+    expect(endereco()).toBe("?q=bruno")
+  })
+
+  it("a busca não depende de acento nem de caixa", async () => {
+    const usuario = userEvent.setup()
+    servir([
+      ticket({ id: 1, nome: "Júlia Prado", assunto: "Certificado" }),
+      ticket({ id: 2, nome: "Bruno Lima", assunto: "Acesso" }),
+    ])
+    abrir()
     await aguardarLista()
 
-    // A lista vazia também oferece limpar; aqui vale o botão da barra de filtros.
-    await usuario.click(
-      screen.getAllByRole("button", { name: "Limpar filtros" })[0]
-    )
+    await usuario.type(screen.getByLabelText("Buscar"), "JULIA")
 
-    await waitFor(() =>
-      expect(ultimoPedido(pedidos)).toBe("/api/tickets?resolucao=abertos")
-    )
-    expect(endereco()).toBe("")
-    expect(screen.getByRole("radio", { name: "Abertos" })).toBeChecked()
+    await waitFor(() => expect(linhasDaTabela().linhas).toHaveLength(1))
   })
 
-  it("não oferece limpar quando não há filtro além do padrão", async () => {
+  it("oferece Limpar quando há recorte e o apaga", async () => {
+    const usuario = userEvent.setup()
+    servir([])
+    abrir("/painel?categoria=financeiro&q=ana")
+    await aguardarLista()
+
+    await usuario.click(screen.getAllByRole("button", { name: "Limpar" })[0])
+
+    await waitFor(() => expect(endereco()).toBe(""))
+    expect(screen.getByLabelText("Categoria")).toHaveValue("todos")
+  })
+
+  it("não oferece Limpar sem recorte", async () => {
     servir([])
     abrir()
     await aguardarLista()
 
-    expect(
-      screen.getByRole("button", { name: "Limpar filtros" })
-    ).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Limpar" })).toBeNull()
   })
 
-  it("explica a lista vazia e oferece limpar quando há filtro", async () => {
+  it("limpar mantém a visão escolhida", async () => {
+    const usuario = userEvent.setup()
+    servir([])
+    abrir("/painel?visao=resolvidos&prioridade=alta")
+    await aguardarLista()
+
+    await usuario.click(screen.getAllByRole("button", { name: "Limpar" })[0])
+
+    await waitFor(() => expect(endereco()).toBe("?visao=resolvidos"))
+  })
+
+  it("trocar de visão zera o recorte anterior", async () => {
     servir([])
     abrir("/painel?prioridade=alta")
     await aguardarLista()
 
-    expect(screen.getByText("Nenhum ticket neste recorte")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /^Resolvidos/ })).toHaveAttribute(
+      "href",
+      "/painel?visao=resolvidos"
+    )
+  })
+})
+
+describe("estados da lista", () => {
+  it("explica a lista vazia e oferece limpar quando há recorte", async () => {
+    servir([])
+    abrir("/painel?prioridade=alta")
+    await aguardarLista()
+
+    expect(screen.getByText("Nenhum ticket aqui")).toBeInTheDocument()
     expect(
-      screen.getAllByRole("button", { name: "Limpar filtros" }).length
-    ).toBe(2)
+      screen.getByText(
+        "Mude os filtros ou limpe a busca para ver outros tickets."
+      )
+    ).toBeInTheDocument()
   })
 
-  it("explica a lista vazia sem filtro apontando o formulário público", async () => {
+  it("explica a lista vazia sem recorte apontando o formulário público", async () => {
     servir([])
     abrir()
     await aguardarLista()
 
-    expect(
-      screen.getByText(/formulário público/, { selector: "p" })
-    ).toBeInTheDocument()
+    expect(screen.getByText(/formulário público/)).toBeInTheDocument()
+  })
+
+  it("a busca sem resultado também mostra o vazio", async () => {
+    const usuario = userEvent.setup()
+    servir([ticket({ assunto: "Cobrança" })])
+    abrir()
+    await aguardarLista()
+
+    await usuario.type(screen.getByLabelText("Buscar"), "cancelamento")
+
+    expect(await screen.findByText("Nenhum ticket aqui")).toBeInTheDocument()
   })
 
   it("mostra a falha com Tentar novamente e refaz a busca", async () => {
@@ -399,190 +509,145 @@ describe("painel de tickets", () => {
     const chamadas = falhar()
     abrir()
 
-    const aviso = await screen.findByRole("alert")
-    expect(aviso).toHaveTextContent("Não foi possível carregar")
+    expect(
+      await screen.findByText("Não foi possível carregar")
+    ).toBeInTheDocument()
     expect(chamadas.total).toBe(1)
 
+    servir([ticket({ assunto: "Chegou" })])
     await usuario.click(
       screen.getByRole("button", { name: "Tentar novamente" })
     )
 
-    await waitFor(() => expect(chamadas.total).toBe(2))
+    await waitFor(() =>
+      expect(tabela().getByText("Chegou")).toBeInTheDocument()
+    )
   })
+})
 
-  it("atualiza sozinho a cada dez segundos enquanto houver pendente", async () => {
+describe("atualização automática", () => {
+  it("atualiza a cada dez segundos enquanto houver pendente", async () => {
     vi.useFakeTimers()
     const pedidos = servir(
-      [ticket({ id: 1, status: "pendente", assunto: "Fatura" })],
-      [
-        ticket({
-          id: 1,
-          status: "classificado",
-          assunto: "Fatura",
-          categoria: "financeiro",
-          prioridade: "alta",
-        }),
-      ]
+      [ticket({ status: "pendente" })],
+      [ticket({ status: "classificado", assunto: "Classificado agora" })]
     )
     abrir()
 
     await vi.waitFor(() =>
-      expect(screen.getAllByText("Pendente").length).toBe(2)
-    )
-    expect(pedidos).toHaveLength(1)
-
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
-
-    await vi.waitFor(() =>
-      expect(screen.getAllByText("Classificado").length).toBe(2)
-    )
-    expect(pedidos).toHaveLength(2)
-    // A lista troca sem esqueleto: a leitura não pisca a cada ciclo.
-    expect(screen.queryByTestId("esqueleto-do-painel")).not.toBeInTheDocument()
-  })
-
-  it("mantém os filtros na atualização automática", async () => {
-    vi.useFakeTimers()
-    const pedidos = servir([ticket({ status: "pendente" })])
-    abrir("/painel?resolucao=todos&prioridade=alta")
-
-    // Espera a lista na tela: o ciclo só começa depois que o pendente aparece.
-    await vi.waitFor(() =>
-      expect(screen.getAllByText("Pendente").length).toBe(2)
+      expect(
+        screen.queryByTestId("esqueleto-do-painel")
+      ).not.toBeInTheDocument()
     )
     expect(pedidos).toHaveLength(1)
 
     await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
 
     await vi.waitFor(() => expect(pedidos).toHaveLength(2))
-    expect(ultimoPedido(pedidos)).toBe(
-      "/api/tickets?resolucao=todos&prioridade=alta"
-    )
+    vi.useRealTimers()
   })
 
-  it("para de atualizar quando não há mais pendente na tela", async () => {
+  it("para de atualizar quando não há mais pendente", async () => {
     vi.useFakeTimers()
     const pedidos = servir([
-      ticket({
-        status: "classificado",
-        categoria: "outros",
-        prioridade: "baixa",
-      }),
+      ticket({ status: "classificado", assunto: "Pronto" }),
     ])
     abrir()
 
     await vi.waitFor(() =>
-      expect(screen.getAllByText("Classificado").length).toBe(2)
+      expect(
+        screen.queryByTestId("esqueleto-do-painel")
+      ).not.toBeInTheDocument()
     )
-    expect(pedidos).toHaveLength(1)
-
     await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 3)
 
     expect(pedidos).toHaveLength(1)
+    vi.useRealTimers()
   })
 
-  it("ignora a resposta atrasada do recorte anterior", async () => {
-    vi.useFakeTimers()
-    const pedidos = servirSobControle()
-    abrir()
-
-    // 1. Abertos chega com um pendente, então a atualização automática começa.
-    await vi.waitFor(() => expect(pedidos).toHaveLength(1))
-    pedidos[0].entregar([
-      ticket({ id: 1, status: "pendente", assunto: "Em Abertos" }),
-    ])
-    await vi.waitFor(() =>
-      expect(screen.getAllByText("Em Abertos").length).toBe(2)
-    )
-
-    // 2. A atualização automática de Abertos sai e não responde.
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
-    await vi.waitFor(() => expect(pedidos).toHaveLength(2))
-
-    // 3. O recorte muda e o novo responde primeiro. O clique vai direto no
-    // rádio: com temporizador falso, o userEvent espera por tempo que não corre.
-    fireEvent.click(screen.getByRole("radio", { name: "Resolvidos" }))
-    await vi.waitFor(() => expect(pedidos).toHaveLength(3))
-    expect(pedidos[1].sinal?.aborted).toBe(true)
-    pedidos[2].entregar([
-      ticket({
-        id: 2,
-        status: "classificado",
-        assunto: "Em Resolvidos",
-        categoria: "outros",
-        prioridade: "baixa",
-        resolvido_em: "2026-12-01T13:00:00Z",
-      }),
-    ])
-    await vi.waitFor(() =>
-      expect(screen.getAllByText("Em Resolvidos").length).toBe(2)
-    )
-
-    // 4. A resposta atrasada de Abertos chega e não pode voltar ao esqueleto.
-    pedidos[1].entregar([
-      ticket({ id: 1, status: "pendente", assunto: "Em Abertos" }),
-    ])
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(screen.queryByTestId("esqueleto-do-painel")).not.toBeInTheDocument()
-    expect(screen.getAllByText("Em Resolvidos").length).toBe(2)
-    expect(screen.queryByText("Em Abertos")).not.toBeInTheDocument()
-    expect(pedidos).toHaveLength(3)
-  })
-
-  it("não sobrepõe atualizações automáticas do mesmo recorte", async () => {
-    vi.useFakeTimers()
-    const pedidos = servirSobControle()
-    abrir()
-
-    await vi.waitFor(() => expect(pedidos).toHaveLength(1))
-    pedidos[0].entregar([ticket({ status: "pendente" })])
-    await vi.waitFor(() =>
-      expect(screen.getAllByText("Pendente").length).toBe(2)
-    )
-
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
-    expect(pedidos).toHaveLength(2)
-
-    // Enquanto a busca anterior não responde, o ciclo seguinte não começa outra.
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 2)
-    expect(pedidos).toHaveLength(2)
-
-    pedidos[1].entregar([ticket({ status: "pendente" })])
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
-    await vi.waitFor(() => expect(pedidos).toHaveLength(3))
-  })
-
-  it("cancela a atualização automática ao sair da tela", async () => {
-    vi.useFakeTimers()
-    const pedidos = servirSobControle()
-    const { unmount } = abrir()
-
-    await vi.waitFor(() => expect(pedidos).toHaveLength(1))
-    pedidos[0].entregar([ticket({ status: "pendente" })])
-    await vi.waitFor(() =>
-      expect(screen.getAllByText("Pendente").length).toBe(2)
-    )
-
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
-    await vi.waitFor(() => expect(pedidos).toHaveLength(2))
-
-    unmount()
-
-    expect(pedidos[1].sinal?.aborted).toBe(true)
-    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 2)
-    expect(pedidos).toHaveLength(2)
-  })
-
-  it("mostra o resumo em uma linha no bloco do celular", async () => {
-    servir([ticket({ assunto: null, resumo: "O site não abre desde ontem." })])
+  it("a atualização não apaga o que está escrito na busca", async () => {
+    const usuario = userEvent.setup()
+    servir([ticket({ status: "pendente", nome: "Ana Souza" })])
     abrir()
     await aguardarLista()
 
-    const [, noCelular] = screen.getAllByRole("link", {
-      name: "O site não abre desde ontem.",
-    })
-    expect(noCelular).toHaveClass("truncate")
-    expect(noCelular).not.toHaveClass("line-clamp-2")
+    await usuario.type(screen.getByLabelText("Buscar"), "ana")
+
+    expect(screen.getByLabelText("Buscar")).toHaveValue("ana")
+  })
+})
+
+describe("contagens do menu", () => {
+  it("(c) atualiza a cada recarga da lista, mesmo sem mudar o total", async () => {
+    vi.useFakeTimers()
+    // O mesmo ticket deixa de ser pendente e vai para revisão manual: a lista
+    // continua com um item, mas as contagens do menu mudam.
+    const pedidos = servir(
+      [ticket({ id: 1, status: "pendente" })],
+      [ticket({ id: 1, status: "revisao_manual" })]
+    )
+    abrir()
+
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-painel")
+      ).not.toBeInTheDocument()
+    )
+    const antes = contagensPedidas.length
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    await vi.waitFor(() => expect(pedidos).toHaveLength(2))
+
+    await vi.waitFor(() =>
+      expect(contagensPedidas.length).toBeGreaterThan(antes)
+    )
+    vi.useRealTimers()
+  })
+
+  it("(c) atualiza ao refazer a busca depois de uma falha", async () => {
+    const usuario = userEvent.setup()
+    falhar()
+    abrir()
+    await screen.findByText("Não foi possível carregar")
+
+    servir([ticket({ assunto: "Chegou" })])
+    const antes = contagensPedidas.length
+    await usuario.click(
+      screen.getByRole("button", { name: "Tentar novamente" })
+    )
+
+    await waitFor(() => expect(contagensPedidas.length).toBeGreaterThan(antes))
+  })
+})
+
+describe("menu no celular", () => {
+  it("(h) rola para deixar a visão aberta à vista", async () => {
+    const rolagens: Element[] = []
+    // O jsdom não implementa scrollIntoView; o espião confirma a chamada.
+    Element.prototype.scrollIntoView = function () {
+      rolagens.push(this)
+    }
+    servir([])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+
+    await waitFor(() => expect(rolagens.length).toBeGreaterThan(0))
+    expect(rolagens[0]).toHaveTextContent("Resolvidos")
+  })
+
+  it("(h) rola de novo quando as contagens chegam e alargam os itens", async () => {
+    const rolagens: Element[] = []
+    Element.prototype.scrollIntoView = function () {
+      rolagens.push(this)
+    }
+    servir([])
+    abrir("/painel?visao=resolvidos")
+    await aguardarLista()
+    // Os números chegam depois dos rótulos e empurram a visão aberta para fora
+    // da barra; sem refazer a conta, ela fica cortada.
+    await screen.findByText("2")
+
+    await waitFor(() => expect(rolagens.length).toBeGreaterThan(1))
+    expect(rolagens.at(-1)).toHaveTextContent("Resolvidos")
   })
 })

@@ -1,41 +1,41 @@
-/** Tela 2 do guia visual: painel de tickets com filtros.
+/** Painel de tickets: a visão escolhida no menu, com busca e filtros.
  *
- * Os filtros ficam na URL, então o recorte pode ser compartilhado e a volta do
- * detalhe traz a mesma lista. Enquanto houver ticket pendente na tela, a lista
- * se atualiza sozinha a cada dez segundos, sem esqueleto e sem mexer nos
- * filtros, para a leitura não piscar a cada ciclo.
+ * Visão, filtros e busca ficam na URL, então o recorte pode ser compartilhado e
+ * a volta do detalhe traz a mesma lista. Enquanto houver ticket pendente na
+ * tela, a lista se atualiza sozinha a cada dez segundos, sem esqueleto e sem
+ * mexer no que está escrito na busca.
+ *
+ * No computador a lista é uma tabela com cabeçalho fixo; abaixo de 820px vira
+ * uma lista de blocos, porque seis colunas não cabem na largura de um celular.
  */
 
 import { useCallback, useEffect, useState } from "react"
-import { Link, useSearchParams } from "react-router"
+import { Link, useNavigate, useSearchParams } from "react-router"
 
 import {
   FILTROS_PADRAO,
+  ROTULOS_DE_CATEGORIA,
+  ROTULOS_DE_VISAO,
+  filtrarPorBusca,
   filtrosDaUrl,
   listarTickets,
-  temFiltroAlemDoPadrao,
+  temRecorte,
+  tituloDoTicket,
   urlDosFiltros,
   type Filtros,
   type TicketDaLista,
 } from "@/api/painel"
-import { FiltrosDoPainel } from "@/componentes/filtros-do-painel"
+import { Avatar } from "@/componentes/avatar"
+import { FiltrosDaLista } from "@/componentes/filtros-da-lista"
+import { Moldura, useContagens } from "@/componentes/moldura"
+import { SEM_VALOR, TextoDePrioridade } from "@/componentes/prioridade"
 import {
-  SeloDePrioridade,
   SeloDeStatus,
-  TextoDeCategoria,
-} from "@/componentes/selos"
-import { Topo } from "@/componentes/topo"
-import { Button } from "@/components/ui/button"
+  TextoDeStatus,
+  estadoDoTicket,
+} from "@/componentes/status"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { formatarChegada } from "@/lib/datas"
+import { chegadaCompleta, formatarChegada } from "@/lib/datas"
 
 export const INTERVALO_DE_ATUALIZACAO = 10_000
 
@@ -43,42 +43,29 @@ const FALHA_NA_LISTA =
   "Não foi possível carregar os tickets agora. Verifique a conexão com a API."
 
 const COLUNAS = [
-  "Prioridade",
-  "Assunto",
-  "Cliente",
-  "Categoria",
-  "Status",
-  "Chegada",
+  { rotulo: "Prioridade", largura: "112px" },
+  { rotulo: "Assunto", largura: undefined },
+  { rotulo: "Cliente", largura: "176px" },
+  { rotulo: "Categoria", largura: "150px" },
+  { rotulo: "Status", largura: "154px" },
+  // A prévia reserva 96px, mas os dados dela são todos de hoje e só mostram a
+  // hora. Uma data como "21 de dez" não cabe nesses 96px, então a coluna ganha
+  // o bastante para o texto aparecer inteiro.
+  { rotulo: "Chegada", largura: "112px" },
 ] as const
 
-function tituloDoTicket(ticket: TicketDaLista): string {
-  return ticket.assunto ?? ticket.resumo
+const CELULA = "h-13 border-b border-line px-3"
+
+/** O endereço do detalhe carrega o recorte, para a volta cair na mesma lista. */
+function enderecoDoTicket(ticket: TicketDaLista, busca: string): string {
+  return busca ? `/painel/${ticket.id}?${busca}` : `/painel/${ticket.id}`
 }
 
-/** O link do assunto carrega os filtros, para o detalhe poder voltar ao mesmo
- * recorte do painel.
- *
- * O assunto fica na cor normal do texto, e não no azul dos links: com uma coluna
- * inteira de assuntos, o azul repetido disputa a atenção com a prioridade, que é
- * o que o guia visual manda destacar. O sublinhado ao passar o mouse e o anel de
- * foco continuam mostrando que é um link.
- */
-function LinkDoTicket({
-  ticket,
-  busca,
-  className = "",
-}: {
-  ticket: TicketDaLista
-  busca: string
-  className?: string
-}) {
+function Chegada({ iso }: { iso: string }) {
   return (
-    <Link
-      to={{ pathname: `/painel/${ticket.id}`, search: busca }}
-      className={`rounded-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 ${className}`}
-    >
-      {tituloDoTicket(ticket)}
-    </Link>
+    <time dateTime={iso} title={chegadaCompleta(iso)}>
+      {formatarChegada(iso)}
+    </time>
   )
 }
 
@@ -87,14 +74,14 @@ function Carregando() {
     <div
       aria-busy="true"
       aria-live="polite"
-      className="grid gap-2"
+      className="grid gap-px p-4 menu:p-0"
       data-testid="esqueleto-do-painel"
     >
       <span className="sr-only">Carregando os tickets.</span>
-      {Array.from({ length: 5 }, (_, posicao) => (
+      {Array.from({ length: 8 }, (_, posicao) => (
         <Skeleton
           key={posicao}
-          className="h-12 w-full motion-reduce:animate-none"
+          className="h-13 w-full rounded-none motion-reduce:animate-none"
         />
       ))}
     </div>
@@ -102,117 +89,212 @@ function Carregando() {
 }
 
 function Vazio({
-  comFiltro,
+  comRecorte,
   aoLimpar,
 }: {
-  comFiltro: boolean
+  comRecorte: boolean
   aoLimpar: () => void
 }) {
   return (
-    <div className="grid justify-items-start gap-3 rounded-lg border border-border p-8">
-      <p className="text-base font-semibold">Nenhum ticket neste recorte</p>
-      <p className="text-sm text-muted-foreground">
-        {comFiltro
-          ? "Nenhum ticket atende a todos os filtros escolhidos. Limpe os filtros para ver os tickets abertos."
-          : "Os tickets aparecem aqui assim que alguém envia uma mensagem pelo formulário público."}
-      </p>
-      {comFiltro ? (
-        <Button type="button" size="lg" variant="outline" onClick={aoLimpar}>
-          Limpar filtros
-        </Button>
-      ) : null}
+    <div className="px-6 py-16 text-center text-muted-foreground">
+      <strong className="mb-1 block text-base font-[650] text-foreground">
+        Nenhum ticket aqui
+      </strong>
+      {comRecorte ? (
+        <>
+          <p>Mude os filtros ou limpe a busca para ver outros tickets.</p>
+          <button
+            type="button"
+            onClick={aoLimpar}
+            className="mt-4 h-9 rounded-[9px] border border-border px-3 font-[550] text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            Limpar
+          </button>
+        </>
+      ) : (
+        <p>
+          Os tickets aparecem aqui assim que alguém envia uma mensagem pelo
+          formulário público.
+        </p>
+      )}
     </div>
   )
 }
 
 function Falha({ aoTentar }: { aoTentar: () => void }) {
   return (
-    <div
-      role="alert"
-      className="grid justify-items-start gap-3 rounded-lg border border-border p-8"
-    >
-      <p className="text-base font-semibold">Não foi possível carregar</p>
-      <p className="text-sm text-muted-foreground">{FALHA_NA_LISTA}</p>
-      <Button type="button" size="lg" variant="outline" onClick={aoTentar}>
+    <div role="alert" className="px-6 py-16 text-center text-muted-foreground">
+      <strong className="mb-1 block text-base font-[650] text-foreground">
+        Não foi possível carregar
+      </strong>
+      <p>{FALHA_NA_LISTA}</p>
+      <button
+        type="button"
+        onClick={aoTentar}
+        className="mt-4 h-9 rounded-[9px] border border-border px-3 font-[550] text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
         Tentar novamente
-      </Button>
+      </button>
     </div>
   )
 }
 
-function TabelaDeTickets({
+/** Uma linha da tabela. A linha inteira abre o ticket, e o assunto continua um
+ * link de verdade: quem usa teclado chega nele pela tabulação e quem usa o
+ * mouse clica em qualquer lugar. */
+function LinhaDoTicket({
+  ticket,
+  busca,
+  aoAbrir,
+}: {
+  ticket: TicketDaLista
+  busca: string
+  aoAbrir: (ticket: TicketDaLista) => void
+}) {
+  const alta = ticket.prioridade === "alta"
+
+  return (
+    // A divisória vai em cada célula: a tabela usa `border-separate`, e nesse
+    // modo a borda posta na linha não é desenhada.
+    <tr
+      onClick={() => aoAbrir(ticket)}
+      className="cursor-pointer hover:bg-muted"
+    >
+      <td
+        className={`${CELULA} truncate pl-6 ${alta ? "shadow-[inset_3px_0_var(--high)]" : ""}`}
+      >
+        <TextoDePrioridade prioridade={ticket.prioridade} />
+      </td>
+      <td className={`${CELULA} truncate`}>
+        <Link
+          to={enderecoDoTicket(ticket, busca)}
+          onClick={(evento) => evento.stopPropagation()}
+          className={`rounded-sm outline-none hover:underline hover:underline-offset-[3px] focus-visible:ring-3 focus-visible:ring-ring/50 ${
+            ticket.assunto === null ? "text-muted-foreground" : "font-[550]"
+          }`}
+        >
+          {tituloDoTicket(ticket)}
+        </Link>
+      </td>
+      <td className={CELULA}>
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Avatar nome={ticket.nome} />
+          <span className="truncate">{ticket.nome}</span>
+        </span>
+      </td>
+      <td className={`${CELULA} truncate`}>
+        {ticket.categoria ? (
+          ROTULOS_DE_CATEGORIA[ticket.categoria]
+        ) : (
+          <span className="text-muted-foreground">{SEM_VALOR}</span>
+        )}
+      </td>
+      <td className={`${CELULA} truncate`}>
+        <SeloDeStatus estado={estadoDoTicket(ticket)} />
+      </td>
+      <td
+        className={`${CELULA} truncate pr-6 text-right text-muted-foreground tabular-nums`}
+      >
+        <Chegada iso={ticket.criado_em} />
+      </td>
+    </tr>
+  )
+}
+
+/** Um bloco da lista do celular, com os mesmos dados em duas linhas. */
+export function BlocoDoTicket({
+  ticket,
+  busca,
+  ativo = false,
+}: {
+  ticket: TicketDaLista
+  busca: string
+  ativo?: boolean
+}) {
+  return (
+    <Link
+      to={enderecoDoTicket(ticket, busca)}
+      aria-current={ativo ? "true" : undefined}
+      className={`grid grid-cols-[32px_minmax(0,1fr)] gap-[11px] border-b border-line px-4 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset ${
+        ativo ? "bg-primary-soft" : "hover:bg-muted"
+      }`}
+    >
+      <Avatar nome={ticket.nome} className="size-8 text-xs" />
+      <span className="min-w-0">
+        <span className="flex justify-between gap-2 font-[550]">
+          <span className="truncate">{ticket.nome}</span>
+          <span className="flex-none text-xs font-normal text-muted-foreground">
+            <Chegada iso={ticket.criado_em} />
+          </span>
+        </span>
+        <span className="mt-px block truncate text-[13px] text-muted-foreground">
+          {tituloDoTicket(ticket)}
+        </span>
+        <span className="mt-1.5 block">
+          {ticket.prioridade ? (
+            <TextoDePrioridade
+              prioridade={ticket.prioridade}
+              className="text-xs"
+            />
+          ) : (
+            <TextoDeStatus estado={estadoDoTicket(ticket)} />
+          )}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+function ListaDeTickets({
   tickets,
   busca,
+  aoAbrir,
 }: {
   tickets: TicketDaLista[]
   busca: string
+  aoAbrir: (ticket: TicketDaLista) => void
 }) {
   return (
     <>
-      {/* No computador, a tabela inteira. */}
-      <div className="hidden rounded-lg border border-border md:block">
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              {COLUNAS.map((coluna) => (
-                <TableHead key={coluna}>{coluna}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {tickets.map((ticket) => (
-              <TableRow key={ticket.id} className="h-12">
-                <TableCell>
-                  <SeloDePrioridade prioridade={ticket.prioridade} />
-                </TableCell>
-                {/* O assunto pode ser longo: a célula corta em uma linha. */}
-                <TableCell className="max-w-xs truncate">
-                  <LinkDoTicket ticket={ticket} busca={busca} />
-                </TableCell>
-                <TableCell className="max-w-40 truncate">
-                  {ticket.nome}
-                </TableCell>
-                <TableCell>
-                  <TextoDeCategoria categoria={ticket.categoria} />
-                </TableCell>
-                <TableCell>
-                  <SeloDeStatus status={ticket.status} />
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {formatarChegada(ticket.criado_em)}
-                </TableCell>
-              </TableRow>
+      {/* No computador, a tabela inteira, com o cabeçalho fixo ao rolar. */}
+      <table className="hidden w-full table-fixed border-separate border-spacing-0 menu:table">
+        <colgroup>
+          {COLUNAS.map((coluna) => (
+            <col key={coluna.rotulo} style={{ width: coluna.largura }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {COLUNAS.map((coluna, posicao) => (
+              <th
+                key={coluna.rotulo}
+                className={`sticky top-0 z-10 h-9 border-b border-line bg-muted px-3 text-left text-xs font-medium text-muted-foreground ${
+                  posicao === 0 ? "pl-6" : ""
+                } ${posicao === COLUNAS.length - 1 ? "pr-6 text-right" : ""}`}
+              >
+                {coluna.rotulo}
+              </th>
             ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      {/* No celular, cada ticket vira um bloco. */}
-      <ul className="grid gap-2 md:hidden">
-        {tickets.map((ticket) => (
-          <li
-            key={ticket.id}
-            className="grid gap-2 rounded-lg border border-border p-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <SeloDePrioridade prioridade={ticket.prioridade} />
-              <SeloDeStatus status={ticket.status} />
-            </div>
-            {/* O resumo que substitui o assunto fica em uma linha, como o
-                guia visual pede; um assunto longo pode usar duas. */}
-            <LinkDoTicket
+          </tr>
+        </thead>
+        <tbody>
+          {tickets.map((ticket) => (
+            <LinhaDoTicket
+              key={ticket.id}
               ticket={ticket}
               busca={busca}
-              className={
-                ticket.assunto === null
-                  ? "block truncate"
-                  : "line-clamp-2 block"
-              }
+              aoAbrir={aoAbrir}
             />
-            <p className="text-sm text-muted-foreground">{ticket.nome}</p>
-          </li>
+          ))}
+        </tbody>
+      </table>
+
+      {/* No celular, cada ticket vira um bloco. */}
+      <div className="menu:hidden">
+        {tickets.map((ticket) => (
+          <BlocoDoTicket key={ticket.id} ticket={ticket} busca={busca} />
         ))}
-      </ul>
+      </div>
     </>
   )
 }
@@ -234,18 +316,21 @@ type Resultado = {
  * carregando. A atualização automática reaproveita a mesma chave, então troca os
  * dados sem fazer o esqueleto voltar.
  */
-function useTickets(filtros: Filtros) {
+export function useTickets(filtros: Filtros) {
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [tentativa, setTentativa] = useState(0)
+  // `recarga` força uma busca sem trocar a chave, então a lista na tela
+  // continua visível até a nova chegar. `carregamentos` conta toda chegada de
+  // dados, e é o que faz o menu renovar as contagens junto com a lista.
+  const [recarga, setRecarga] = useState(0)
+  const [carregamentos, setCarregamentos] = useState(0)
 
-  // A consulta é a identidade do recorte; a tentativa faz "Tentar novamente"
-  // valer como uma busca nova mesmo sem nenhum filtro ter mudado.
-  const consulta = urlDosFiltros(filtros).toString()
+  // A busca não entra na chave: ela é aplicada sobre a lista já carregada, e
+  // incluí-la faria cada letra digitada refazer a consulta.
+  const consulta = consultaDoRecorte(filtros)
   const chave = `${tentativa}|${consulta}`
 
-  // O recorte vem da consulta, que é o que o efeito observa. Assim o efeito não
-  // depende do objeto de filtros, que é novo a cada renderização.
-  const recorteDaConsulta = useCallback(
+  const recorte = useCallback(
     () => filtrosDaUrl(new URLSearchParams(consulta)),
     [consulta]
   )
@@ -257,9 +342,11 @@ function useTickets(filtros: Filtros) {
     // quando a troca aconteceu.
     let abandonado = false
 
-    listarTickets(recorteDaConsulta(), controle.signal)
+    listarTickets(recorte(), controle.signal)
       .then((tickets) => {
-        if (!abandonado) setResultado({ chave, tickets, erro: false })
+        if (abandonado) return
+        setResultado({ chave, tickets, erro: false })
+        setCarregamentos((anterior) => anterior + 1)
       })
       .catch(() => {
         if (abandonado || controle.signal.aborted) return
@@ -270,7 +357,7 @@ function useTickets(filtros: Filtros) {
       abandonado = true
       controle.abort()
     }
-  }, [chave, recorteDaConsulta])
+  }, [chave, recorte, recarga])
 
   const doRecorte = resultado?.chave === chave ? resultado : null
   const tickets = doRecorte?.tickets ?? null
@@ -279,9 +366,9 @@ function useTickets(filtros: Filtros) {
   )
 
   // A atualização automática vive dentro do efeito para que a busca em voo
-  // pertença ao ciclo que a começou: ao trocar de filtro ou sair da tela, ela é
-  // cancelada junto. Sem isso, a resposta atrasada do recorte anterior gravaria
-  // a chave antiga e deixaria a tela no esqueleto, sem nova busca.
+  // pertença ao ciclo que a começou: ao trocar de recorte ou sair da tela, ela
+  // é cancelada junto. Sem isso, a resposta atrasada do recorte anterior
+  // gravaria a chave antiga e deixaria a tela no esqueleto, sem nova busca.
   useEffect(() => {
     if (!temPendente) return
 
@@ -295,9 +382,11 @@ function useTickets(filtros: Filtros) {
       if (emAndamento) return
       emAndamento = true
 
-      listarTickets(recorteDaConsulta(), controle.signal)
+      listarTickets(recorte(), controle.signal)
         .then((tickets) => {
-          if (!abandonado) setResultado({ chave, tickets, erro: false })
+          if (abandonado) return
+          setResultado({ chave, tickets, erro: false })
+          setCarregamentos((anterior) => anterior + 1)
         })
         .catch(() => {
           // Mantém a lista na tela; o próximo ciclo tenta de novo.
@@ -312,57 +401,88 @@ function useTickets(filtros: Filtros) {
       clearInterval(ciclo)
       controle.abort()
     }
-  }, [temPendente, chave, recorteDaConsulta])
+  }, [temPendente, chave, recorte])
 
   return {
     tickets,
     erro: doRecorte?.erro ?? false,
     carregando: doRecorte === null,
+    carregamentos,
+    /** Busca de novo o mesmo recorte, mantendo a lista na tela enquanto isso. */
+    recarregar: () => setRecarga((anterior) => anterior + 1),
+    /** Recomeça depois de uma falha: a tela volta ao esqueleto. */
     tentar: () => setTentativa((anterior) => anterior + 1),
   }
 }
 
+/** O que identifica o recorte buscado na API: visão e filtros, sem a busca. */
+function consultaDoRecorte(filtros: Filtros): string {
+  return urlDosFiltros({ ...filtros, q: "" }).toString()
+}
+
 export function Painel() {
   const [parametros, definirParametros] = useSearchParams()
+  const navegar = useNavigate()
   const filtros = filtrosDaUrl(parametros)
   const busca = urlDosFiltros(filtros).toString()
-  const { tickets, erro, carregando, tentar } = useTickets(filtros)
+  const { tickets, erro, carregando, carregamentos, tentar } =
+    useTickets(filtros)
+  // O menu reflete a lista: cada chegada de dados renova as contagens, mesmo
+  // quando o total não muda — um pendente que vira revisão manual troca os
+  // números do menu sem tirar nem pôr ninguém na lista.
+  const contagens = useContagens(carregamentos)
+
+  const visiveis = tickets === null ? null : filtrarPorBusca(tickets, filtros.q)
+  const comAltaPrioridade = (visiveis ?? []).filter(
+    (ticket) => ticket.prioridade === "alta"
+  ).length
 
   function mudar(mudanca: Partial<Filtros>) {
-    definirParametros(urlDosFiltros({ ...filtros, ...mudanca }))
+    definirParametros(urlDosFiltros({ ...filtros, ...mudanca }), {
+      replace: true,
+    })
   }
 
   function limpar() {
-    definirParametros(urlDosFiltros(FILTROS_PADRAO))
+    definirParametros(
+      urlDosFiltros({ ...FILTROS_PADRAO, visao: filtros.visao })
+    )
   }
 
   return (
-    <>
-      <Topo />
-      <main className="mx-auto w-full max-w-6xl px-4 py-8">
-        <h1 className="text-2xl font-semibold">Painel de tickets</h1>
+    <Moldura filtros={filtros} contagens={contagens}>
+      <div className="px-4 pt-5 pb-3.5 menu:px-6 menu:pt-[22px] menu:pb-4">
+        <h1 className="text-[22px] leading-tight font-[650] tracking-[-0.02em]">
+          {ROTULOS_DE_VISAO[filtros.visao]}
+        </h1>
+        <p className="mt-1 text-muted-foreground">
+          {visiveis === null
+            ? "Carregando…"
+            : `${visiveis.length} ${visiveis.length === 1 ? "ticket" : "tickets"}${
+                comAltaPrioridade
+                  ? `, ${comAltaPrioridade} com prioridade alta`
+                  : ""
+              }`}
+        </p>
+      </div>
 
-        <div className="mt-6 grid gap-6">
-          <FiltrosDoPainel
-            filtros={filtros}
-            aoMudar={mudar}
-            aoLimpar={limpar}
+      <FiltrosDaLista filtros={filtros} aoMudar={mudar} aoLimpar={limpar} />
+
+      <div className="flex-1 border-t border-line menu:overflow-auto">
+        {erro ? (
+          <Falha aoTentar={tentar} />
+        ) : carregando && visiveis === null ? (
+          <Carregando />
+        ) : visiveis !== null && visiveis.length === 0 ? (
+          <Vazio comRecorte={temRecorte(filtros)} aoLimpar={limpar} />
+        ) : visiveis !== null ? (
+          <ListaDeTickets
+            tickets={visiveis}
+            busca={busca}
+            aoAbrir={(ticket) => navegar(enderecoDoTicket(ticket, busca))}
           />
-
-          {erro ? (
-            <Falha aoTentar={tentar} />
-          ) : carregando && tickets === null ? (
-            <Carregando />
-          ) : tickets !== null && tickets.length === 0 ? (
-            <Vazio
-              comFiltro={temFiltroAlemDoPadrao(filtros)}
-              aoLimpar={limpar}
-            />
-          ) : tickets !== null ? (
-            <TabelaDeTickets tickets={tickets} busca={busca} />
-          ) : null}
-        </div>
-      </main>
-    </>
+        ) : null}
+      </div>
+    </Moldura>
   )
 }

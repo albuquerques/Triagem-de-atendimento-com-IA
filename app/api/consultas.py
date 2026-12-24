@@ -13,12 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.api.esquemas import (
     ClassificacaoVigente,
+    ContagensDoPainel,
     FiltrosDoPainel,
     Resolucao,
     TicketDaLista,
     TicketDetalhado,
 )
 from app.db.modelos import Classificacao, Ticket
+from app.formatos import StatusTicket
 
 # Quanto da mensagem a lista carrega quando o ticket ainda não tem assunto.
 RESUMO_MAXIMO = 160
@@ -184,3 +186,22 @@ def _vigente_da_linha(linha: Row) -> ClassificacaoVigente | None:
         resposta_sugerida=linha.resposta_sugerida,
         criado_em=linha.classificado_em,
     )
+
+
+def contagens_do_painel(sessao: Session) -> ContagensDoPainel:
+    """As três contagens do menu em uma consulta só.
+
+    Três consultas separadas poderiam cair em instantes diferentes no
+    `READ COMMITTED` e somar um ticket duas vezes, ou nenhuma, enquanto o worker
+    classifica. Os filtros de agregação resolvem tudo em uma varredura.
+    """
+    aberto = Ticket.resolvido_em.is_(None)
+    consulta = select(
+        func.count().filter(aberto).label("abertos"),
+        func.count()
+        .filter(aberto, Ticket.status == StatusTicket.REVISAO_MANUAL)
+        .label("revisao_manual"),
+        func.count().filter(Ticket.resolvido_em.is_not(None)).label("resolvidos"),
+    ).select_from(Ticket)
+
+    return ContagensDoPainel.model_validate(sessao.execute(consulta).one())
