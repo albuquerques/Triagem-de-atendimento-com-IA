@@ -1,0 +1,369 @@
+"""Apoio dos testes de ponta a ponta: a API e os workers como processos de verdade.
+
+A API sobe em um processo próprio com Uvicorn e os testes falam com ela por HTTP,
+como a tela faz. Cada worker é outro processo, iniciado pelo ponto de entrada de
+`worker_de_teste.py`. Os dois lados compartilham o mesmo PostgreSQL de teste das
+outras suítes, em um esquema só desta sessão do Pytest, que some no fim.
+
+As esperas são sempre por condição e com prazo, nunca por pausa fixa: os testes
+não sabem quando o worker vai acordar, e um prazo frouxo é mais rápido na média
+do que uma pausa curta que às vezes não basta.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from http import HTTPStatus
+from os import environ, getenv
+from pathlib import Path
+from subprocess import Popen, TimeoutExpired
+from sys import executable
+from time import monotonic, sleep
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from httpx2 import Client, HTTPError
+from sqlalchemy import select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app.db.conexao import criar_engine
+from app.db.modelos import Classificacao, TentativaIA, Ticket
+from app.formatos import OrigemClassificacao, StatusTicket
+
+RAIZ = Path(__file__).resolve().parents[2]
+WORKER_DE_TESTE = Path(__file__).resolve().parent / "worker_de_teste.py"
+
+# Prazo de uma condição que depende só dos dois processos já no ar.
+PRAZO_PADRAO_SEGUNDOS = 15.0
+# Prazo da subida da API, que ainda inclui o início do interpretador.
+PRAZO_DA_API_SEGUNDOS = 30.0
+INTERVALO_DE_CONSULTA_SEGUNDOS = 0.02
+ENCERRAMENTO_SEGUNDOS = 10.0
+
+MENSAGEM_PADRAO = "Minha assinatura foi cobrada duas vezes neste mês."
+TABELAS = ("tickets", "classificacoes", "tentativas_ia")
+
+
+def _esperar(condicao: Callable[[], Any], *, mensagem: str, prazo: float) -> Any:
+    """Devolve o primeiro resultado verdadeiro da condição dentro do prazo."""
+    limite = monotonic() + prazo
+    while True:
+        resultado = condicao()
+        if resultado:
+            return resultado
+        if monotonic() >= limite:
+            raise AssertionError(f"{mensagem} em até {prazo:.0f} s.")
+        sleep(INTERVALO_DE_CONSULTA_SEGUNDOS)
+
+
+def _encerrar(processo: Popen) -> int:
+    """Encerra o processo com SIGTERM e só recorre ao SIGKILL se ele insistir."""
+    if processo.poll() is None:
+        processo.terminate()
+        try:
+            processo.wait(timeout=ENCERRAMENTO_SEGUNDOS)
+        except TimeoutExpired:
+            processo.kill()
+            processo.wait(timeout=ENCERRAMENTO_SEGUNDOS)
+    return processo.returncode
+
+
+@pytest.fixture(scope="session")
+def url_do_esquema():
+    """Esquema próprio no banco de teste, com as migrações aplicadas."""
+    url = getenv("DATABASE_TEST_URL")
+    if not url:
+        pytest.skip("Defina DATABASE_TEST_URL para rodar os testes PostgreSQL.")
+
+    esquema = f"teste_integracao_{uuid4().hex}"
+    url_base = make_url(url)
+    opcoes = (
+        *url_base.normalized_query.get("options", ()),
+        f"-c search_path={esquema} -c lock_timeout=5000",
+    )
+    url_esquema = url_base.update_query_dict({"options": " ".join(opcoes)})
+    banco_base = criar_engine(url)
+    try:
+        with banco_base.begin() as conexao:
+            conexao.execute(CreateSchema(esquema))
+        try:
+            config = Config(str(RAIZ / "alembic.ini"))
+            config.attributes["database_url"] = url_esquema
+            command.upgrade(config, "head")
+            yield url_esquema
+        finally:
+            with banco_base.begin() as conexao:
+                conexao.execute(DropSchema(esquema, cascade=True))
+    finally:
+        banco_base.dispose()
+
+
+@pytest.fixture(scope="session")
+def banco(url_do_esquema):
+    engine = criar_engine(url_do_esquema)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def ambiente(url_do_esquema) -> dict[str, str]:
+    """Ambiente dos dois processos: o esquema do teste e sempre o cliente falso.
+
+    A chave do Gemini sai do ambiente para não chegar a nenhum dos processos,
+    mesmo quando ela está definida no terminal de quem roda os testes.
+    """
+    variaveis = {
+        **environ,
+        "DATABASE_URL": url_do_esquema.render_as_string(hide_password=False),
+        "IA_CLIENTE": "falso",
+        # Mínimo aceito pela configuração: o worker reconsulta a fila a cada
+        # segundo, então um ticket criado com ele no ar entra logo em seguida.
+        "WORKER_INTERVALO_CONSULTA_SEGUNDOS": "1",
+        # Uma falha recuperável reagenda o ticket para muito depois do teste,
+        # para a contagem de tentativas não depender do relógio.
+        "WORKER_REAGENDAMENTO_SEGUNDOS": "300",
+        "IA_TIMEOUT_TOTAL_SEGUNDOS": "20",
+        "PYTHONUNBUFFERED": "1",
+    }
+    variaveis.pop("GEMINI_API_KEY", None)
+    return variaveis
+
+
+@pytest.fixture(scope="session")
+def endereco_da_api(ambiente) -> str:
+    """Sobe a API com Uvicorn e devolve o endereço em que ela atende."""
+    porta = getenv("API_PORT", "8004")
+    endereco = f"http://127.0.0.1:{porta}"
+    processo = Popen(
+        [
+            executable,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            porta,
+            "--log-level",
+            "warning",
+        ],
+        cwd=RAIZ,
+        env=ambiente,
+    )
+    try:
+        with Client(base_url=endereco, timeout=5) as cliente:
+            _esperar(
+                lambda: _api_no_ar(cliente, processo, porta),
+                mensagem="A API não respondeu em /api/saude",
+                prazo=PRAZO_DA_API_SEGUNDOS,
+            )
+        yield endereco
+    finally:
+        _encerrar(processo)
+
+
+def _api_no_ar(cliente: Client, processo: Popen, porta: str) -> bool:
+    if processo.poll() is not None:
+        raise AssertionError(
+            f"O processo da API terminou com código {processo.returncode}. "
+            f"Confira se a porta {porta} está livre ou use API_PORT."
+        )
+    try:
+        return cliente.get("/api/saude").status_code == HTTPStatus.OK
+    except HTTPError:
+        return False
+
+
+@pytest.fixture(scope="session")
+def cliente(endereco_da_api):
+    """Cliente HTTP apontado para a API, usado no lugar da tela."""
+    with Client(base_url=endereco_da_api, timeout=10) as cliente_http:
+        yield cliente_http
+
+
+@pytest.fixture(autouse=True)
+def banco_limpo(banco):
+    """Cada teste começa sem tickets, porque os processos são compartilhados."""
+    with banco.begin() as conexao:
+        conexao.execute(text(f"TRUNCATE {', '.join(TABELAS)} RESTART IDENTITY"))
+
+
+@pytest.fixture
+def esperar():
+    """Espera por uma condição, com prazo, no lugar de uma pausa fixa."""
+
+    def aguardar(
+        condicao: Callable[[], Any],
+        *,
+        mensagem: str,
+        prazo: float = PRAZO_PADRAO_SEGUNDOS,
+    ) -> Any:
+        return _esperar(condicao, mensagem=mensagem, prazo=prazo)
+
+    return aguardar
+
+
+@pytest.fixture
+def criar_ticket(cliente):
+    """Envia o formulário público e devolve a resposta da API."""
+
+    def enviar(mensagem: str = MENSAGEM_PADRAO):
+        return cliente.post(
+            "/api/tickets",
+            json={
+                "nome": "Cliente fictício",
+                "email": "cliente@exemplo.com",
+                "mensagem": mensagem,
+            },
+        )
+
+    return enviar
+
+
+@pytest.fixture
+def ticket_pendente(criar_ticket) -> int:
+    """Um ticket recém-enviado, ainda sem classificação."""
+    resposta = criar_ticket()
+    assert resposta.status_code == HTTPStatus.CREATED
+    return resposta.json()["id"]
+
+
+@pytest.fixture
+def esperar_status(cliente, esperar):
+    """Acompanha o ticket pelo detalhe da API até ele chegar ao status esperado."""
+
+    def aguardar(ticket_id: int, status: StatusTicket, **extras) -> dict:
+        def conferir() -> dict | None:
+            detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+            return detalhe if detalhe["status"] == status else None
+
+        return esperar(
+            conferir,
+            mensagem=f"O ticket {ticket_id} não chegou a '{status}'",
+            **extras,
+        )
+
+    return aguardar
+
+
+@dataclass(frozen=True)
+class Registros:
+    """Leitura e preparo direto do banco, para conferir o que os processos gravaram."""
+
+    sessoes: sessionmaker[Session]
+
+    def status(self, ticket_id: int) -> StatusTicket:
+        with self.sessoes() as sessao:
+            return sessao.get(Ticket, ticket_id).status
+
+    def tentativas(self, ticket_id: int) -> int:
+        with self.sessoes() as sessao:
+            return sessao.get(Ticket, ticket_id).tentativas
+
+    def resultados(self, ticket_id: int) -> list[str]:
+        """Resultado de cada chamada à IA, na ordem em que o worker as gravou."""
+        with self.sessoes() as sessao:
+            return list(
+                sessao.scalars(
+                    select(TentativaIA.resultado)
+                    .where(TentativaIA.ticket_id == ticket_id)
+                    .order_by(TentativaIA.id)
+                )
+            )
+
+    def classificacoes(self, ticket_id: int) -> list[OrigemClassificacao]:
+        with self.sessoes() as sessao:
+            return list(
+                sessao.scalars(
+                    select(Classificacao.origem)
+                    .where(Classificacao.ticket_id == ticket_id)
+                    .order_by(Classificacao.id)
+                )
+            )
+
+    def vencer_reserva(self, ticket_id: int, *, tentativas: int | None = None) -> None:
+        """Adianta o relógio da fila: a reserva de cinco minutos passa a estar vencida.
+
+        É o que os testes usam no lugar de esperar o prazo real da reserva. Com
+        `tentativas`, também escolhe qual será o número da próxima reserva.
+        """
+        with self.sessoes.begin() as sessao:
+            ticket = sessao.get(Ticket, ticket_id, with_for_update=True)
+            if tentativas is not None:
+                ticket.tentativas = tentativas
+            ticket.proxima_tentativa_em = sessao.scalar(
+                text("SELECT clock_timestamp() - interval '1 second'")
+            )
+
+
+@pytest.fixture
+def registros(banco) -> Registros:
+    return Registros(sessionmaker(banco))
+
+
+@dataclass
+class WorkerDeTeste:
+    """Um worker em processo separado, com o roteiro de respostas do teste."""
+
+    processo: Popen
+    chamadas: Path
+    liberacao: Path
+
+    def chamadas_iniciadas(self) -> int:
+        """Quantas chamadas à IA já começaram, inclusive a que está em pausa."""
+        if not self.chamadas.exists():
+            return 0
+        return len(self.chamadas.read_text(encoding="utf-8").splitlines())
+
+    def liberar(self) -> None:
+        """Deixa a chamada em pausa terminar com sucesso."""
+        self.liberacao.touch()
+
+    def esta_ativo(self) -> bool:
+        return self.processo.poll() is None
+
+    def matar(self) -> None:
+        """Derruba o processo sem encerramento limpo, como uma queda."""
+        self.processo.kill()
+        self.processo.wait(timeout=ENCERRAMENTO_SEGUNDOS)
+
+    def encerrar(self) -> int:
+        """Pede o encerramento limpo e espera a saída, que só vem após o ticket."""
+        return _encerrar(self.processo)
+
+
+@pytest.fixture
+def worker(ambiente, tmp_path):
+    """Inicia workers com roteiro e garante o encerramento de todos no fim do teste."""
+    iniciados: list[WorkerDeTeste] = []
+
+    def iniciar(*roteiro: str) -> WorkerDeTeste:
+        pasta = tmp_path / f"worker-{len(iniciados)}"
+        pasta.mkdir()
+        chamadas = pasta / "chamadas.txt"
+        liberacao = pasta / "liberar"
+        processo = Popen(
+            [executable, str(WORKER_DE_TESTE)],
+            cwd=RAIZ,
+            env={
+                **ambiente,
+                "T13_ROTEIRO": ",".join(roteiro),
+                "T13_CHAMADAS": str(chamadas),
+                "T13_LIBERAR": str(liberacao),
+            },
+        )
+        worker_iniciado = WorkerDeTeste(processo, chamadas, liberacao)
+        iniciados.append(worker_iniciado)
+        return worker_iniciado
+
+    try:
+        yield iniciar
+    finally:
+        for worker_iniciado in iniciados:
+            worker_iniciado.encerrar()
