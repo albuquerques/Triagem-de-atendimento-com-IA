@@ -133,8 +133,9 @@ Respondeu 49 das 50 mensagens.
 O alarme falso é uma mensagem marcada como alta sem ser. Nenhuma urgência real
 passou despercebida, que é o erro que mais custa em uma fila de atendimento.
 
-Das 8 mensagens em que ele errou, 6 estavam entre as 14 que marquei como
-ambíguas antes da rodada.
+Das 8 mensagens em que ele errou, 6 estavam entre as 14 sinalizadas como
+ambíguas na proposta dos rótulos, antes da rodada: M006, M009, M016, M020,
+M025, M026, M032, M033, M034, M036, M037, M042, M045 e M049.
 
 **Custo estimado:** cerca de US$ 5 por mês para 500 mensagens por dia, aos
 preços de US$ 0,30 por milhão de tokens de entrada e US$ 2,50 por milhão de
