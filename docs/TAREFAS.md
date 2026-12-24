@@ -129,18 +129,20 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Estado** — entregue no PR #13 e integrada na `main`. A suíte sobe a API e os workers como processos separados do sistema operacional, no mesmo PostgreSQL de teste, e fala com a API por HTTP. O ponto de entrada de teste em `tests/integracao/worker_de_teste.py` roteiriza o cliente falso sem mudar `app/`. Oito testes, um por caso do critério, em cerca de 7,5 s.
 - **Critério de pronto** — API e worker rodam como processos distintos com o mesmo PostgreSQL. A suíte com cliente falso comprova que o ticket enviado pelo formulário é salvo, classificado e pode ser acompanhado no painel. Também cobre criação com a IA indisponível, revisão manual após dois JSON inválidos ou falha da API na terceira tentativa, processamento por um único worker, recuperação após queda, revisão manual após a terceira reserva vencida e preservação de uma correção manual.
 
-### T14 · Documentação de execução e limitações
+### T14 · Documentação de execução e limitações (concluída)
 
-- **Terminal responsável** — 1 (Codex)
+- **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T13.
 - **Arquivos** — `README.md`.
+- **Estado** — README escrito para quem chega de fora: o que é o Encaminha, o caminho de um ticket em diagrama, as telas, as decisões técnicas com o motivo de cada uma, o que os testes provam, a avaliação com resultados em andamento, como rodar com Docker, as limitações e as próximas versões. Os comandos do Docker foram verificados em um clone limpo, com projeto Compose e portas próprios, do clone ao primeiro ticket classificado.
 - **Critério de pronto** — README explica como configurar o ambiente local, subir API e worker, aplicar migrações, executar avaliação, testes e Ruff e acompanhar o ciclo de um ticket. Registra a ausência de login como limitação conhecida e orienta o uso local com dados fictícios. Os comandos documentados são verificados em um ambiente limpo.
 
 ### T15 · Prints e vídeo curto da demonstração
 
-- **Terminal responsável** — 1 (Codex)
+- **Terminal responsável** — 1 (Codex ou Claude Code). O vídeo fica com Ricardo.
 - **Dependências** — T13 e T14.
 - **Arquivos** — imagens e vídeo em `docs/demo/`, links em `README.md`.
+- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. Falta o vídeo.
 - **Critério de pronto** — prints mostram o formulário, o painel e o detalhe do ticket. O vídeo curto mostra o envio, a classificação pelo worker e uma correção manual. Os exemplos usam dados fictícios e os links do README abrem os artefatos.
 
 ## v1.1 · Canal Telegram
