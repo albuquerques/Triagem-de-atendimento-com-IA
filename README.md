@@ -48,7 +48,9 @@ pela IA, que o atendente copia, corrige ou envia por e-mail.
 ![Detalhe de um ticket com a sugestão da IA](docs/demo/detalhe.png)
 
 Os prints usam dados fictícios criados por
-[`docs/demo/dados_de_exemplo.py`](docs/demo/dados_de_exemplo.py).
+[`docs/demo/dados_de_exemplo.py`](docs/demo/dados_de_exemplo.py). As
+classificações e as respostas sugeridas que aparecem neles são exemplos
+escritos para a demonstração, não a saída de uma chamada real à IA.
 
 ## Decisões técnicas
 
@@ -105,20 +107,55 @@ caso abaixo é um teste:
 
 ## Avaliação dos modelos
 
-O método está pronto e versionado em [`avaliacao/`](avaliacao): 50 mensagens
-fictícias em português, com casos ambíguos, erros de digitação e mensagens
-curtas e longas. Os rótulos de categoria e prioridade foram propostos por IA e
-revisados por mim, um a um.
+O método está versionado em [`avaliacao/`](avaliacao): 50 mensagens fictícias
+em português, com casos ambíguos, erros de digitação e mensagens curtas e
+longas. Os rótulos de categoria e prioridade foram propostos por IA e revisados
+por mim. O script roda os mesmos exemplos em cada modelo, respeita a cota por
+minuto e por dia da camada gratuita, grava cada resultado assim que ele chega e
+retoma de onde parou. A rodada de 24 de dezembro de 2026 está em
+[`avaliacao/rodadas/2026-12-24.jsonl`](avaliacao/rodadas/2026-12-24.jsonl), com
+uma linha por chamada.
 
-O script compara Gemini 3.8 Flash, Gemini 3.5 Flash-Lite e GLM-5.3-Flash nos
-mesmos exemplos, respeita a cota por minuto e por dia de cada camada gratuita,
-grava cada resultado assim que ele chega e retoma de onde parou. O relatório
-mostra acerto de categoria e de prioridade com os denominadores, tempo e
-tokens.
+### Gemini 3.5 Flash-Lite, prompt 2
 
-**Resultados: em andamento.** A execução com os modelos reais está em curso e
-os números entram aqui quando ela terminar. Não há número estimado neste
-README.
+Respondeu 49 das 50 mensagens.
+
+| Medida | Resultado |
+| --- | --- |
+| Categoria certa | 44/49 (90%) |
+| Prioridade certa | 44/49 (90%) |
+| As duas certas | 41/49 (84%) |
+| Prioridade alta encontrada | 14/14, com 1 alarme falso |
+| Tempo por mensagem | 1,5 s de mediana |
+| Tokens por mensagem | 378 |
+| Chamadas com falha | 5 de 54 |
+
+O alarme falso é uma mensagem marcada como alta sem ser. Nenhuma urgência real
+passou despercebida, que é o erro que mais custa em uma fila de atendimento.
+
+Das 8 mensagens em que ele errou, 6 estavam entre as 14 que marquei como
+ambíguas antes da rodada.
+
+**Custo estimado:** cerca de US$ 5 por mês para 500 mensagens por dia, aos
+preços de US$ 0,30 por milhão de tokens de entrada e US$ 2,50 por milhão de
+tokens de saída, consultados em 24 de dezembro de 2026.
+
+### Gemini 3.8 Flash
+
+Três chamadas seguidas estouraram o prazo de 60 segundos do script e a rodada
+parou. O sistema dá no máximo 30 segundos por chamada, metade do prazo total de
+processamento, então esse modelo não cabe aqui e o escolhido foi o Flash-Lite.
+Como nenhuma chamada chegou a responder, ele não tem nota de acerto.
+
+### GLM-5.3-Flash
+
+Ficou para depois: o cliente dele ainda não foi implementado, então esse modelo
+não entrou nesta rodada.
+
+### Limites deste método
+
+São 50 mensagens fictícias e um único revisor dos rótulos. Os números servem
+para escolher o modelo deste projeto; não dá para generalizar a partir deles.
 
 ## Como rodar
 

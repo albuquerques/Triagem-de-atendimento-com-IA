@@ -53,7 +53,7 @@ class TicketDeExemplo:
 EXEMPLOS = (
     TicketDeExemplo(
         nome="Marina Rocha",
-        email="marina.rocha@exemplo.com",
+        email="marina@exemplo.com",
         mensagem=(
             "Cobraram a mensalidade duas vezes hoje. As duas compras já aparecem "
             "como confirmadas no cartão e preciso do estorno de uma delas."
@@ -61,25 +61,25 @@ EXEMPLOS = (
         horas_atras=1.5,
         categoria=Categoria.FINANCEIRO,
         prioridade=Prioridade.ALTA,
-        assunto="Mensalidade cobrada em duplicidade",
+        assunto="Cobrança em duplicidade",
         resposta_sugerida=(
-            "Olá, Marina. Localizamos duas cobranças com a mesma data no seu "
-            "cadastro e encaminhamos o caso para o financeiro conferir o estorno "
-            "da cobrança extra. Assim que houver retorno, avisamos por aqui "
-            "mesmo. Se preferir, envie o comprovante das duas compras para "
-            "acelerar a conferência."
+            "Olá, Marina. Sentimos pelo transtorno. Para conferir as duas "
+            "cobranças no seu cadastro, confirme a data e os quatro últimos "
+            "dígitos do cartão. Com esses dados verificamos o que foi "
+            "registrado e seguimos com o pedido de estorno da cobrança extra."
         ),
     ),
     TicketDeExemplo(
-        nome="Diego Albuquerque",
-        email="diego.albuquerque@exemplo.com",
+        nome="Diego Monteiro",
+        email="diego@exemplo.com",
         mensagem=(
             "meu pix foi pago sabado e ta como pendente ate agr. na area de "
             "cursos manda assinar de novo"
         ),
         horas_atras=3,
         categoria=Categoria.FINANCEIRO,
-        prioridade=Prioridade.MEDIA,
+        # Pago e sem acesso aos cursos: é cliente sem acesso, não só um aviso.
+        prioridade=Prioridade.ALTA,
         assunto="Pix pago aparece como pendente",
         resposta_sugerida=(
             "Olá, Diego. Vamos conferir a compensação do Pix pago no sábado. "
@@ -199,8 +199,8 @@ EXEMPLOS = (
         prioridade=Prioridade.MEDIA,
         assunto="Legenda fora de sincronia no módulo 2",
         resposta_sugerida=(
-            "Olá, Letícia. Vamos encaminhar o arquivo de legenda do segundo "
-            "módulo para correção. A aula continua disponível enquanto isso."
+            "Olá, Letícia. Vamos verificar a sincronia da legenda do segundo "
+            "módulo. A aula continua disponível enquanto isso."
         ),
     ),
     TicketDeExemplo(
@@ -215,8 +215,8 @@ EXEMPLOS = (
         prioridade=Prioridade.BAIXA,
         assunto="Sugestão de curso de planilhas",
         resposta_sugerida=(
-            "Olá, Otávio. Obrigado pela sugestão: vamos levá-la para a equipe de "
-            "conteúdo avaliar os próximos lançamentos."
+            "Olá, Otávio. Obrigado pela sugestão: vamos registrá-la para a "
+            "equipe de conteúdo avaliar."
         ),
     ),
     TicketDeExemplo(
@@ -250,7 +250,8 @@ EXEMPLOS = (
         prioridade=Prioridade.ALTA,
         assunto="Contestação de assinatura não reconhecida",
         resposta_sugerida=(
-            "Olá, Fernanda. Abrimos a contestação do débito e bloqueamos a "
+            "Olá, Fernanda. Para registrar a contestação, confirme a data e o "
+            "valor que aparecem na fatura. Se quiser, podemos tratar a próxima "
             "renovação enquanto o caso é analisado."
         ),
         resolvido=True,
@@ -267,8 +268,9 @@ EXEMPLOS = (
         prioridade=Prioridade.ALTA,
         assunto="Conta bloqueada por tentativas de acesso",
         resposta_sugerida=(
-            "Olá, Gustavo. O bloqueio por tentativas foi retirado e a senha "
-            "redefinida pode ser usada normalmente."
+            "Olá, Gustavo. O bloqueio por tentativas é temporário. Confirme o "
+            "e-mail do cadastro para verificarmos o estado da conta e "
+            "orientarmos a próxima tentativa de acesso."
         ),
         # A IA tinha proposto outra leitura; a correção manual é a que vale.
         origem=OrigemClassificacao.MANUAL,

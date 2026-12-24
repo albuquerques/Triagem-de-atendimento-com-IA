@@ -103,12 +103,12 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 
 ## v0.4 · Avaliação (etapa 3)
 
-### T12 · Avaliação com 50 mensagens fictícias
+### T12 · Avaliação com 50 mensagens fictícias (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T11.
 - **Arquivos** — `avaliacao/`, `tests/avaliacao/`, `app/ia/` (autorizado apenas nesta tarefa).
-- **Estado** — CSV, rótulos e script entregues. Ricardo revisou as colunas `categoria` e `prioridade` das 50 mensagens, agora preenchidas: financeiro 11, acesso_conta 8, cancelamento 8, problema_tecnico 12 e outros 11; alta 14, media 20 e baixa 16. A regra do cancelamento entrou na versão `2` do prompt. O cliente GLM foi adiado; a rodada dele aguarda implementação posterior. Falta só rodar a avaliação com os modelos reais, dentro das cotas gratuitas.
+- **Estado** — CSV, rótulos, script e rodada entregues. Os rótulos das 50 mensagens foram propostos por IA e revisados por Ricardo: financeiro 11, acesso_conta 8, cancelamento 8, problema_tecnico 12 e outros 11; alta 14, media 20 e baixa 16. A regra do cancelamento entrou na versão `2` do prompt. A rodada de 24 de dezembro de 2026 está em `avaliacao/rodadas/2026-12-24.jsonl`: o Gemini 3.5 Flash-Lite respondeu 49 das 50 mensagens, com 44/49 de categoria, 44/49 de prioridade, 41/49 com as duas certas e 14/14 das prioridades altas, a 1,5 s de mediana e 378 tokens por mensagem. O Gemini 3.8 Flash estourou o prazo de 60 segundos em três chamadas seguidas e a rodada dele parou; como o sistema dá 30 segundos por chamada, o escolhido foi o Flash-Lite. O cliente do GLM-5.3-Flash foi adiado e esse modelo não entrou na comparação.
 - **Critério de pronto** — o primeiro PR entrega só um CSV com 50 mensagens fictícias variadas em português, com casos ambíguos, erros de digitação e mensagens curtas e longas. O cabeçalho é `id,mensagem,categoria,prioridade`. Ricardo preenche as colunas `categoria` e `prioridade`, que chegam vazias. O script fica para uma entrega posterior. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Salva cada resultado assim que chega e retoma de onde parou. Com 20 chamadas por dia, o Gemini 3.8 Flash precisará de três dias para processar os 50 exemplos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
@@ -142,7 +142,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 1 (Codex ou Claude Code). O vídeo fica com Ricardo.
 - **Dependências** — T13 e T14.
 - **Arquivos** — imagens e vídeo em `docs/demo/`, links em `README.md`.
-- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. Falta o vídeo.
+- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. As classificações e as respostas dos prints são de exemplo e seguem as regras de prioridade do briefing e do prompt. Falta só o vídeo, que fica com Ricardo.
 - **Critério de pronto** — prints mostram o formulário, o painel e o detalhe do ticket. O vídeo curto mostra o envio, a classificação pelo worker e uma correção manual. Os exemplos usam dados fictícios e os links do README abrem os artefatos.
 
 ## v1.1 · Canal Telegram

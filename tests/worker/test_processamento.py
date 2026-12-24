@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import event, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.config import Configuracao, ler_configuracao
@@ -12,6 +12,18 @@ from app.ia.contrato import APIIndisponivel, RespostaInvalida, TempoLimiteIA
 from app.ia.falso import RESPOSTA_PADRAO, ClienteIAFalso
 from app.worker import ciclo, processamento
 from app.worker.fila import reservar_ticket
+
+
+def agora_do_banco(sessoes):
+    """Relógio do PostgreSQL, a mesma origem de `proxima_tentativa_em`.
+
+    O reagendamento é gravado com `clock_timestamp()` do banco. Comparar esse
+    valor com o relógio do processo de teste falharia por uma diferença de
+    frações de milissegundo entre as duas máquinas, que é o caso quando o banco
+    roda em contêiner.
+    """
+    with sessoes() as sessao:
+        return sessao.scalar(select(func.clock_timestamp()))
 
 
 def consultar_resultado(sessoes, ticket_id):
@@ -103,11 +115,11 @@ def test_falha_da_api_reagenda_ate_a_terceira_reserva(
             respostas.insert(0, RespostaInvalida())
             esperadas.append(("resposta_invalida", "RespostaInvalida"))
         esperadas.append((resultado, falha.__name__))
-        antes = datetime.now(UTC)
+        antes = agora_do_banco(sessoes)
         processamento.processar_ticket(
             sessoes, ClienteIAFalso(respostas), configuracao, reserva
         )
-        depois = datetime.now(UTC)
+        depois = agora_do_banco(sessoes)
 
         ticket, classificacoes, chamadas = consultar_resultado(sessoes, ticket_id)
         assert ticket.tentativas == numero
