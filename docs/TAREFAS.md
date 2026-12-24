@@ -112,7 +112,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
 
-### T08A · Redesenho visual das três telas
+### T08A · Redesenho visual das três telas (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T08 concluída e novo `docs/VISUAL.md` aprovado por Ricardo.
