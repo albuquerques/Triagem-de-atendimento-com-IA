@@ -1,5 +1,7 @@
 """Leitura do conjunto: a recusa enquanto faltar rótulo é o ponto central."""
 
+from collections import Counter
+
 import pytest
 
 from app.formatos import Categoria, Prioridade
@@ -74,12 +76,32 @@ def test_a_recusa_separa_o_que_falta_do_que_esta_errado(escrever_csv, linha):
     assert recusa.value.invalidos == ["M002"]
 
 
-def test_o_conjunto_entregue_a_ricardo_ainda_nao_tem_rotulo():
-    """O CSV versionado chega vazio: o script tem de recusar hoje."""
-    with pytest.raises(RotulosIncompletos) as recusa:
-        carregar_exemplos(CAMINHO_PADRAO)
+def test_o_conjunto_versionado_esta_rotulado():
+    """Com os rótulos revisados por Ricardo, o CSV do projeto já pode ser avaliado."""
+    exemplos = carregar_exemplos(CAMINHO_PADRAO)
 
-    assert len(recusa.value.faltando) == TOTAL_ESPERADO
+    assert len(exemplos) == TOTAL_ESPERADO
+    assert [exemplo.id for exemplo in exemplos] == [
+        f"M{numero:03d}" for numero in range(1, TOTAL_ESPERADO + 1)
+    ]
+
+
+def test_os_totais_do_conjunto_versionado_sao_os_revisados():
+    """Os totais por categoria e por prioridade conferidos por Ricardo na T12."""
+    exemplos = carregar_exemplos(CAMINHO_PADRAO)
+
+    assert Counter(exemplo.categoria for exemplo in exemplos) == {
+        Categoria.FINANCEIRO: 11,
+        Categoria.ACESSO_CONTA: 8,
+        Categoria.CANCELAMENTO: 8,
+        Categoria.PROBLEMA_TECNICO: 12,
+        Categoria.OUTROS: 11,
+    }
+    assert Counter(exemplo.prioridade for exemplo in exemplos) == {
+        Prioridade.ALTA: 14,
+        Prioridade.MEDIA: 20,
+        Prioridade.BAIXA: 16,
+    }
 
 
 def test_exige_as_cinquenta_mensagens(escrever_csv, linha):

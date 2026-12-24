@@ -1,8 +1,11 @@
 """Os modelos comparados e os limites que a execução precisa respeitar.
 
-Só o limite do Gemini 3.8 Flash vem da tarefa: 20 chamadas por dia, que é o que
-faz os 50 exemplos levarem três dias. Os outros dois têm padrões conservadores,
-ajustáveis pela linha de comando enquanto a cota de cada um não é confirmada.
+Há dois limites por modelo. O do dia decide quantos exemplos cabem em uma
+execução: só o do Gemini 3.8 Flash vem da tarefa, com 20 chamadas por dia, que é
+o que faz os 50 exemplos levarem três dias; o dos outros é um padrão
+conservador, ajustável por `--limite`. O intervalo entre inícios de chamada
+segura a cota por minuto da camada gratuita, confirmada por Ricardo para os dois
+Gemini e ainda desconhecida para o GLM.
 """
 
 from collections.abc import Callable
@@ -26,8 +29,12 @@ class ModeloAvaliado:
     provedor: str
     chamadas_por_dia: int
     # Espera entre os inícios de duas chamadas, para não estourar o limite por
-    # minuto das camadas gratuitas.
+    # minuto das camadas gratuitas. Em uma janela de 60 s cabem
+    # `60 // intervalo_segundos + 1` chamadas, que é o que precisa caber na cota.
     intervalo_segundos: float
+    # Cota por minuto da camada gratuita, quando confirmada. Nula enquanto não
+    # se sabe qual é, e aí o intervalo é só um padrão conservador.
+    chamadas_por_minuto: int | None = None
 
     def com_limite(self, chamadas_por_dia: int) -> "ModeloAvaliado":
         return ModeloAvaliado(
@@ -36,6 +43,7 @@ class ModeloAvaliado:
             provedor=self.provedor,
             chamadas_por_dia=chamadas_por_dia,
             intervalo_segundos=self.intervalo_segundos,
+            chamadas_por_minuto=self.chamadas_por_minuto,
         )
 
 
@@ -45,14 +53,19 @@ GEMINI_38_FLASH = ModeloAvaliado(
     provedor="gemini",
     # Da T12: com 20 por dia, os 50 exemplos levam três dias.
     chamadas_por_dia=20,
-    intervalo_segundos=4.0,
+    # 13 s deixa cinco inícios em um minuto, a cota inteira. Com 12 s caberia um
+    # sexto início na mesma janela.
+    intervalo_segundos=13.0,
+    chamadas_por_minuto=5,
 )
 GEMINI_35_FLASH_LITE = ModeloAvaliado(
     nome="Gemini 3.5 Flash-Lite",
     identificador="gemini-3.5-flash-lite",
     provedor="gemini",
+    # A cota do dia é de 500, bem acima dos 50 exemplos; o padrão basta.
     chamadas_por_dia=LIMITE_PADRAO,
-    intervalo_segundos=4.0,
+    intervalo_segundos=4.5,
+    chamadas_por_minuto=15,
 )
 GLM_53_FLASH = ModeloAvaliado(
     nome="GLM-5.3-Flash",
@@ -60,6 +73,7 @@ GLM_53_FLASH = ModeloAvaliado(
     # API gratuita da NVIDIA, usada só para avaliação.
     provedor="nvidia",
     chamadas_por_dia=LIMITE_PADRAO,
+    # Sem cota confirmada, o intervalo fica conservador de propósito.
     intervalo_segundos=2.0,
 )
 

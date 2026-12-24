@@ -108,7 +108,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T11.
 - **Arquivos** — `avaliacao/`, `tests/avaliacao/`, `app/ia/` (autorizado apenas nesta tarefa).
-- **Estado** — CSV e script entregues. O cliente GLM foi adiado; a rodada dele aguarda implementação posterior. A avaliação com modelos reais aguarda Ricardo preencher os rótulos `categoria` e `prioridade` do CSV.
+- **Estado** — CSV, rótulos e script entregues. Ricardo revisou as colunas `categoria` e `prioridade` das 50 mensagens, agora preenchidas: financeiro 11, acesso_conta 8, cancelamento 8, problema_tecnico 12 e outros 11; alta 14, media 20 e baixa 16. A regra do cancelamento entrou na versão `2` do prompt. O cliente GLM foi adiado; a rodada dele aguarda implementação posterior. Falta só rodar a avaliação com os modelos reais, dentro das cotas gratuitas.
 - **Critério de pronto** — o primeiro PR entrega só um CSV com 50 mensagens fictícias variadas em português, com casos ambíguos, erros de digitação e mensagens curtas e longas. O cabeçalho é `id,mensagem,categoria,prioridade`. Ricardo preenche as colunas `categoria` e `prioridade`, que chegam vazias. O script fica para uma entrega posterior. O script compara Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) e GLM-5.3-Flash (`z-ai/glm-5.3-flash`, API gratuita da NVIDIA só para avaliação) usando os mesmos exemplos e respeitando os limites gratuitos. Salva cada resultado assim que chega e retoma de onde parou. Com 20 chamadas por dia, o Gemini 3.8 Flash precisará de três dias para processar os 50 exemplos. Mostra taxas de acerto por categoria e por prioridade com seus denominadores, tempo e tokens. Pytest verifica o cálculo com o cliente falso.
 
 ## v1.0 · Integração, README e demonstração (etapa 4)
@@ -121,11 +121,12 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Estado** — entregue no PR #12, aprovada por Ricardo e integrada na `main`.
 - **Critério de pronto** — redesenhar visualmente as três telas conforme `docs/VISUAL.md` e `docs/referencias/previa.html`, antes da T13. Busca e contagens fazem parte da tarefa. Não adicionar dependências.
 
-### T13 · Integração e testes de falha de ponta a ponta
+### T13 · Integração e testes de falha de ponta a ponta (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T06 a T11 revisadas e aprovadas e T08A concluída. A T13 começa antes da avaliação da T12, que aguarda os rótulos de Ricardo, porque usa só o cliente falso e não depende do resultado da comparação entre modelos.
 - **Arquivos** — `compose.yaml`, `.env.example`, `tests/integracao/`.
+- **Estado** — entregue no PR #13 e integrada na `main`. A suíte sobe a API e os workers como processos separados do sistema operacional, no mesmo PostgreSQL de teste, e fala com a API por HTTP. O ponto de entrada de teste em `tests/integracao/worker_de_teste.py` roteiriza o cliente falso sem mudar `app/`. Oito testes, um por caso do critério, em cerca de 7,5 s.
 - **Critério de pronto** — API e worker rodam como processos distintos com o mesmo PostgreSQL. A suíte com cliente falso comprova que o ticket enviado pelo formulário é salvo, classificado e pode ser acompanhado no painel. Também cobre criação com a IA indisponível, revisão manual após dois JSON inválidos ou falha da API na terceira tentativa, processamento por um único worker, recuperação após queda, revisão manual após a terceira reserva vencida e preservação de uma correção manual.
 
 ### T14 · Documentação de execução e limitações
