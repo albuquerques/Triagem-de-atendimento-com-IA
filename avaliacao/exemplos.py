@@ -1,9 +1,10 @@
 """Leitura do conjunto rotulado de `mensagens.csv`.
 
-Ricardo preenche `categoria` e `prioridade`, que chegam vazias no primeiro PR da
-T12. Enquanto faltar um rótulo, a avaliação não pode começar: comparar modelos
-sem gabarito só gastaria cota gratuita sem produzir taxa de acerto nenhuma. Por
-isso a leitura recusa o conjunto incompleto e diz exatamente quais linhas faltam.
+`categoria` e `prioridade` chegaram vazias no primeiro PR da T12 e foram
+preenchidas com os rótulos que Ricardo revisou. A conferência continua: enquanto
+faltar um rótulo, a avaliação não pode começar, porque comparar modelos sem
+gabarito só gastaria cota gratuita sem produzir taxa de acerto nenhuma. Por isso
+a leitura recusa o conjunto incompleto e diz exatamente quais linhas faltam.
 """
 
 import csv

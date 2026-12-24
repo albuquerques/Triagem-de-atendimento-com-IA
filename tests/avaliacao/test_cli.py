@@ -14,22 +14,25 @@ def rodar(capsys, *argumentos) -> tuple[int, str, str]:
     return codigo, capturado.out, capturado.err
 
 
-def test_recusa_o_conjunto_versionado_sem_chamar_nada(capsys, tmp_path):
-    """Hoje o CSV chega sem rótulo: o comando precisa parar aqui."""
+def test_o_conjunto_versionado_passa_na_conferencia(capsys, tmp_path):
+    """Com os rótulos preenchidos, o comando passa da conferência do conjunto.
+
+    `--so-relatorio` deixa confirmar isso sem gastar chamada nenhuma.
+    """
     resultados = tmp_path / "resultados.jsonl"
 
-    codigo, _, erros = rodar(
+    codigo, saida, erros = rodar(
         capsys,
         "--mensagens",
         str(CAMINHO_PADRAO),
         "--resultados",
         str(resultados),
-        "--cliente",
-        "falso",
+        "--so-relatorio",
     )
 
-    assert codigo == RECUSA
-    assert "Nenhuma chamada a modelo foi feita." in erros
+    assert codigo == 0
+    assert "o conjunto ainda não está pronto" not in erros
+    assert "Nenhuma chamada registrada ainda." in saida
     assert not resultados.exists()
 
 

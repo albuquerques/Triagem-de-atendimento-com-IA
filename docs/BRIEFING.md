@@ -14,7 +14,7 @@ A empresa fictícia é uma plataforma de cursos online por assinatura. O nome En
 5. **Avaliação:** script que compara Gemini 3.8 Flash, Gemini 3.5 Flash-Lite e GLM-5.3-Flash em acerto por categoria e prioridade, tempo e tokens. Usa 50 mensagens fictícias com rótulos revisados por Ricardo e respeita as cotas gratuitas. GLM-5.3-Flash usa a API de avaliação da NVIDIA.
 
 - Categorias: `financeiro`, `acesso_conta`, `cancelamento`, `problema_tecnico`, `outros`
-- Prioridades: `alta` para cobrança indevida, cliente sem acesso ou serviço parado, `media` quando atrapalha mas dá para usar, e `baixa` para dúvida, sugestão ou elogio.
+- Prioridades: `alta` para cobrança indevida, cliente sem acesso ou serviço parado, `media` quando atrapalha mas dá para usar, e `baixa` para dúvida, sugestão ou elogio. Um pedido de cancelamento sem problema mais urgente é `media`; só uma dúvida sobre cancelamento é `baixa`.
 - Status: `pendente`, `classificado`, `revisao_manual`
 
 ## Regras de falha
