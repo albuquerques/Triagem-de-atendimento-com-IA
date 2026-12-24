@@ -10,7 +10,7 @@ Na v0.2, as telas serão implementadas em `frontend/` com React, TypeScript, Vit
 
 | Terminal | Agente | Escopo |
 | --- | --- | --- |
-| 1 | Codex | Planejamento, base e integração na raiz, em `docs/` e em `app/db/`. Na etapa 2, também cria a interface e o cliente falso em `app/ia/` e prepara a integração contínua. |
+| 1 | Codex ou Claude Code | Planejamento, base e integração na raiz, em `docs/` e em `app/db/`. Na etapa 2, também cria a interface e o cliente falso em `app/ia/` e prepara a integração contínua. |
 | 2 | Claude Code | API JSON e telas em `app/api/` e `frontend/`. |
 | 3 | Codex | Worker, integração com IA e avaliação em `app/worker/`, `app/ia/` e `avaliacao/`. |
 

@@ -98,6 +98,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — v0.1 aprovada por Ricardo. API Gemini do Google no nível gratuito, apenas com dados fictícios.
 - **Arquivos** — `app/ia/`, `tests/ia/`, `pyproject.toml`, `app/config.py`, `app/iniciar_worker.py`, `app/worker/`, `tests/worker/`, `tests/test_config.py`, `compose.yaml` e `.env.example`.
+- **Estado** — Ricardo testou o cliente Gemini com dados fictícios em 24 de dezembro de 2026, com sucesso.
 - **Critério de pronto** — cliente real usa a interface compartilhada, o prompt tem versão e o resultado fornece o modelo e a versão do prompt para persistência pelo worker. JSON inválido, indisponibilidade e timeout correspondem aos erros do contrato. Usar o SDK oficial `google-genai` com saída estruturada e sem tentativas automáticas, pois o worker controla as tentativas. Limite de uso excedido conta como indisponibilidade. Disponibilizar os tokens de cada chamada para a T12. `IA_CLIENTE` aceita `falso` (padrão) ou `gemini`. `IA_MODELO` tem padrão `gemini-3.5-flash-lite`. Limites gratuitos confirmados por Ricardo: Gemini 3.5 Flash-Lite, 15 chamadas por minuto e 500 por dia. Gemini 3.8 Flash, 5 chamadas por minuto e 20 por dia. Configurar por variável de ambiente o intervalo mínimo entre inícios de chamada, com padrão de 4 segundos para o Gemini e zero para o cliente falso. Aplicar também à repetição após JSON inválido, dentro do prazo total e preservando o encerramento limpo do worker. `GEMINI_API_KEY` vai apenas para o worker e fica fora da API, dos logs e do frontend. O prompt descreve uma plataforma de cursos online por assinatura e usa as regras de prioridade de [DECISOES.md](DECISOES.md). A suíte funciona com cliente falso e sem credenciais reais.
 
 ## v0.4 · Avaliação (etapa 3)
@@ -117,12 +118,13 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T08 concluída e novo `docs/VISUAL.md` aprovado por Ricardo.
 - **Arquivos** — `frontend/`, `app/api/` e `tests/api/`. No backend, apenas a rota `GET /api/contagens` do guia visual.
+- **Estado** — entregue no PR #12, aprovada por Ricardo e integrada na `main`.
 - **Critério de pronto** — redesenhar visualmente as três telas conforme `docs/VISUAL.md` e `docs/referencias/previa.html`, antes da T13. Busca e contagens fazem parte da tarefa. Não adicionar dependências.
 
 ### T13 · Integração e testes de falha de ponta a ponta
 
-- **Terminal responsável** — 1 (Codex)
-- **Dependências** — T06 a T12 revisadas e aprovadas.
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T06 a T11 revisadas e aprovadas e T08A concluída. A T13 começa antes da avaliação da T12, que aguarda os rótulos de Ricardo, porque usa só o cliente falso e não depende do resultado da comparação entre modelos.
 - **Arquivos** — `compose.yaml`, `.env.example`, `tests/integracao/`.
 - **Critério de pronto** — API e worker rodam como processos distintos com o mesmo PostgreSQL. A suíte com cliente falso comprova que o ticket enviado pelo formulário é salvo, classificado e pode ser acompanhado no painel. Também cobre criação com a IA indisponível, revisão manual após dois JSON inválidos ou falha da API na terceira tentativa, processamento por um único worker, recuperação após queda, revisão manual após a terceira reserva vencida e preservação de uma correção manual.
 
