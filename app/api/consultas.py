@@ -27,6 +27,10 @@ from app.formatos import AutorMensagem, CanalTicket, StatusTicket
 # Quanto da mensagem a lista carrega quando o ticket ainda não tem assunto.
 RESUMO_MAXIMO = 160
 
+# As falas que dizem se o cliente já foi atendido. O `sistema` fala pelo
+# Encaminha, não por quem atende, então não conta como resposta.
+FALAS_DO_ATENDIMENTO = (AutorMensagem.CLIENTE, AutorMensagem.ATENDENTE)
+
 
 def _inicio_da_mensagem():
     """Começo da mensagem já em uma linha, com um caractere a mais que o resumo.
@@ -65,15 +69,22 @@ def _classificacao_vigente(*colunas):
     )
 
 
-def _autor_da_ultima_mensagem():
+def _autor_da_ultima_fala():
     """Quem falou por último no ticket, em um `LATERAL` como a classificação.
 
     É o que responde se o cliente aguarda resposta, sem carregar a conversa
     inteira de cada ticket da lista.
+
+    As mensagens de `sistema` ficam de fora: o aviso automático do processo do
+    Telegram sai em nome do Encaminha, não de quem atende, e contá-lo apagaria a
+    marca de espera sem ninguém ter respondido ao cliente.
     """
     return (
-        select(Mensagem.autor.label("ultimo_autor"))
-        .where(Mensagem.ticket_id == Ticket.id)
+        select(Mensagem.autor.label("ultima_fala"))
+        .where(
+            Mensagem.ticket_id == Ticket.id,
+            Mensagem.autor.in_(FALAS_DO_ATENDIMENTO),
+        )
         .order_by(Mensagem.id.desc())
         .limit(1)
         .lateral("ultima")
@@ -81,10 +92,15 @@ def _autor_da_ultima_mensagem():
 
 
 def _aguardando_resposta(linha: Row) -> bool:
-    """Só o Telegram responde pelo sistema, então só nele a espera é conhecida."""
+    """O cliente aguarda quando a última fala do atendimento foi dele.
+
+    Só no Telegram: no formulário a resposta sai por e-mail, fora do sistema. E
+    nunca em ticket resolvido, que é atendimento encerrado.
+    """
     return (
         linha.canal == CanalTicket.TELEGRAM
-        and linha.ultimo_autor == AutorMensagem.CLIENTE
+        and linha.resolvido_em is None
+        and linha.ultima_fala == AutorMensagem.CLIENTE
     )
 
 
@@ -111,7 +127,7 @@ def tickets_do_painel(
     vigente = _classificacao_vigente(
         Classificacao.categoria, Classificacao.prioridade, Classificacao.assunto
     )
-    ultima = _autor_da_ultima_mensagem()
+    ultima = _autor_da_ultima_fala()
     consulta = (
         select(
             Ticket.id,
@@ -124,7 +140,7 @@ def tickets_do_painel(
             vigente.c.prioridade,
             vigente.c.assunto,
             _inicio_da_mensagem(),
-            ultima.c.ultimo_autor,
+            ultima.c.ultima_fala,
         )
         .select_from(Ticket)
         .outerjoin(vigente, true())

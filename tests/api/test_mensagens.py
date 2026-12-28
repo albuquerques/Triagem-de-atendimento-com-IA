@@ -124,6 +124,13 @@ def test_o_detalhe_do_telegram_traz_o_canal_a_conversa_e_o_estado_do_envio(
         ((AutorMensagem.CLIENTE,), True),
         ((AutorMensagem.CLIENTE, AutorMensagem.ATENDENTE), False),
         ((AutorMensagem.CLIENTE, AutorMensagem.ATENDENTE, AutorMensagem.CLIENTE), True),
+        # O aviso automático do processo do Telegram não é resposta de ninguém.
+        ((AutorMensagem.CLIENTE, AutorMensagem.SISTEMA), True),
+        (
+            (AutorMensagem.CLIENTE, AutorMensagem.ATENDENTE, AutorMensagem.SISTEMA),
+            False,
+        ),
+        ((AutorMensagem.SISTEMA,), False),
     ],
 )
 def test_a_lista_diz_quando_o_cliente_do_telegram_aguarda_resposta(
@@ -135,6 +142,17 @@ def test_a_lista_diz_quando_o_cliente_do_telegram_aguarda_resposta(
 
     assert linha["canal"] == "telegram"
     assert linha["aguardando_resposta"] is aguardando
+
+
+def test_o_ticket_resolvido_nao_aguarda_resposta(app_da_api, pedir, criar_do_telegram):
+    """Resolvido é atendimento encerrado: não há espera para o painel apontar."""
+    criar_do_telegram(
+        status=StatusTicket.CLASSIFICADO, resolvido=True, falas=(AutorMensagem.CLIENTE,)
+    )
+
+    linha = pedir(app_da_api, "/api/tickets?resolucao=resolvidos").json()[0]
+
+    assert linha["aguardando_resposta"] is False
 
 
 def test_o_ticket_do_formulario_nunca_consta_como_aguardando_resposta(

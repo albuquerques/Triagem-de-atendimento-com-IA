@@ -153,9 +153,10 @@ class TicketDaLista(BaseModel):
     classificação. `resumo` traz o começo da mensagem, que a tabela mostra no
     lugar do assunto nesse caso, sem carregar a mensagem inteira de cada ticket.
 
-    `aguardando_resposta` marca o ticket cuja mensagem mais recente é do cliente,
-    só no Telegram. No formulário a resposta sai por e-mail, fora do sistema,
-    então ele não tem como saber se o cliente já foi atendido.
+    `aguardando_resposta` marca o ticket cuja última fala do atendimento é do
+    cliente, só no Telegram e só enquanto ele está aberto. No formulário a
+    resposta sai por e-mail, fora do sistema, então ele não tem como saber se o
+    cliente já foi atendido. As mensagens de `sistema` não contam como resposta.
     """
 
     model_config = ConfigDict(from_attributes=True)
