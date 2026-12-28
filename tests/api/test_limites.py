@@ -25,6 +25,7 @@ NOMES = {
     "mensagem": "MENSAGEM_MAXIMA",
     "assunto": "ASSUNTO_MAXIMO",
     "resposta_sugerida": "RESPOSTA_MAXIMA",
+    "texto": "TEXTO_MAXIMO",
 }
 
 

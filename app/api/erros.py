@@ -23,6 +23,8 @@ PEDIDOS = {
     "categoria": "Escolha a categoria.",
     "prioridade": "Escolha a prioridade.",
     "assunto": "Escreva o assunto do ticket.",
+    "texto": "Escreva a mensagem.",
+    "chave": "Informe a chave do envio.",
 }
 TIPOS_VAZIOS = frozenset({"missing", "string_too_short", "string_type"})
 TIPOS_LONGOS = frozenset({"string_too_long"})
@@ -48,6 +50,8 @@ def _mensagem(campo: str, tipo: str) -> str:
         return "Campo não esperado neste envio."
     if campo == "email":
         return "Informe um e-mail válido, como nome@exemplo.com."
+    if campo == "chave":
+        return "Informe a chave do envio como UUID."
     return GENERICA
 
 

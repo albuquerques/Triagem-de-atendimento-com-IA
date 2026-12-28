@@ -7,6 +7,7 @@ Os limites de tamanho valem para a API e são espelhados pela tela em
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any
+from uuid import UUID
 
 from pydantic import (
     AfterValidator,
@@ -18,7 +19,16 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from app.formatos import Categoria, OrigemClassificacao, Prioridade, StatusTicket
+from app.formatos import (
+    TEXTO_MAXIMO,
+    AutorMensagem,
+    CanalTicket,
+    Categoria,
+    EstadoDeEnvio,
+    OrigemClassificacao,
+    Prioridade,
+    StatusTicket,
+)
 
 NOME_MAXIMO = 120
 # Tamanho máximo de um endereço de e-mail na RFC 5321.
@@ -35,6 +45,8 @@ LIMITES = {
     "mensagem": MENSAGEM_MAXIMA,
     "assunto": ASSUNTO_MAXIMO,
     "resposta_sugerida": RESPOSTA_MAXIMA,
+    # O limite do texto da conversa é o do próprio Telegram, em app.formatos.
+    "texto": TEXTO_MAXIMO,
 }
 
 CARACTERE_NULO = "caractere_nulo"
@@ -78,6 +90,11 @@ Email = Annotated[
 Mensagem = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MENSAGEM_MAXIMA),
+    SemCaractereNulo,
+]
+TextoDaMensagem = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=TEXTO_MAXIMO),
     SemCaractereNulo,
 ]
 
@@ -135,12 +152,17 @@ class TicketDaLista(BaseModel):
     `categoria`, `prioridade` e `assunto` ficam nulos enquanto não há
     classificação. `resumo` traz o começo da mensagem, que a tabela mostra no
     lugar do assunto nesse caso, sem carregar a mensagem inteira de cada ticket.
+
+    `aguardando_resposta` marca o ticket cuja mensagem mais recente é do cliente,
+    só no Telegram. No formulário a resposta sai por e-mail, fora do sistema,
+    então ele não tem como saber se o cliente já foi atendido.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     nome: str
+    canal: CanalTicket
     status: StatusTicket
     criado_em: datetime
     resolvido_em: datetime | None
@@ -148,6 +170,7 @@ class TicketDaLista(BaseModel):
     prioridade: Prioridade | None
     assunto: str | None
     resumo: str
+    aguardando_resposta: bool
 
 
 Assunto = Annotated[
@@ -205,23 +228,73 @@ class ClassificacaoVigente(BaseModel):
     criado_em: datetime
 
 
+class EnvioDaMensagem(BaseModel):
+    """Como está a entrega de uma mensagem que sai do Encaminha.
+
+    `tentativas` conta as entregas já tentadas pelo processo do Telegram, e
+    `erro` só vem preenchido quando a última delas falhou.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    estado: EstadoDeEnvio
+    tentativas: int
+    erro: str | None
+
+
+class MensagemDaConversa(BaseModel):
+    """Uma fala da conversa do ticket.
+
+    `envio` fica nulo nas mensagens que chegaram de fora: elas não têm entrega
+    para acompanhar.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    autor: AutorMensagem
+    texto: str
+    criado_em: datetime
+    envio: EnvioDaMensagem | None
+
+
+class NovaMensagem(BaseModel):
+    """Resposta que o atendente envia pelo detalhe.
+
+    A chave é gerada pela tela e identifica o envio: repetir a chave devolve a
+    mensagem que já está gravada, em vez de mandar a mesma resposta duas vezes.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    texto: TextoDaMensagem
+    chave: UUID
+
+
 class TicketDetalhado(BaseModel):
     """Detalhe do ticket, com a mensagem inteira e a classificação vigente.
 
     `classificacao` fica nula enquanto o ticket não tem nenhuma, e a resposta
     sugerida dentro dela fica nula quando a classificação não trouxe resposta.
+    `email` fica nulo no Telegram, onde o cliente não informa endereço.
+
+    `mensagem` continua sendo o texto que a IA classifica, e `conversa` traz as
+    falas em ordem. No formulário a conversa tem só a mensagem que criou o
+    ticket.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     nome: str
-    email: str
+    email: str | None
     mensagem: str
+    canal: CanalTicket
     status: StatusTicket
     criado_em: datetime
     resolvido_em: datetime | None
     classificacao: ClassificacaoVigente | None
+    conversa: list[MensagemDaConversa]
 
 
 class ContagensDoPainel(BaseModel):

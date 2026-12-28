@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.db.conexao import criar_engine
 
+ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+
 
 @pytest.fixture(scope="session")
 def banco_teste():
@@ -15,7 +17,7 @@ def banco_teste():
     if not url:
         pytest.skip("Defina DATABASE_TEST_URL para rodar os testes PostgreSQL.")
 
-    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
+    config = Config(str(ALEMBIC_INI))
     config.attributes["database_url"] = url
     command.upgrade(config, "head")
 

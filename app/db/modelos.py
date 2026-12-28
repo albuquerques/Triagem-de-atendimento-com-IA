@@ -1,11 +1,30 @@
-"""Modelos persistidos pela API e pelo worker."""
+"""Modelos persistidos pela API, pelo worker e pelo processo do Telegram."""
 
 from datetime import datetime
+from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from app.formatos import Categoria, OrigemClassificacao, Prioridade, StatusTicket
+from app.formatos import (
+    TEXTO_MAXIMO,
+    AutorMensagem,
+    CanalTicket,
+    Categoria,
+    EstadoDeEnvio,
+    OrigemClassificacao,
+    Prioridade,
+    StatusTicket,
+)
+
+
+def _texto_curto(coluna: str, limite: int) -> str:
+    """Condição que recusa texto em branco e texto maior que o limite da API.
+
+    O banco repete o limite porque o processo do Telegram também grava mensagem,
+    sem passar pelos esquemas da API.
+    """
+    return f"char_length(btrim({coluna})) BETWEEN 1 AND {limite}"
 
 
 class Base(DeclarativeBase):
@@ -20,18 +39,54 @@ class Ticket(Base):
             "resolvido_em IS NULL OR status = 'classificado'",
             name="ck_tickets_resolvido_classificado",
         ),
+        # O formulário pede o e-mail e não tem chat; o Telegram pede o chat e o
+        # e-mail é opcional, porque o cliente do bot não informa endereço.
+        sa.CheckConstraint(
+            "canal <> 'formulario'"
+            " OR (email IS NOT NULL AND telegram_chat_id IS NULL)",
+            name="ck_tickets_canal_formulario",
+        ),
+        sa.CheckConstraint(
+            "canal <> 'telegram' OR telegram_chat_id IS NOT NULL",
+            name="ck_tickets_canal_telegram",
+        ),
         sa.Index(
             "ix_tickets_pendentes",
             "proxima_tentativa_em",
             "id",
             postgresql_where=sa.text("status = 'pendente'"),
         ),
+        # Um chat tem no máximo um ticket aberto: sem isto, duas mensagens quase
+        # simultâneas abririam dois tickets para a mesma conversa, e a resposta
+        # do atendente sairia pelo ticket errado. Aberto continua sendo
+        # `resolvido_em` nulo, o mesmo recorte do painel.
+        sa.Index(
+            "ux_tickets_chat_aberto",
+            "telegram_chat_id",
+            unique=True,
+            postgresql_where=sa.text(
+                "telegram_chat_id IS NOT NULL AND resolvido_em IS NULL"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
     nome: Mapped[str] = mapped_column(sa.Text)
-    email: Mapped[str] = mapped_column(sa.Text)
+    email: Mapped[str | None] = mapped_column(sa.Text)
+    # O texto que a IA classifica. A conversa fica em `mensagens`, e o worker
+    # continua lendo só este campo.
     mensagem: Mapped[str] = mapped_column(sa.Text)
+    canal: Mapped[CanalTicket] = mapped_column(
+        sa.Enum(
+            CanalTicket,
+            name="ck_tickets_canal",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=list,
+        ),
+        server_default=CanalTicket.FORMULARIO.value,
+    )
+    telegram_chat_id: Mapped[int | None] = mapped_column(sa.BigInteger)
     status: Mapped[StatusTicket] = mapped_column(
         sa.Enum(
             StatusTicket,
@@ -105,3 +160,94 @@ class TentativaIA(Base):
     criado_em: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
+
+
+class Mensagem(Base):
+    """Uma fala da conversa do ticket, em qualquer direção.
+
+    As mensagens que chegam de fora trazem o par de ids do Telegram e nada de
+    envio. As que saem nascem com `envio_estado` em `pendente`: a API só grava, e
+    quem entrega é o processo do Telegram. O id da mensagem no Telegram chega
+    depois, quando a entrega é confirmada.
+    """
+
+    __tablename__ = "mensagens"
+    __table_args__ = (
+        sa.CheckConstraint(_texto_curto("texto", TEXTO_MAXIMO), name="ck_mensagens_texto"),
+        sa.CheckConstraint("envio_tentativas >= 0", name="ck_mensagens_envio_tentativas"),
+        # Mensagem do cliente chegou de fora, então não há o que entregar.
+        sa.CheckConstraint(
+            "autor <> 'cliente' OR envio_estado IS NULL",
+            name="ck_mensagens_envio_do_cliente",
+        ),
+        # A chave identifica um envio, então ela existe exatamente nas mensagens
+        # que têm envio.
+        sa.CheckConstraint(
+            "(envio_estado IS NULL) = (chave_envio IS NULL)",
+            name="ck_mensagens_envio_com_chave",
+        ),
+        # O id de uma mensagem no Telegram só faz sentido junto do chat dela.
+        sa.CheckConstraint(
+            "telegram_message_id IS NULL OR telegram_chat_id IS NOT NULL",
+            name="ck_mensagens_telegram_par",
+        ),
+        sa.Index("ix_mensagens_ticket_id", "ticket_id", "id"),
+        # Barra a duplicata na entrada: o Telegram reentrega o mesmo update
+        # quando a confirmação se perde, e o par de ids é o que não muda entre
+        # uma entrega e outra, ao contrário do `update_id`.
+        sa.Index(
+            "ux_mensagens_telegram",
+            "telegram_chat_id",
+            "telegram_message_id",
+            unique=True,
+            postgresql_where=sa.text("telegram_message_id IS NOT NULL"),
+        ),
+        # Barra a duplicata na saída: repetir a chave devolve a mensagem que já
+        # está gravada, em vez de enviar a mesma resposta duas vezes.
+        sa.Index(
+            "ux_mensagens_chave_envio",
+            "chave_envio",
+            unique=True,
+            postgresql_where=sa.text("chave_envio IS NOT NULL"),
+        ),
+        # Fila de envio, no mesmo formato do índice dos tickets pendentes.
+        sa.Index(
+            "ix_mensagens_envio_pendente",
+            "envio_proxima_tentativa_em",
+            "id",
+            postgresql_where=sa.text("envio_estado = 'pendente'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(sa.BigInteger, sa.ForeignKey("tickets.id"))
+    autor: Mapped[AutorMensagem] = mapped_column(
+        sa.Enum(
+            AutorMensagem,
+            name="ck_mensagens_autor",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=list,
+        )
+    )
+    texto: Mapped[str] = mapped_column(sa.Text)
+    criado_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    telegram_chat_id: Mapped[int | None] = mapped_column(sa.BigInteger)
+    telegram_message_id: Mapped[int | None] = mapped_column(sa.BigInteger)
+    chave_envio: Mapped[UUID | None] = mapped_column(sa.Uuid)
+    envio_estado: Mapped[EstadoDeEnvio | None] = mapped_column(
+        sa.Enum(
+            EstadoDeEnvio,
+            name="ck_mensagens_envio_estado",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=list,
+        )
+    )
+    envio_tentativas: Mapped[int] = mapped_column(server_default=sa.text("0"))
+    envio_proxima_tentativa_em: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True)
+    )
+    envio_erro: Mapped[str | None] = mapped_column(sa.Text)
