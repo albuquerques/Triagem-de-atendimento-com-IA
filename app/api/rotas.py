@@ -3,13 +3,16 @@
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.consultas import (
     contagens_do_painel,
+    mensagem_em_conversa,
     ticket_detalhado,
     tickets_do_painel,
 )
@@ -17,19 +20,43 @@ from app.api.dependencias import SessaoDaApi
 from app.api.esquemas import (
     ContagensDoPainel,
     FiltrosDoPainel,
+    MensagemDaConversa,
     NovaClassificacao,
+    NovaMensagem,
     NovoTicket,
     TicketCriado,
     TicketDaLista,
     TicketDetalhado,
 )
-from app.db.modelos import Classificacao, Ticket
-from app.formatos import OrigemClassificacao, StatusTicket
+from app.db.modelos import Classificacao, Mensagem, Ticket
+from app.formatos import (
+    AutorMensagem,
+    CanalTicket,
+    EstadoDeEnvio,
+    OrigemClassificacao,
+    StatusTicket,
+)
 
 roteador = APIRouter(prefix="/api")
 
 TICKET_AUSENTE = "Ticket não encontrado."
+MENSAGEM_AUSENTE = "Mensagem não encontrada neste ticket."
 RESOLVER_SO_CLASSIFICADO = "Só um ticket classificado pode ser marcado como resolvido."
+CANAL_SEM_ENVIO = (
+    "Este ticket veio do formulário, que não recebe resposta pelo sistema."
+    " Use “Responder por e-mail”."
+)
+TICKET_RESOLVIDO = "Este ticket está resolvido. Reabra o ticket para responder."
+CHAVE_DE_OUTRO_TICKET = "Esta chave de envio já foi usada em outro ticket."
+REENVIO_SO_DE_FALHA = "Só uma mensagem que falhou pode ser reenviada."
+CHAT_COM_TICKET_ABERTO = (
+    "A conversa deste cliente já tem o ticket {outro} aberto."
+    " Resolva esse ticket antes de reabrir este."
+)
+CHAT_REABERTO_AO_MESMO_TEMPO = (
+    "A conversa deste cliente acabou de abrir outro ticket."
+    " Atualize a lista para ver qual é."
+)
 
 
 def _ticket_para_mudanca(sessao: Session, ticket_id: int) -> Ticket:
@@ -57,6 +84,41 @@ def _agora(sessao: Session) -> datetime:
     return sessao.scalar(select(func.now()))
 
 
+def _conferir_chat_sem_outro_aberto(sessao: Session, ticket: Ticket) -> None:
+    """Recusa a reabertura quando o chat já tem outro ticket aberto."""
+    if ticket.telegram_chat_id is None or ticket.resolvido_em is None:
+        return
+
+    outro = sessao.scalar(
+        select(Ticket.id)
+        .where(
+            Ticket.telegram_chat_id == ticket.telegram_chat_id,
+            Ticket.resolvido_em.is_(None),
+            Ticket.id != ticket.id,
+        )
+        .limit(1)
+    )
+    if outro is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, CHAT_COM_TICKET_ABERTO.format(outro=outro)
+        )
+
+
+def _mensagem_pela_chave(sessao: Session, chave: UUID) -> Mensagem | None:
+    return sessao.scalar(select(Mensagem).where(Mensagem.chave_envio == chave))
+
+
+def _mensagem_ja_gravada(
+    gravada: Mensagem, ticket_id: int, resposta: Response
+) -> MensagemDaConversa:
+    """Devolve a mensagem que a chave já identifica, sem gravar nada de novo."""
+    if gravada.ticket_id != ticket_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, CHAVE_DE_OUTRO_TICKET)
+
+    resposta.status_code = status.HTTP_200_OK
+    return mensagem_em_conversa(gravada)
+
+
 @roteador.get("/saude")
 def verificar_api() -> dict[str, str]:
     return {"status": "ok"}
@@ -74,6 +136,16 @@ def criar_ticket(dados: NovoTicket, sessao: SessaoDaApi) -> TicketCriado:
     sessao.flush()
     # Lê o status e a data que o banco preencheu, para confirmar o que ficou gravado.
     sessao.refresh(ticket)
+    # A conversa de todo ticket começa pela mensagem que o criou, com a data do
+    # ticket: é o que a migração fez com os tickets antigos.
+    sessao.add(
+        Mensagem(
+            ticket_id=ticket.id,
+            autor=AutorMensagem.CLIENTE,
+            texto=ticket.mensagem,
+            criado_em=ticket.criado_em,
+        )
+    )
     sessao.commit()
     return TicketCriado.model_validate(ticket)
 
@@ -155,8 +227,97 @@ def reabrir_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
 
     Reabrir um ticket que já está aberto não muda nada e devolve o mesmo detalhe,
     para a tela não precisar adivinhar o estado antes de agir.
+
+    Uma conversa do Telegram tem um só ticket aberto, então reabrir um ticket
+    cujo chat já voltou a falar devolve 409 dizendo qual é o outro ticket.
     """
     ticket = _ticket_para_mudanca(sessao, ticket_id)
+    _conferir_chat_sem_outro_aberto(sessao, ticket)
     ticket.resolvido_em = None
-    sessao.commit()
+    try:
+        sessao.commit()
+    except IntegrityError as erro:
+        # Rede de segurança: duas reaberturas ao mesmo tempo passam pela conferência
+        # acima e só se encontram no índice único.
+        sessao.rollback()
+        if "ux_tickets_chat_aberto" not in str(erro.orig):
+            raise
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, CHAT_REABERTO_AO_MESMO_TEMPO
+        ) from erro
     return _detalhe(sessao, ticket_id)
+
+
+@roteador.post("/tickets/{ticket_id}/mensagens", status_code=status.HTTP_201_CREATED)
+def enviar_mensagem(
+    ticket_id: int, dados: NovaMensagem, resposta: Response, sessao: SessaoDaApi
+) -> MensagemDaConversa:
+    """Grava a resposta do atendente como pendente de envio.
+
+    A API nunca fala com o Telegram: ela só deixa a mensagem na fila, e quem
+    entrega é o processo do Telegram. Assim a tela recebe a confirmação na hora,
+    e uma indisponibilidade do Telegram não faz a resposta se perder.
+
+    A chave do envio é conferida antes de tudo: repetir a chave devolve a mesma
+    mensagem com 200, mesmo que o ticket já tenha sido resolvido depois. É o que
+    faz um clique repetido, ou um reenvio da tela após uma queda de rede, não
+    virar duas respostas para o cliente.
+    """
+    ticket = _ticket_para_mudanca(sessao, ticket_id)
+
+    gravada = _mensagem_pela_chave(sessao, dados.chave)
+    if gravada is not None:
+        return _mensagem_ja_gravada(gravada, ticket_id, resposta)
+
+    if ticket.canal is not CanalTicket.TELEGRAM:
+        raise HTTPException(status.HTTP_409_CONFLICT, CANAL_SEM_ENVIO)
+    if ticket.resolvido_em is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, TICKET_RESOLVIDO)
+
+    mensagem = Mensagem(
+        ticket_id=ticket.id,
+        autor=AutorMensagem.ATENDENTE,
+        texto=dados.texto,
+        telegram_chat_id=ticket.telegram_chat_id,
+        chave_envio=dados.chave,
+        envio_estado=EstadoDeEnvio.PENDENTE,
+        envio_proxima_tentativa_em=_agora(sessao),
+    )
+    sessao.add(mensagem)
+    try:
+        sessao.commit()
+    except IntegrityError:
+        # Dois envios com a mesma chave ao mesmo tempo: o índice único deixa
+        # passar um, e o outro devolve a mensagem que ficou gravada.
+        sessao.rollback()
+        gravada = _mensagem_pela_chave(sessao, dados.chave)
+        if gravada is None:
+            raise
+        return _mensagem_ja_gravada(gravada, ticket_id, resposta)
+
+    sessao.refresh(mensagem)
+    return mensagem_em_conversa(mensagem)
+
+
+@roteador.post("/tickets/{ticket_id}/mensagens/{mensagem_id}/reenvio")
+def reenviar_mensagem(
+    ticket_id: int, mensagem_id: int, sessao: SessaoDaApi
+) -> MensagemDaConversa:
+    """Devolve à fila uma mensagem cuja entrega falhou.
+
+    O reenvio é uma decisão do atendente, então a contagem de tentativas volta a
+    zero: o processo do Telegram ganha de novo o orçamento inteiro de tentativas,
+    em vez de desistir na primeira por já ter gastado o anterior.
+    """
+    mensagem = sessao.get(Mensagem, mensagem_id, with_for_update=True)
+    if mensagem is None or mensagem.ticket_id != ticket_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, MENSAGEM_AUSENTE)
+    if mensagem.envio_estado is not EstadoDeEnvio.FALHOU:
+        raise HTTPException(status.HTTP_409_CONFLICT, REENVIO_SO_DE_FALHA)
+
+    mensagem.envio_estado = EstadoDeEnvio.PENDENTE
+    mensagem.envio_tentativas = 0
+    mensagem.envio_erro = None
+    mensagem.envio_proxima_tentativa_em = _agora(sessao)
+    sessao.commit()
+    return mensagem_em_conversa(mensagem)

@@ -14,16 +14,22 @@ from sqlalchemy.orm import Session
 from app.api.esquemas import (
     ClassificacaoVigente,
     ContagensDoPainel,
+    EnvioDaMensagem,
     FiltrosDoPainel,
+    MensagemDaConversa,
     Resolucao,
     TicketDaLista,
     TicketDetalhado,
 )
-from app.db.modelos import Classificacao, Ticket
-from app.formatos import StatusTicket
+from app.db.modelos import Classificacao, Mensagem, Ticket
+from app.formatos import AutorMensagem, CanalTicket, StatusTicket
 
 # Quanto da mensagem a lista carrega quando o ticket ainda não tem assunto.
 RESUMO_MAXIMO = 160
+
+# As falas que dizem se o cliente já foi atendido. O `sistema` fala pelo
+# Encaminha, não por quem atende, então não conta como resposta.
+FALAS_DO_ATENDIMENTO = (AutorMensagem.CLIENTE, AutorMensagem.ATENDENTE)
 
 
 def _inicio_da_mensagem():
@@ -63,10 +69,46 @@ def _classificacao_vigente(*colunas):
     )
 
 
+def _autor_da_ultima_fala():
+    """Quem falou por último no ticket, em um `LATERAL` como a classificação.
+
+    É o que responde se o cliente aguarda resposta, sem carregar a conversa
+    inteira de cada ticket da lista.
+
+    As mensagens de `sistema` ficam de fora: o aviso automático do processo do
+    Telegram sai em nome do Encaminha, não de quem atende, e contá-lo apagaria a
+    marca de espera sem ninguém ter respondido ao cliente.
+    """
+    return (
+        select(Mensagem.autor.label("ultima_fala"))
+        .where(
+            Mensagem.ticket_id == Ticket.id,
+            Mensagem.autor.in_(FALAS_DO_ATENDIMENTO),
+        )
+        .order_by(Mensagem.id.desc())
+        .limit(1)
+        .lateral("ultima")
+    )
+
+
+def _aguardando_resposta(linha: Row) -> bool:
+    """O cliente aguarda quando a última fala do atendimento foi dele.
+
+    Só no Telegram: no formulário a resposta sai por e-mail, fora do sistema. E
+    nunca em ticket resolvido, que é atendimento encerrado.
+    """
+    return (
+        linha.canal == CanalTicket.TELEGRAM
+        and linha.resolvido_em is None
+        and linha.ultima_fala == AutorMensagem.CLIENTE
+    )
+
+
 def _em_linha(linha: Row) -> TicketDaLista:
     return TicketDaLista(
         id=linha.id,
         nome=linha.nome,
+        canal=linha.canal,
         status=linha.status,
         criado_em=linha.criado_em,
         resolvido_em=linha.resolvido_em,
@@ -74,6 +116,7 @@ def _em_linha(linha: Row) -> TicketDaLista:
         prioridade=linha.prioridade,
         assunto=linha.assunto,
         resumo=_resumo(linha.inicio),
+        aguardando_resposta=_aguardando_resposta(linha),
     )
 
 
@@ -84,10 +127,12 @@ def tickets_do_painel(
     vigente = _classificacao_vigente(
         Classificacao.categoria, Classificacao.prioridade, Classificacao.assunto
     )
+    ultima = _autor_da_ultima_fala()
     consulta = (
         select(
             Ticket.id,
             Ticket.nome,
+            Ticket.canal,
             Ticket.status,
             Ticket.criado_em,
             Ticket.resolvido_em,
@@ -95,9 +140,11 @@ def tickets_do_painel(
             vigente.c.prioridade,
             vigente.c.assunto,
             _inicio_da_mensagem(),
+            ultima.c.ultima_fala,
         )
         .select_from(Ticket)
         .outerjoin(vigente, true())
+        .outerjoin(ultima, true())
         # O id desempata tickets criados no mesmo instante, para a ordem não
         # mudar entre uma atualização e outra do painel.
         .order_by(Ticket.criado_em.desc(), Ticket.id.desc())
@@ -143,6 +190,7 @@ def ticket_detalhado(sessao: Session, ticket_id: int) -> TicketDetalhado | None:
             Ticket.nome,
             Ticket.email,
             Ticket.mensagem,
+            Ticket.canal,
             Ticket.status,
             Ticket.criado_em,
             Ticket.resolvido_em,
@@ -166,11 +214,50 @@ def ticket_detalhado(sessao: Session, ticket_id: int) -> TicketDetalhado | None:
         nome=linha.nome,
         email=linha.email,
         mensagem=linha.mensagem,
+        canal=linha.canal,
         status=linha.status,
         criado_em=linha.criado_em,
         resolvido_em=linha.resolvido_em,
         classificacao=_vigente_da_linha(linha),
+        conversa=conversa_do_ticket(sessao, ticket_id),
     )
+
+
+def mensagem_em_conversa(mensagem: Mensagem) -> MensagemDaConversa:
+    """Converte a mensagem gravada no formato que a tela lê.
+
+    O controle de envio fica em colunas separadas na tabela, porque o processo do
+    Telegram atualiza uma de cada vez, e vira um objeto só no JSON, porque a tela
+    o mostra junto.
+    """
+    envio = (
+        None
+        if mensagem.envio_estado is None
+        else EnvioDaMensagem(
+            estado=mensagem.envio_estado,
+            tentativas=mensagem.envio_tentativas,
+            erro=mensagem.envio_erro,
+        )
+    )
+    return MensagemDaConversa(
+        id=mensagem.id,
+        autor=mensagem.autor,
+        texto=mensagem.texto,
+        criado_em=mensagem.criado_em,
+        envio=envio,
+    )
+
+
+def conversa_do_ticket(sessao: Session, ticket_id: int) -> list[MensagemDaConversa]:
+    """As falas do ticket na ordem em que foram gravadas.
+
+    A ordem é a do `id`, não a de `criado_em`: duas mensagens podem cair no mesmo
+    instante, e o `id` é o que não empata.
+    """
+    mensagens = sessao.scalars(
+        select(Mensagem).where(Mensagem.ticket_id == ticket_id).order_by(Mensagem.id)
+    )
+    return [mensagem_em_conversa(mensagem) for mensagem in mensagens]
 
 
 def _vigente_da_linha(linha: Row) -> ClassificacaoVigente | None:

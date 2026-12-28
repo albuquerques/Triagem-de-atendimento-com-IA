@@ -13,3 +13,6 @@ export const MENSAGEM_MAXIMA = 4000
 /** Classificação manual no detalhe. */
 export const ASSUNTO_MAXIMO = 120
 export const RESPOSTA_MAXIMA = 4000
+
+/** Mensagem da conversa. É o limite do próprio Telegram. */
+export const TEXTO_MAXIMO = 4096
