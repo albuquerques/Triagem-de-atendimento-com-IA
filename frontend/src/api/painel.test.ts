@@ -32,6 +32,8 @@ function ticket(mudancas: Partial<TicketDaLista> = {}): TicketDaLista {
     prioridade: "alta",
     assunto: "Cobrança em duplicidade",
     resumo: "Cobraram a mensalidade duas vezes hoje.",
+    canal: "formulario",
+    aguardando_resposta: false,
     ...mudancas,
   }
 }

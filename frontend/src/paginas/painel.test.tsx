@@ -23,6 +23,8 @@ function ticket(mudancas: Partial<TicketDaLista> = {}): TicketDaLista {
     prioridade: null,
     assunto: null,
     resumo: "Minha fatura veio com valor errado.",
+    canal: "formulario",
+    aguardando_resposta: false,
     ...mudancas,
   }
 }
@@ -323,6 +325,41 @@ describe("painel de tickets", () => {
   })
 })
 
+describe("canal e espera na lista", () => {
+  it("mostra o canal de cada ticket", async () => {
+    servir([
+      ticket({ id: 1, nome: "Ana Souza", canal: "telegram" }),
+      ticket({ id: 2, nome: "Bruno Lima", canal: "formulario" }),
+    ])
+    abrir()
+    await aguardarLista()
+
+    const { linhas } = linhasDaTabela()
+    // O nome do canal acompanha o ícone, para a informação não depender do
+    // desenho: é o que leitor de tela e `title` mostram.
+    expect(within(linhas[0]).getByText("Telegram")).toBeInTheDocument()
+    expect(within(linhas[1]).getByText("Formulário")).toBeInTheDocument()
+  })
+
+  it("destaca quem aguarda resposta", async () => {
+    servir([
+      ticket({
+        id: 1,
+        canal: "telegram",
+        assunto: "Cobrança em duplicidade",
+        aguardando_resposta: true,
+      }),
+      ticket({ id: 2, canal: "telegram", assunto: "Já respondido" }),
+    ])
+    abrir()
+    await aguardarLista()
+
+    const { linhas } = linhasDaTabela()
+    expect(within(linhas[0]).getByText("Aguarda resposta")).toBeInTheDocument()
+    expect(within(linhas[1]).queryByText("Aguarda resposta")).toBeNull()
+  })
+})
+
 describe("visões, filtros e busca", () => {
   it("a visão de revisão manual recorta os abertos nesse status", async () => {
     const pedidos = servir([])
@@ -485,12 +522,14 @@ describe("estados da lista", () => {
     ).toBeInTheDocument()
   })
 
-  it("explica a lista vazia sem recorte apontando o formulário público", async () => {
+  it("explica a lista vazia sem recorte apontando as entradas", async () => {
     servir([])
     abrir()
     await aguardarLista()
 
-    expect(screen.getByText(/formulário público/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/formulário\s+público ou pelo Telegram/)
+    ).toBeInTheDocument()
   })
 
   it("a busca sem resultado também mostra o vazio", async () => {

@@ -19,11 +19,13 @@ export const CATEGORIAS = [
   "outros",
 ] as const
 export const PRIORIDADES = ["alta", "media", "baixa"] as const
+export const CANAIS = ["formulario", "telegram"] as const
 
 export type Visao = (typeof VISOES)[number]
 export type StatusTicket = (typeof STATUS)[number]
 export type Categoria = (typeof CATEGORIAS)[number]
 export type Prioridade = (typeof PRIORIDADES)[number]
+export type Canal = (typeof CANAIS)[number]
 
 /** Nenhuma categoria ou prioridade coincide com este valor, então ele serve de
  * "sem recorte" nos dois filtros sem se confundir com um recorte de verdade. */
@@ -55,6 +57,12 @@ export type TicketDaLista = {
   assunto: string | null
   /** Começo da mensagem, que a tabela mostra enquanto não há assunto. */
   resumo: string
+  /** Por onde o ticket chegou, que é o que decide como ele pode ser respondido. */
+  canal: Canal
+  /** A última fala do atendimento é do cliente. A API só marca no Telegram e só
+   * enquanto o ticket está aberto: no formulário a resposta sai por e-mail,
+   * fora do sistema, então não há como saber se o cliente já foi atendido. */
+  aguardando_resposta: boolean
 }
 
 /** Quantos tickets há em cada visão, para os números do menu. */
@@ -78,6 +86,11 @@ export const ROTULOS_DE_CATEGORIA: Record<Categoria, string> = {
   cancelamento: "Cancelamento",
   problema_tecnico: "Problema técnico",
   outros: "Outros",
+}
+
+export const ROTULOS_DE_CANAL: Record<Canal, string> = {
+  formulario: "Formulário",
+  telegram: "Telegram",
 }
 
 export const ROTULOS_DE_PRIORIDADE: Record<Prioridade, string> = {
