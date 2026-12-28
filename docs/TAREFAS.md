@@ -142,13 +142,113 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 1 (Codex ou Claude Code). O vídeo fica com Ricardo.
 - **Dependências** — T13 e T14.
 - **Arquivos** — imagens e vídeo em `docs/demo/`, links em `README.md`.
-- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. As classificações e as respostas dos prints são de exemplo e seguem as regras de prioridade do briefing e do prompt. Falta só o vídeo, que fica com Ricardo.
+- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. As classificações e as respostas dos prints são de exemplo e seguem as regras de prioridade do briefing e do prompt. Falta só o vídeo, que fica com Ricardo e foi remarcado para a v1.5.
 - **Critério de pronto** — prints mostram o formulário, o painel e o detalhe do ticket. O vídeo curto mostra o envio, a classificação pelo worker e uma correção manual. Os exemplos usam dados fictícios e os links do README abrem os artefatos.
 
-## v1.1 · Canal Telegram
+## v1.1 · Canal Telegram (etapa 5)
 
-Planejada para depois da v1.0. O cliente escreve ao bot, e o ticket nasce com o canal de origem. O atendente revisa a resposta e envia pelo painel. O envio tem registro e novas tentativas em caso de falha. A integração usa long polling, sem expor o sistema à internet.
+O cliente escreve ao bot e o ticket nasce com o canal de origem. O atendente lê a
+conversa no detalhe, revisa a resposta e envia pelo painel. O envio fica
+registrado e pode ser tentado de novo quando falha. A integração usa long
+polling curto, sem expor o sistema à internet, e não acrescenta dependências.
 
-## v1.2 · Login e publicação
+A v1.1 tem três processos: API, worker e o processo do Telegram. Só o processo do
+Telegram conhece `TELEGRAM_BOT_TOKEN` e só ele fala com a API do bot. A API
+nunca chama o Telegram: ela grava a mensagem como pendente de envio, e o
+processo do Telegram a envia depois.
 
-Planejada para depois da v1.1.
+Na v1.1, o terminal 1 pode editar todos os caminhos da versão para integrar as
+entregas. Cada tarefa continua com uma branch e um PR.
+
+### T16 · Conversa no banco e na API
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — v1.0 concluída.
+- **Arquivos** — `app/formatos.py`, `app/db/`, `app/api/`, `tests/db/`, `tests/api/`.
+- **Critério de pronto** — uma migração nova acrescenta `canal` (`formulario` ou
+  `telegram`) e `telegram_chat_id` em `tickets`, preservando os dados atuais: o
+  e-mail é obrigatório no formulário e opcional no Telegram, o chat é
+  obrigatório no Telegram e um índice único parcial garante um só ticket aberto
+  por chat. A tabela `mensagens` guarda ticket, autor (`cliente`, `atendente` ou
+  `sistema`), texto, data, os ids de chat e de mensagem do Telegram em par
+  único, uma chave de envio única e o controle de envio (`pendente`,
+  `enviando`, `enviado`, `falhou`, tentativas, próxima tentativa e erro). Cada
+  ticket já existente ganha sua primeira mensagem na conversa. `tickets.mensagem`
+  continua sendo o texto que a IA classifica e o worker não muda. Na API, o
+  detalhe traz o canal e a conversa, e a lista traz o canal e se o cliente
+  aguarda resposta. `POST /api/tickets/{id}/mensagens` recebe texto de até 4096
+  caracteres e uma chave UUID, grava a mensagem apenas como pendente de envio,
+  devolve a mesma mensagem quando a chave se repete e responde 409 quando o
+  canal é formulário ou o ticket está resolvido. Há um POST para reenviar uma
+  mensagem que falhou, e reabrir devolve 409 claro quando o chat já tem outro
+  ticket aberto. A API nunca chama o Telegram. Os testes cobrem a migração com
+  dados existentes, a ida e a volta da migração e a concorrência nos índices
+  únicos. O frontend atual continua funcionando.
+
+### T17 · Processo do Telegram
+
+- **Terminal responsável** — 3 (Codex)
+- **Dependências** — T16.
+- **Arquivos** — `app/iniciar_telegram.py`, `app/telegram/`, `app/config.py`,
+  `tests/telegram/`, `compose.yaml`, `.env.example`.
+- **Critério de pronto** — o processo `app.iniciar_telegram` é o único com
+  `TELEGRAM_BOT_TOKEN`: recebe as mensagens por long polling curto e envia as
+  pendentes. Ele só confirma o recebimento ao Telegram depois do commit, e a
+  duplicata é barrada pelo par de chat e id da mensagem, não pelo `update_id`.
+  Aceita apenas conversas privadas e texto; outros formatos recebem um aviso.
+  Uma mensagem nova em um ticket pendente que ainda não teve tentativa entra no
+  texto que a IA classifica e adia a classificação em 15 segundos, até 60
+  segundos no total. No envio, um 429 respeita o `retry_after`, um erro de
+  conexão ou um 5xx são tentados três vezes, o bot bloqueado falha na hora e um
+  resultado incerto vira falha com “pode ter sido entregue”, sem reenvio
+  automático. Os testes usam um cliente falso do Telegram, sem rede e sem token.
+
+### T18 · Telas da conversa
+
+- **Terminal responsável** — 2 (Claude Code)
+- **Dependências** — T16. O guia visual aprovado continua valendo. Não adicionar
+  dependências. [docs/VISUAL.md](VISUAL.md)
+- **Arquivos** — `frontend/`.
+- **Critério de pronto** — o painel mostra o canal de cada ticket e destaca quem
+  aguarda resposta. O detalhe de um ticket do Telegram mostra a conversa em
+  ordem, com o autor de cada mensagem, e tem a caixa de resposta que envia pela
+  API com uma chave UUID gerada na tela, de modo que um clique repetido não gera
+  mensagem duplicada. O estado do envio aparece em cada mensagem e uma mensagem
+  que falhou tem a ação de reenviar. Um ticket do formulário mantém a tela de
+  hoje, com “Responder por e-mail”, e um ticket do Telegram sem e-mail não
+  oferece essa ação. Os testes das telas cobrem o envio, a repetição da chave, o
+  reenvio e os dois canais.
+
+### T19 · Integração e documentação da v1.1
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T16, T17 e T18.
+- **Arquivos** — `tests/integracao/`, `compose.yaml`, `.env.example`,
+  `README.md`, `docs/`.
+- **Critério de pronto** — o Compose sobe os três processos e o README explica
+  como criar o bot, onde a chave fica e como acompanhar uma conversa de ponta a
+  ponta. A suíte de integração, com o cliente falso do Telegram, comprova que a
+  mensagem recebida vira ticket com o canal de origem, que a resposta enviada
+  pelo painel chega ao cliente, que uma falha de envio fica registrada e pode
+  ser reenviada e que o mesmo chat não abre dois tickets ao mesmo tempo. As
+  decisões da versão ficam registradas em [DECISOES.md](DECISOES.md).
+
+## v1.2 · Base de conhecimento
+
+Planejada para depois da v1.1. Textos de apoio que a IA consulta para sugerir a
+resposta, para a sugestão deixar de sair só da mensagem do cliente.
+
+## v1.3 · Indicadores
+
+Planejada para depois da v1.2. Números de atendimento no painel: volume por
+categoria e prioridade, tempo até a resolução e quanto a IA acertou.
+
+## v1.4 · Login e publicação
+
+Planejada para depois da v1.3. Autenticação no painel e o sistema publicado, os
+dois requisitos que faltam para sair do uso local.
+
+## v1.5 · Ajustes visuais e vídeo
+
+Planejada para depois da v1.4. Acabamento das telas e o vídeo curto da
+demonstração, que ficou pendente na T15.

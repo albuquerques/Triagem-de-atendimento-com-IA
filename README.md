@@ -240,9 +240,18 @@ python -m avaliacao --so-relatorio    # só relê o que já foi gravado
 ## Próximas versões
 
 - **v1.1 — Telegram.** O cliente escreve ao bot e o ticket nasce com o canal de
-  origem; o atendente revisa a resposta e envia pelo painel.
-- **Depois — login e publicação.** Autenticação no painel e o sistema publicado,
+  origem. O atendente lê a conversa no detalhe, revisa a resposta e envia pelo
+  painel, com registro do envio e nova tentativa quando falha. Um terceiro
+  processo cuida do canal por long polling e é o único a conhecer a chave do
+  bot; a API nunca chama o Telegram.
+- **v1.2 — base de conhecimento.** Textos de apoio que a IA consulta para
+  sugerir a resposta, em vez de escrever só a partir da mensagem do cliente.
+- **v1.3 — indicadores.** Volume por categoria e prioridade, tempo até a
+  resolução e acerto da IA, dentro do painel.
+- **v1.4 — login e publicação.** Autenticação no painel e o sistema publicado,
   que são os dois requisitos que faltam para sair do uso local.
+- **v1.5 — ajustes visuais e vídeo.** Acabamento das telas e o vídeo curto da
+  demonstração, que ainda falta.
 
 ## Como este projeto foi construído
 

@@ -6,6 +6,8 @@ O projeto é um monólito modular com dois processos, API e worker. A API salva 
 
 Na v0.2, as telas serão implementadas em `frontend/` com React, TypeScript, Vite, Tailwind e shadcn/ui. Next.js e Redux ficam fora do escopo. O FastAPI expõe a API JSON em `/api` e serve o build do React no mesmo endereço no Docker. No desenvolvimento, o Vite encaminha `/api` ao FastAPI por proxy e usa uma porta configurável por worktree.
 
+A v1.1 acrescenta o canal Telegram e um terceiro processo, `app.iniciar_telegram`, que é o único a conhecer `TELEGRAM_BOT_TOKEN` e a falar com a API do bot. A API nunca chama o Telegram: ela grava a mensagem como pendente de envio. A conversa fica na tabela `mensagens` e `tickets.mensagem` continua sendo o texto que a IA classifica. Use o cliente falso do Telegram em todos os testes e não acrescente dependências.
+
 ## Responsabilidades
 
 | Terminal | Agente | Escopo |
@@ -17,6 +19,8 @@ Na v0.2, as telas serão implementadas em `frontend/` com React, TypeScript, Vit
 Na T12, o terminal 2 é responsável pelo script de avaliação e pode editar `avaliacao/`, `tests/avaliacao/` e `app/ia/` apenas nessa tarefa.
 
 Na T08A, o terminal 2 pode editar `frontend/`, `app/api/` e `tests/api/`. No backend, a única mudança autorizada é a rota `GET /api/contagens` descrita no guia visual. Não adicione dependências.
+
+Na v1.1, o terminal 1 pode editar todos os caminhos da versão para integrar as entregas. A divisão por tarefa continua: T16 com o terminal 1 em `app/formatos.py`, `app/db/`, `app/api/`, `tests/db/` e `tests/api/`; T17 com o terminal 3 em `app/iniciar_telegram.py`, `app/telegram/`, `app/config.py`, `tests/telegram/`, `compose.yaml` e `.env.example`; T18 com o terminal 2 em `frontend/`; e T19 com o terminal 1 em `tests/integracao/`, `compose.yaml`, `.env.example`, `README.md` e `docs/`.
 
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 
@@ -32,6 +36,6 @@ Na etapa 3, a edição de `app/main.py` fica reservada ao terminal 2 nas tarefas
 - A revisão cruzada entre terminais está suspensa. Ricardo revisa cada PR com apoio de outra IA antes do merge. Descreva em poucas linhas, em cada PR, o que mudou e por quê.
 - Se falhar duas vezes na mesma tarefa, pare e chame Ricardo.
 - Peça aprovação de Ricardo antes de fazer merge na `main`, apagar dados ou adicionar dependências fora da lista do briefing.
-- Guarde chaves reais apenas no `.env` local do backend. Use `.env.example` como modelo, com valores fictícios ou vazios. Mantenha a chave da IA fora do frontend, das variáveis do Vite e do build do React.
+- Guarde chaves reais apenas no `.env` local do backend. Use `.env.example` como modelo, com valores fictícios ou vazios. Mantenha a chave da IA fora do frontend, das variáveis do Vite e do build do React. O mesmo vale para `TELEGRAM_BOT_TOKEN`, que só o processo do Telegram recebe.
 - Nas tarefas de implementação, valide os testes, o Ruff e o critério de pronto. Registre a revisão de outra IA e a aprovação de Ricardo antes de considerar a tarefa concluída.
 - Pare para aprovação de Ricardo ao fim das etapas 1 e 2. Na etapa 1, prepare somente o primeiro commit local autorizado e aguarde aprovação para seguir.

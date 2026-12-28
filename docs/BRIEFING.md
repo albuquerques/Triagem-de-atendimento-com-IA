@@ -67,6 +67,15 @@ As tarefas de API e telas incluem testes da API e do frontend. Os testes que exe
 ## Fora da v1
 Login, envio real de e-mail, WhatsApp, anexos, relatórios e deploy. Registrar a falta de login no README como limitação conhecida: a v1 é para uso local, com dados fictícios.
 
+## Depois da v1
+A v1 fecha o fluxo do formulário. As versões seguintes partem dela, uma de cada vez, sem mudar o que já está pronto.
+
+- **v1.1 — canal Telegram.** O cliente escreve ao bot e o ticket nasce com o canal de origem. O atendente lê a conversa no detalhe, revisa a resposta e envia pelo painel, com registro do envio e nova tentativa quando falha. Entram um terceiro processo, `app.iniciar_telegram`, único a conhecer `TELEGRAM_BOT_TOKEN` e a falar com a API do bot, e a tabela `mensagens`. A API nunca chama o Telegram: ela grava a mensagem como pendente de envio. A integração usa long polling curto, sem expor o sistema à internet, e não acrescenta dependências. Tarefas T16 a T19, detalhadas em [TAREFAS.md](TAREFAS.md).
+- **v1.2 — base de conhecimento.** Textos de apoio que a IA consulta para sugerir a resposta, em vez de escrever só a partir da mensagem do cliente.
+- **v1.3 — indicadores.** Volume por categoria e prioridade, tempo até a resolução e acerto da IA no painel.
+- **v1.4 — login e publicação.** Autenticação no painel e o sistema publicado, os dois requisitos que faltam para sair do uso local.
+- **v1.5 — ajustes visuais e vídeo.** Acabamento das telas e o vídeo curto da demonstração, pendente desde a T15.
+
 ## Equipe
 | Terminal | IA | Papel | Pastas |
 |---|---|---|---|
