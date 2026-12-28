@@ -20,7 +20,9 @@ Na T12, o terminal 2 é responsável pelo script de avaliação e pode editar `a
 
 Na T08A, o terminal 2 pode editar `frontend/`, `app/api/` e `tests/api/`. No backend, a única mudança autorizada é a rota `GET /api/contagens` descrita no guia visual. Não adicione dependências.
 
-Na v1.1, o terminal 1 pode editar todos os caminhos da versão para integrar as entregas. A divisão por tarefa continua: T16 com o terminal 1 em `app/formatos.py`, `app/db/`, `app/api/`, `tests/db/` e `tests/api/`; T17 com o terminal 3 em `app/iniciar_telegram.py`, `app/telegram/`, `app/config.py`, `tests/telegram/`, `compose.yaml` e `.env.example`; T18 com o terminal 2 em `frontend/`; e T19 com o terminal 1 em `tests/integracao/`, `compose.yaml`, `.env.example`, `README.md` e `docs/`.
+Na v1.1, a divisão é esta: T16 com o terminal 1 em `app/formatos.py`, `app/db/`, `app/api/`, `tests/db/` e `tests/api/`; T17 com o terminal 3 em `app/telegram/`, `app/iniciar_telegram.py`, `app/config.py`, `compose.yaml`, `.env.example` e `tests/telegram/`; T18 com o terminal 2 em `frontend/`; e T19 com o terminal 1 em `tests/integracao/`, `compose.yaml`, `.env.example`, `README.md` e `docs/`.
+
+A T16 fica só com o terminal 1. Depois que Ricardo aprovar o merge dela, o terminal 1 coordena a versão pelo Maestri: a T17 e a T18 correm ao mesmo tempo, cada uma em um `git worktree` e em uma branch próprios, criados a partir da `main` já com a T16. O terminal 1 revisa as duas entregas e faz a T19. Mudança em `app/db/` ou em `app/api/` passa pelo terminal 1, que também pode editar todos os caminhos da versão para integrar as entregas.
 
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 

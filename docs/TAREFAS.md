@@ -157,8 +157,13 @@ Telegram conhece `TELEGRAM_BOT_TOKEN` e só ele fala com a API do bot. A API
 nunca chama o Telegram: ela grava a mensagem como pendente de envio, e o
 processo do Telegram a envia depois.
 
-Na v1.1, o terminal 1 pode editar todos os caminhos da versão para integrar as
-entregas. Cada tarefa continua com uma branch e um PR.
+A T16 fica só com o terminal 1. Depois que Ricardo aprovar o merge dela, o
+terminal 1 coordena a versão pelo Maestri: a T17 vai para o terminal 3 e a T18
+para o terminal 2, e as duas correm ao mesmo tempo, cada uma em um `git worktree`
+e em uma branch próprios, criados a partir da `main` já com a T16. O terminal 1
+revisa as duas entregas e faz a T19. Mudança em `app/db/` ou em `app/api/` passa
+pelo terminal 1, que também pode editar todos os caminhos da versão para
+integrar as entregas. Cada tarefa continua com uma branch e um PR.
 
 ### T16 · Conversa no banco e na API
 
@@ -188,7 +193,7 @@ entregas. Cada tarefa continua com uma branch e um PR.
 ### T17 · Processo do Telegram
 
 - **Terminal responsável** — 3 (Codex)
-- **Dependências** — T16.
+- **Dependências** — T16 aprovada e integrada na `main`. Corre em paralelo com a T18.
 - **Arquivos** — `app/iniciar_telegram.py`, `app/telegram/`, `app/config.py`,
   `tests/telegram/`, `compose.yaml`, `.env.example`.
 - **Critério de pronto** — o processo `app.iniciar_telegram` é o único com
@@ -206,8 +211,9 @@ entregas. Cada tarefa continua com uma branch e um PR.
 ### T18 · Telas da conversa
 
 - **Terminal responsável** — 2 (Claude Code)
-- **Dependências** — T16. O guia visual aprovado continua valendo. Não adicionar
-  dependências. [docs/VISUAL.md](VISUAL.md)
+- **Dependências** — T16 aprovada e integrada na `main`. Corre em paralelo com a
+  T17. O guia visual aprovado continua valendo. Não adicionar dependências.
+  [docs/VISUAL.md](VISUAL.md)
 - **Arquivos** — `frontend/`.
 - **Critério de pronto** — o painel mostra o canal de cada ticket e destaca quem
   aguarda resposta. O detalhe de um ticket do Telegram mostra a conversa em
@@ -222,7 +228,7 @@ entregas. Cada tarefa continua com uma branch e um PR.
 ### T19 · Integração e documentação da v1.1
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
-- **Dependências** — T16, T17 e T18.
+- **Dependências** — T16, T17 e T18, com as duas últimas revisadas pelo terminal 1.
 - **Arquivos** — `tests/integracao/`, `compose.yaml`, `.env.example`,
   `README.md`, `docs/`.
 - **Critério de pronto** — o Compose sobe os três processos e o README explica
