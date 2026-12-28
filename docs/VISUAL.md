@@ -86,6 +86,7 @@ Cantos: 16px no cartão, 9px em botões e campos, 7px em selos. Inter em tudo, c
 - Reenviar uma mensagem que "pode ter sido entregue" pede confirmação na própria conversa, com "Reenviar mesmo assim" e "Cancelar": repetir uma resposta que talvez tenha saído é pior do que demorar.
 - O botão principal da caixa é "Enviar pelo Telegram", no lugar de "Responder por e-mail", que não aparece nesse canal mesmo quando há endereço. Contador de caracteres até 4096, o limite do Telegram. Resolvido, o envio sai da tela e fica o aviso de reabrir.
 - A sugestão da IA preenche a caixa só antes da primeira resposta do atendente. Depois de enviar, a caixa fica vazia e a faixa da sugestão não aparece mais.
+- No mesmo ticket, a sugestão só entra na caixa se ninguém tiver digitado nela: o ticket do Telegram nasce pendente e a triagem termina segundos depois, com a tela aberta, e a sugestão que chega pela atualização automática não pode apagar a resposta que está sendo escrita. Salvar a correção é ação de uma pessoa e reinicia a caixa mesmo com rascunho.
 - O rascunho e a chave de envio pertencem ao id do ticket. Tentar de novo o mesmo texto usa a mesma chave, e a API devolve a mensagem já gravada em vez de mandar outra; texto alterado gera outra chave.
 - O detalhe aberto se atualiza a cada dez segundos enquanto o ticket pode mudar sozinho. Mensagem nova não apaga o que está sendo escrito e só puxa a rolagem de quem já estava no fim da conversa.
 

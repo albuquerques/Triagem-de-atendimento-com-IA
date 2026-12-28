@@ -630,6 +630,36 @@ describe("classificação manual e correção", () => {
     )
   })
 
+  it("a correção salva reinicia a caixa mesmo com rascunho", async () => {
+    const usuario = userEvent.setup()
+    const corrigido = ticket({
+      classificacao: {
+        ...ticket().classificacao!,
+        origem: "manual",
+        resposta_sugerida: "Resposta nova gravada.",
+        criado_em: "2026-12-01T13:00:00Z",
+      },
+    })
+    servir(ticket(), corrigido)
+    abrir()
+    await aguardarDetalhe()
+
+    // Salvar é ação de uma pessoa, que acabou de escrever a sugestão: diferente
+    // da atualização automática, ela manda mesmo havendo rascunho na caixa.
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Rascunho que será trocado.")
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    const sugestao = lado().getByLabelText("Sugestão de resposta")
+    await usuario.clear(sugestao)
+    await usuario.type(sugestao, "Resposta nova gravada.")
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
+
+    await waitFor(() =>
+      expect(caixaDeResposta()).toHaveValue("Resposta nova gravada.")
+    )
+  })
+
   it("pede o assunto antes de enviar", async () => {
     const usuario = userEvent.setup()
     const chamadas = servir(pendente())
@@ -1243,6 +1273,55 @@ describe("atualização automática do detalhe", () => {
       expect(screen.getByText("Tem alguma novidade?")).toBeInTheDocument()
     )
     expect(caixaDeResposta()).toHaveValue("Rascunho em andamento.")
+    vi.useRealTimers()
+  })
+
+  it("a sugestão que chega da triagem não apaga o rascunho", async () => {
+    vi.useFakeTimers()
+    const servico = servirTelegram(
+      noTelegram({ status: "pendente", classificacao: null })
+    )
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+
+    fireEvent.change(caixaDeResposta(), {
+      target: { value: "Rascunho em andamento." },
+    })
+
+    // A triagem termina entre dois ciclos: o ticket volta classificado, com a
+    // sugestão da IA, no mesmo ticket que está aberto.
+    servico.ticket = noTelegram()
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+
+    await vi.waitFor(() =>
+      expect(lado().getByText("Classificado pela IA")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("Rascunho em andamento.")
+    vi.useRealTimers()
+  })
+
+  it("a sugestão que chega da triagem preenche a caixa intocada", async () => {
+    vi.useFakeTimers()
+    const servico = servirTelegram(
+      noTelegram({ status: "pendente", classificacao: null })
+    )
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("")
+
+    servico.ticket = noTelegram()
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+
+    await vi.waitFor(() => expect(caixaDeResposta()).toHaveValue(SUGESTAO))
+    expect(screen.getByText("Sugestão da IA")).toBeInTheDocument()
     vi.useRealTimers()
   })
 

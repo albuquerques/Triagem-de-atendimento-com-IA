@@ -524,6 +524,19 @@ function mudaSozinho(ticket: TicketDetalhado): boolean {
   )
 }
 
+/** Com que texto a caixa de resposta começa neste ticket.
+ *
+ * A sugestão só preenche a caixa antes da primeira resposta do atendente: a
+ * partir daí a conversa seguiu, e repor a sugestão escreveria de novo o que o
+ * cliente já leu.
+ */
+function sugestaoDoTicket(ticket: TicketDetalhado): string {
+  const jaRespondeu = ticket.conversa.some(
+    (mensagem) => mensagem.autor === "atendente"
+  )
+  return jaRespondeu ? "" : (ticket.classificacao?.resposta_sugerida ?? "")
+}
+
 /** Busca o ticket, mantém o detalhe atualizado e guarda o que as ações devolvem.
  *
  * O nome começa com `use` porque o React exige esse prefixo para reconhecer um
@@ -635,15 +648,7 @@ export function Detalhe() {
   })
   const contagens = useContagens(carregamentos)
 
-  // A sugestão só preenche a caixa antes da primeira resposta do atendente: a
-  // partir daí a conversa seguiu, e repor a sugestão escreveria de novo o que o
-  // cliente já leu.
-  const jaRespondeu = (ticket?.conversa ?? []).some(
-    (mensagem) => mensagem.autor === "atendente"
-  )
-  const sugestaoDaCaixa = jaRespondeu
-    ? ""
-    : (ticket?.classificacao?.resposta_sugerida ?? "")
+  const sugestaoDaCaixa = ticket ? sugestaoDoTicket(ticket) : ""
 
   const [resposta, setResposta] = useState("")
   // A caixa de resposta pertence a um ticket, não a um texto: guardamos de qual
@@ -665,24 +670,41 @@ export function Detalhe() {
   }>({ erro: null, enviando: false })
   const [reenviando, setReenviando] = useState<number | null>(null)
 
+  /** Põe um texto na caixa como ponto de partida e zera o que era do anterior.
+   *
+   * A chave vale para o texto que saiu da tela: com outro texto na caixa, ela
+   * não serve mais.
+   */
+  function semear(id: number, sugestao: string) {
+    setBase({ id, sugestao })
+    setResposta(sugestao)
+    setChave(null)
+    setEnvio({ erro: null, enviando: false })
+  }
+
+  // A caixa ainda está como foi semeada, sem ninguém ter digitado nela?
+  const intocada = resposta === base.sugestao
+
   // Sincroniza durante a renderização, como o React recomenda para estado que
   // deriva de props.
   //
   // Trocar de ticket sempre reinicia a caixa, mesmo que os dois tenham a mesma
   // sugestão ou nenhuma: comparar só o texto faria o rascunho de um cliente
-  // aparecer na conversa de outro, e ir junto no e-mail ou no Telegram. Uma
-  // correção salva também reinicia, porque muda o texto gravado. Uma atualização
-  // automática, que traz o mesmo ticket com a mesma sugestão, não mexe no que
-  // está escrito.
-  if (ticket && (ticket.id !== base.id || sugestaoDaCaixa !== base.sugestao)) {
-    setBase({ id: ticket.id, sugestao: sugestaoDaCaixa })
-    setResposta(sugestaoDaCaixa)
-    // A chave vale para o texto que saiu da tela: com outro texto na caixa, ela
-    // não serve mais.
-    setChave(null)
-    setEnvio({ erro: null, enviando: false })
-    // O formulário de correção é do ticket anterior: fecha junto.
-    if (ticket.id !== base.id) setEditando(false)
+  // aparecer na conversa de outro, e ir junto no e-mail ou no Telegram.
+  //
+  // No mesmo ticket, a sugestão só entra na caixa se ninguém digitou nela. Um
+  // ticket do Telegram nasce pendente e a triagem termina segundos depois, com
+  // a tela aberta: sem essa condição, a sugestão que chega pela atualização
+  // automática apagaria a resposta que o atendente está escrevendo. Caixa
+  // intocada, a sugestão nova aparece, que é o que se espera dela.
+  if (ticket) {
+    if (ticket.id !== base.id) {
+      semear(ticket.id, sugestaoDaCaixa)
+      // O formulário de correção é do ticket anterior: fecha junto.
+      setEditando(false)
+    } else if (sugestaoDaCaixa !== base.sugestao && intocada) {
+      semear(ticket.id, sugestaoDaCaixa)
+    }
   }
 
   function trocarTicket(atualizado: TicketDetalhado) {
@@ -967,6 +989,10 @@ export function Detalhe() {
             aoEditar={() => setEditando(true)}
             aoGravar={(atualizado) => {
               trocarTicket(atualizado)
+              // Quem salvou a correção acabou de escrever a sugestão: ela entra
+              // na caixa mesmo que houvesse rascunho, porque é a ação de uma
+              // pessoa, e não a atualização automática mexendo sozinha.
+              semear(atualizado.id, sugestaoDoTicket(atualizado))
               setEditando(false)
             }}
             aoCancelar={() => setEditando(false)}
