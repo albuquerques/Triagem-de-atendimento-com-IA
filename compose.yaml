@@ -67,6 +67,7 @@ services:
       <<: *banco-aplicacao
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     command: ["python", "-m", "app.iniciar_telegram"]
+    stop_grace_period: 30s
 
 volumes:
   postgres:

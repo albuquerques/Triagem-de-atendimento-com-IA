@@ -34,13 +34,22 @@ def executar(
                         else []
                     )
                     if chat.get("type") == "private" and comando == ["/start"]:
-                        cliente.enviar(chat["id"], BOAS_VINDAS)
+                        try:
+                            cliente.enviar(chat["id"], BOAS_VINDAS)
+                        except Exception as falha:  # noqa: BLE001 - saudação não bloqueia a entrada
+                            logger.error(
+                                "Falha ao enviar boas-vindas do Telegram (%s).",
+                                type(falha).__name__,
+                            )
                     else:
                         receber(sessoes, mensagem)
                 # O próximo getUpdates com offset confirma este update. Para
                 # mensagens válidas, só ocorre depois do commit de receber().
                 offset = atualizacao["update_id"] + 1
-        except Exception:  # noqa: BLE001 - nunca expor exceção que possa incluir o token
+        except Exception as falha:  # noqa: BLE001 - nunca expor URL com token
             # Exceções HTTP podem conter a URL com token; nunca renderize o erro.
-            logger.error("Falha no ciclo do Telegram; nova tentativa em breve.")
+            logger.error(
+                "Falha no ciclo do Telegram (%s); nova tentativa em breve.",
+                type(falha).__name__,
+            )
             sleep(2)

@@ -315,3 +315,38 @@ def test_cliente_pede_apenas_atualizacoes_message(monkeypatch):
 
     monkeypatch.setattr("app.telegram.cliente.urlopen", responder)
     assert ClienteTelegram("TOKEN_FICTICIO").atualizacoes(15) == []
+
+
+def test_falha_no_start_nao_bloqueia_mensagem_seguinte(sessoes, caplog):
+    from app.telegram.ciclo import executar
+    from app.telegram.entrada import BOAS_VINDAS
+
+    marcador = "TOKEN_FICTICIO_NUNCA_LOGAR"
+
+    class ClienteDePolling:
+        def __init__(self):
+            self.offsets = []
+            self.enviados = []
+
+        def atualizacoes(self, offset):
+            self.offsets.append(offset)
+            if len(self.offsets) == 1:
+                return [
+                    {"update_id": 50, "message": mensagem(1, "/start")},
+                    {"update_id": 51, "message": mensagem(2, "Preciso de ajuda")},
+                ]
+            return []
+
+        def enviar(self, chat_id, texto):
+            self.enviados.append((chat_id, texto))
+            if texto == BOAS_VINDAS:
+                raise RuntimeError("https://api.telegram.org/bot" + marcador)
+            return 1002
+
+    cliente = ClienteDePolling()
+    executar(sessoes, cliente, lambda: len(cliente.offsets) >= 2)
+    assert cliente.offsets == [None, 52]
+    assert len(consultar(sessoes, Ticket)) == 1
+    assert consultar(sessoes, Mensagem)[0].texto == "Preciso de ajuda"
+    assert "RuntimeError" in caplog.text
+    assert marcador not in caplog.text
