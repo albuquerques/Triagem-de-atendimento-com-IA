@@ -200,18 +200,25 @@ integrar as entregas. Cada tarefa continua com uma branch e um PR.
   `TELEGRAM_BOT_TOKEN`: recebe as mensagens por long polling curto e envia as
   pendentes. Ele só confirma o recebimento ao Telegram depois do commit, e a
   duplicata é barrada pelo par de chat e id da mensagem, não pelo `update_id`.
-  Aceita apenas conversas privadas e texto; outros formatos recebem um aviso, que
-  também sai pela fila de envio, com autor `sistema`. Uma mensagem nova em um
-  ticket pendente que ainda não teve tentativa entra no texto que a IA classifica
-  e adia a classificação em 15 segundos, até 60 segundos no total. Dentro de um
+  Aceita apenas conversas privadas. A saudação do `/start` sai fora da fila, por
+  não ter ticket a que pertencer. A legenda de uma mídia vale como texto; sem
+  legenda e sem ticket aberto, o bot pede texto fora da fila, sem criar ticket e
+  sem chamar a IA; sem legenda e com ticket aberto, a conversa registra
+  “[Foto ou arquivo enviado pelo Telegram]”, que não entra no texto da IA, e o
+  aviso sai pela fila, com autor `sistema`. Uma mensagem nova em um ticket
+  pendente que ainda não teve tentativa entra no texto que a IA classifica e
+  adia a classificação em 15 segundos, até 60 segundos no total. Dentro de um
   mesmo chat, uma mensagem só sai depois que as anteriores foram enviadas ou
   falharam de vez, de modo que uma nova tentativa não seja ultrapassada pela
-  mensagem seguinte. No envio, um 429 respeita o `retry_after`, um erro de
-  conexão ou um 5xx são tentados três vezes, o bot bloqueado falha na hora e um
-  resultado incerto vira falha com “pode ter sido entregue”, sem reenvio
-  automático. Uma mensagem presa em `enviando` depois de uma queda também vira
-  falha com “pode ter sido entregue”. Os testes usam um cliente falso do
-  Telegram, sem rede e sem token.
+  mensagem seguinte. No envio, um 429 respeita o `retry_after`, um 5xx e as
+  falhas anteriores à saída do pedido são tentados três vezes, o bot bloqueado
+  falha na hora e um resultado incerto vira falha com “pode ter sido entregue”,
+  sem reenvio automático. Timeout ou queda depois que o pedido saiu é resultado
+  incerto, e na dúvida vale o incerto. Uma mensagem presa em `enviando` depois
+  de uma queda também vira falha, e a recuperação roda a cada volta do ciclo.
+  Um HTTP 401 encerra o processo com mensagem clara. Os testes usam um cliente
+  falso do Telegram, e a regra do envio incerto é provada com um servidor HTTP
+  local que aceita a conexão e não responde.
 
 ### T18 · Telas da conversa
 
