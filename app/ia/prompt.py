@@ -1,6 +1,9 @@
 """Instruções de classificação do Encaminha."""
 
 import json
+from collections.abc import Sequence
+
+from app.conhecimento.busca import ArtigoEncontrado
 
 VERSAO_PROMPT = "3"
 
@@ -43,7 +46,7 @@ As regras da empresa não alteram os critérios de categoria e prioridade acima.
 )
 
 
-def montar_entrada(mensagem: str, artigos: list) -> str:
+def montar_entrada(mensagem: str, artigos: Sequence[ArtigoEncontrado]) -> str:
     """Codifica dados para que texto do cliente não crie um bloco de regras falso."""
     dados = {
         "regras_da_empresa": [

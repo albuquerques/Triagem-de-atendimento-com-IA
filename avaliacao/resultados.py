@@ -141,19 +141,16 @@ def classificados(
     }
 
 
-def chamadas_no_dia(
-    resultados: Iterable[Resultado], modelo: str, dia: date, versao_prompt: str = "2"
-) -> int:
+def chamadas_no_dia(resultados: Iterable[Resultado], modelo: str, dia: date) -> int:
     """Chamadas que o modelo fez no dia, para respeitar a cota gratuita.
 
-    Conta também as que falharam, porque a cota é consumida ao chamar, não ao
-    receber uma resposta aproveitável.
+    Conta falhas e ambas as versões do prompt: a cota pertence ao modelo,
+    não ao arquivo de resultados nem à versão do prompt.
     """
     return sum(
         1
         for resultado in resultados
         if resultado.modelo == modelo
-        and resultado.versao_prompt == versao_prompt
         and resultado.momento.astimezone(UTC).date() == dia
     )
 

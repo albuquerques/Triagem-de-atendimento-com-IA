@@ -262,3 +262,32 @@ def test_provedor_sem_chave_nao_derruba_os_outros_modelos(exemplos, registro):
     assert primeiro.chamadas == 0
     assert "NVIDIA_API_KEY" in primeiro.motivo_da_parada
     assert segundo.classificadas == 3
+
+
+def test_cota_do_dia_soma_prompts_mas_retomada_nao(exemplos, registro):
+    from avaliacao.resultados import Resultado
+
+    historico = [
+        Resultado(
+            "modelo-teste",
+            f"antigo-{n}",
+            HOJE,
+            0.1,
+            Categoria.OUTROS,
+            Prioridade.MEDIA,
+            versao_prompt="2",
+        )
+        for n in range(20)
+    ]
+    assert chamadas_no_dia(historico, "modelo-teste", HOJE.date()) == 20
+    resumo = rodar(
+        exemplos,
+        [modelo(chamadas_por_dia=20)],
+        registro,
+        versao_prompt="3",
+        historico_cota=historico,
+    )
+    assert resumo.chamadas == 0
+    assert resumo.pendentes == 3
+    assert "cota do dia esgotada" in resumo.por_modelo[0].motivo_da_parada
+    assert classificados(historico, "modelo-teste", "3") == set()

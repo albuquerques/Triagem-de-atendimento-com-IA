@@ -131,6 +131,7 @@ def _executar_modelo(
     hoje: date,
     versao_prompt: str,
     buscar: BuscaParaAvaliacao | None,
+    historico_cota: Sequence[Resultado],
 ) -> ResumoDoModelo:
     resumo = ResumoDoModelo(modelo=modelo)
     ja_feitos = classificados(registro.ler(), modelo.identificador, versao_prompt)
@@ -141,7 +142,9 @@ def _executar_modelo(
         resumo.motivo_da_parada = "todos os exemplos já foram classificados"
         return resumo
 
-    gastas = chamadas_no_dia(registro.ler(), modelo.identificador, hoje, versao_prompt)
+    gastas = chamadas_no_dia(
+        [*registro.ler(), *historico_cota], modelo.identificador, hoje
+    )
     disponiveis = modelo.chamadas_por_dia - gastas
     if disponiveis <= 0:
         resumo.motivo_da_parada = (
@@ -202,6 +205,7 @@ def executar(
     agora: Callable[[], datetime] = lambda: datetime.now(UTC),
     versao_prompt: str = "2",
     buscar: BuscaParaAvaliacao | None = None,
+    historico_cota: Sequence[Resultado] = (),
 ) -> ResumoDaExecucao:
     """Roda a rodada de hoje para cada modelo, na ordem informada."""
     hoje = agora().astimezone(UTC).date()
@@ -218,6 +222,7 @@ def executar(
                 hoje=hoje,
                 versao_prompt=versao_prompt,
                 buscar=buscar,
+                historico_cota=historico_cota,
             )
             for modelo in modelos
         ]

@@ -1,6 +1,7 @@
 """Adaptador do Gemini para a interface síncrona do worker."""
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from json import JSONDecodeError
 from math import ceil
@@ -56,7 +57,7 @@ class ClienteIAGemini:
         mensagem: str,
         *,
         timeout_segundos: float,
-        artigos: list[ArtigoEncontrado] = (),
+        artigos: Sequence[ArtigoEncontrado] = (),
     ) -> ClassificacaoIA:
         self.ultimo_uso_tokens = None
         if timeout_segundos <= 0:
@@ -108,7 +109,10 @@ class ClienteIAGemini:
         )
 
     async def _gerar(
-        self, mensagem: str, timeout_segundos: float, artigos: list[ArtigoEncontrado]
+        self,
+        mensagem: str,
+        timeout_segundos: float,
+        artigos: Sequence[ArtigoEncontrado],
     ) -> types.GenerateContentResponse:
         # O timeout externo inclui a requisição inteira. O do SDK é em milissegundos.
         async with asyncio.timeout(timeout_segundos):

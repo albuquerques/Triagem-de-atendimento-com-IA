@@ -1,5 +1,6 @@
 """Interface síncrona para classificar mensagens."""
 
+from collections.abc import Sequence
 from typing import Annotated, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -48,5 +49,5 @@ class ClienteIA(Protocol):
         mensagem: str,
         *,
         timeout_segundos: float,
-        artigos: list[ArtigoEncontrado] = (),
+        artigos: Sequence[ArtigoEncontrado] = (),
     ) -> ClassificacaoIA: ...

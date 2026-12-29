@@ -28,6 +28,23 @@ def carregar_esperados(caminho: Path = CAMINHO_ESPERADOS) -> dict[str, set[str]]
     return linhas
 
 
+def conferir_esperados(
+    exemplos: Sequence[Exemplo], caminho: Path = CAMINHO_ESPERADOS
+) -> dict[str, set[str]]:
+    """Exige uma linha por exemplo antes de calcular busca ou uso de regra."""
+    esperados = carregar_esperados(caminho)
+    ids = {exemplo.id for exemplo in exemplos}
+    faltando = sorted(ids - set(esperados))
+    extras = sorted(set(esperados) - ids)
+    if faltando or extras:
+        raise ValueError(
+            "Ids de artigos esperados diferem dos exemplos. "
+            f"Faltando: {', '.join(faltando) or 'nenhum'}; "
+            f"extras: {', '.join(extras) or 'nenhum'}."
+        )
+    return esperados
+
+
 def buscar_com_chaves(
     sessao: Session, mensagem: str
 ) -> tuple[list[ArtigoEncontrado], dict[int, str]]:

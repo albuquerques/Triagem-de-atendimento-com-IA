@@ -1,7 +1,7 @@
 """Cliente de IA determinístico para testes e desenvolvimento local."""
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from app.conhecimento.busca import ArtigoEncontrado
 from app.formatos import Categoria, Prioridade
@@ -29,7 +29,7 @@ class ClienteIAFalso:
         mensagem: str,
         *,
         timeout_segundos: float,
-        artigos: list[ArtigoEncontrado] = (),
+        artigos: Sequence[ArtigoEncontrado] = (),
     ) -> ClassificacaoIA:
         resposta = self._respostas.popleft() if self._respostas else RESPOSTA_PADRAO
         if isinstance(resposta, Exception):

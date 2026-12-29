@@ -19,7 +19,7 @@ from app.db.conexao import criar_engine
 from avaliacao.busca import (
     CAMINHO_ESPERADOS,
     buscar_com_chaves,
-    carregar_esperados,
+    conferir_esperados,
     medir_busca,
     medir_busca_registrada,
     medir_uso,
@@ -33,7 +33,11 @@ from avaliacao.exemplos import (
 )
 from avaliacao.metricas import calcular
 from avaliacao.modelos import MODELOS, POR_IDENTIFICADOR, ModeloAvaliado, criar_cliente
-from avaliacao.relatorio import montar_relatorio, montar_resumo_da_execucao
+from avaliacao.relatorio import (
+    formatar_acerto,
+    montar_relatorio,
+    montar_resumo_da_execucao,
+)
 from avaliacao.resultados import CAMINHO_PADRAO as REGISTRO_PADRAO
 from avaliacao.resultados import Registro, RegistroCorrompido
 
@@ -147,9 +151,7 @@ def principal(argv: Sequence[str] | None = None) -> int:
     modelos = _aplicar_limites(opcoes.limite)
     if opcoes.so_busca:
         try:
-            esperados = carregar_esperados(opcoes.artigos_esperados)
-            if set(esperados) != {e.id for e in exemplos}:
-                raise ValueError("Ids de artigos esperados diferem dos exemplos.")
+            esperados = conferir_esperados(exemplos, opcoes.artigos_esperados)
             engine = criar_engine()
             try:
                 with Session(engine) as sessao:
@@ -160,8 +162,7 @@ def principal(argv: Sequence[str] | None = None) -> int:
             print(f"Não foi possível medir a busca: {erro}", file=erros)
             return RECUSA
         print(
-            f"Busca entre as 3: {medida.acertos}/{medida.total} "
-            f"({medida.taxa:.0%} quando há regra esperada). "
+            f"Regras esperadas entre as 3: {formatar_acerto(medida)}. "
             f"{sem_regra} mensagem(ns) sem regra aplicável.",
             file=saida,
         )
@@ -178,8 +179,22 @@ def principal(argv: Sequence[str] | None = None) -> int:
             else (REGISTRO_PROMPT_3 if opcoes.versao_prompt == "3" else REGISTRO_PADRAO)
         )
     registro = Registro(caminho_resultados)
+    outro_registro = None
+    if opcoes.resultados is None:
+        if opcoes.cliente == "falso":
+            outro_caminho = (
+                REGISTRO_ENSAIO
+                if opcoes.versao_prompt == "3"
+                else REGISTRO_ENSAIO_PROMPT_3
+            )
+        else:
+            outro_caminho = (
+                REGISTRO_PADRAO if opcoes.versao_prompt == "3" else REGISTRO_PROMPT_3
+            )
+        outro_registro = Registro(outro_caminho)
 
     try:
+        historico_cota = outro_registro.ler() if outro_registro else []
         if not opcoes.so_relatorio:
 
             def construir(modelo):
@@ -211,6 +226,7 @@ def principal(argv: Sequence[str] | None = None) -> int:
                     timeout=opcoes.timeout,
                     versao_prompt=opcoes.versao_prompt,
                     buscar=buscar if engine is not None else None,
+                    historico_cota=historico_cota,
                     **espera,
                 )
             finally:
@@ -218,14 +234,20 @@ def principal(argv: Sequence[str] | None = None) -> int:
                     engine.dispose()
             print(montar_resumo_da_execucao(resumo), file=saida)
 
-        gravados = registro.ler()
+        gravados = [*registro.ler(), *historico_cota]
     except RegistroCorrompido as erro:
         print(erro, file=erros)
         return RECUSA
 
-    if opcoes.resultados is None and opcoes.cliente == "real":
-        outro = REGISTRO_PADRAO if opcoes.versao_prompt == "3" else REGISTRO_PROMPT_3
-        gravados = [*gravados, *Registro(outro).ler()]
+    try:
+        esperados = (
+            conferir_esperados(exemplos, opcoes.artigos_esperados)
+            if any(r.versao_prompt == "3" for r in gravados)
+            else None
+        )
+    except (FileNotFoundError, KeyError, ValueError) as erro:
+        print(f"Não foi possível montar o relatório: {erro}", file=erros)
+        return RECUSA
     for versao in ("2", "3"):
         medidas = calcular(
             [m.identificador for m in modelos], exemplos, gravados, versao
@@ -234,15 +256,15 @@ def principal(argv: Sequence[str] | None = None) -> int:
             f"Prompt {versao}\n" + montar_relatorio(medidas, modelos, len(exemplos)),
             file=saida,
         )
-        if versao == "3" and any(r.versao_prompt == "3" for r in gravados):
-            esperados = carregar_esperados(opcoes.artigos_esperados)
+        if versao == "3" and esperados is not None:
             for modelo in modelos:
                 busca = medir_busca_registrada(
                     exemplos, esperados, gravados, modelo.identificador
                 )
                 uso = medir_uso(exemplos, esperados, gravados, modelo.identificador)
                 print(
-                    f"{modelo.nome}: busca entre as 3 {busca.acertos}/{busca.total}",
+                    f"{modelo.nome}: regras esperadas entre as 3 "
+                    f"{busca.acertos}/{busca.total}",
                     file=saida,
                 )
                 print(
