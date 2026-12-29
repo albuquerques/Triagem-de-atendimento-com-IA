@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from socket import gaierror
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -33,6 +34,10 @@ class ClienteTelegram:
         try:
             resposta = urlopen(pedido, timeout=20)
         except HTTPError as erro:
+            if erro.code == 401:
+                raise SystemExit(
+                    "TELEGRAM_BOT_TOKEN inválido. Corrija o token no .env local."
+                ) from None
             retry_after = None
             try:
                 detalhe = json.loads(erro.read())
@@ -40,8 +45,15 @@ class ClienteTelegram:
             except (ValueError, TypeError, AttributeError, OSError):
                 pass
             raise FalhaTelegram(erro.code, retry_after) from None
-        except (URLError, OSError):
-            raise FalhaTelegram() from None
+        except URLError as erro:
+            # Só DNS e conexão recusada provam que nenhum byte foi enviado.
+            if isinstance(erro.reason, (gaierror, ConnectionRefusedError)):
+                raise FalhaTelegram() from None
+            raise FalhaTelegram(incerto=True) from None
+        except OSError as erro:
+            if isinstance(erro, (gaierror, ConnectionRefusedError)):
+                raise FalhaTelegram() from None
+            raise FalhaTelegram(incerto=True) from None
         try:
             with resposta:
                 bruto = resposta.read()
@@ -50,6 +62,10 @@ class ClienteTelegram:
         try:
             resultado = json.loads(bruto)
             if resultado.get("ok") is not True:
+                if resultado.get("error_code") == 401:
+                    raise SystemExit(
+                        "TELEGRAM_BOT_TOKEN inválido. Corrija o token no .env local."
+                    ) from None
                 raise FalhaTelegram(
                     int(resultado.get("error_code", 502)),
                     (resultado.get("parameters") or {}).get("retry_after"),

@@ -1,5 +1,10 @@
 from datetime import UTC, datetime, timedelta
-from urllib.error import URLError
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+from socket import gaierror
+from threading import Event, Thread
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 import pytest
 from sqlalchemy import select
@@ -85,11 +90,13 @@ def test_outro_formato_e_grupo(sessoes):
     grupo = mensagem(1)
     grupo["chat"]["type"] = "group"
     assert receber(sessoes, grupo) is False
+    receber(sessoes, mensagem(1, "Preciso de ajuda"))
     receber(sessoes, mensagem(2, None))
     falas = consultar(sessoes, Mensagem)
     assert [fala.autor for fala in falas] == [
         AutorMensagem.CLIENTE,
         AutorMensagem.SISTEMA,
+        AutorMensagem.CLIENTE,
         AutorMensagem.SISTEMA,
     ]
     assert "texto" in falas[-1].texto.lower()
@@ -350,3 +357,159 @@ def test_falha_no_start_nao_bloqueia_mensagem_seguinte(sessoes, caplog):
     assert consultar(sessoes, Mensagem)[0].texto == "Preciso de ajuda"
     assert "RuntimeError" in caplog.text
     assert marcador not in caplog.text
+
+
+def test_timeout_apos_servidor_receber_nao_repete_envio(sessoes, monkeypatch):
+    """HTTP real local: o servidor aceita sendMessage, mas não devolve resposta."""
+    recebido = Event()
+    liberar = Event()
+    pedidos = []
+
+    class SemResposta(BaseHTTPRequestHandler):
+        def do_POST(self):
+            pedidos.append(self.rfile.read(int(self.headers["Content-Length"])))
+            recebido.set()
+            liberar.wait(2)
+
+        def log_message(self, _formato, *_args):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), SemResposta)
+    servidor.daemon_threads = True
+    thread = Thread(target=servidor.serve_forever, daemon=True)
+    thread.start()
+    try:
+
+        def chamar_com_timeout_curto(pedido, timeout):
+            return urlopen(pedido, timeout=0.05)
+
+        monkeypatch.setattr("app.telegram.cliente.urlopen", chamar_com_timeout_curto)
+        cliente = ClienteTelegram("TOKEN_FICTICIO")
+        cliente._url = f"http://127.0.0.1:{servidor.server_port}/botTOKEN_FICTICIO/"
+        receber(sessoes, mensagem(1))
+        assert enviar_proxima(sessoes, cliente)
+        assert recebido.is_set()
+        confirmacao = consultar(sessoes, Mensagem)[1]
+        assert confirmacao.envio_estado == EstadoDeEnvio.FALHOU
+        assert confirmacao.envio_tentativas == 1
+        assert "pode ter sido entregue" in confirmacao.envio_erro
+        assert not enviar_proxima(
+            sessoes, cliente, agora=datetime.now(UTC) + timedelta(minutes=1)
+        )
+        assert len(pedidos) == 1
+    finally:
+        liberar.set()
+        servidor.shutdown()
+        thread.join(timeout=1)
+        servidor.server_close()
+
+
+def test_ciclo_recupera_enviando_sem_reiniciar(sessoes):
+    from app.telegram.ciclo import executar
+
+    class ClienteDePolling:
+        chamadas = 0
+
+        def atualizacoes(self, _offset):
+            self.chamadas += 1
+            if self.chamadas == 1:
+                receber(sessoes, mensagem(1))
+                assert reservar(sessoes) is not None
+            return []
+
+    cliente = ClienteDePolling()
+    executar(sessoes, cliente, lambda: cliente.chamadas >= 2)
+    confirmacao = consultar(sessoes, Mensagem)[1]
+    assert confirmacao.envio_estado == EstadoDeEnvio.FALHOU
+    assert "pode ter sido entregue" in confirmacao.envio_erro
+
+
+def test_http_401_encerra_com_mensagem_sem_token(monkeypatch):
+    marcador = "TOKEN_FICTICIO_NUNCA_LOGAR"
+    url = "https://api.telegram.org/bot" + marcador + "/getUpdates"
+
+    def nao_autorizado(_pedido, timeout):
+        raise HTTPError(url, 401, "Unauthorized", {}, BytesIO(b'{"ok":false}'))
+
+    monkeypatch.setattr("app.telegram.cliente.urlopen", nao_autorizado)
+    with pytest.raises(SystemExit) as capturado:
+        ClienteTelegram(marcador).atualizacoes(None)
+    assert "TELEGRAM_BOT_TOKEN" in str(capturado.value)
+    assert marcador not in str(capturado.value)
+
+
+def test_log_de_erro_http_inclui_codigo_sem_url(monkeypatch, sessoes, caplog):
+    from app.telegram.ciclo import executar
+
+    marcador = "TOKEN_FICTICIO_NUNCA_LOGAR"
+
+    class ClienteComFalha:
+        chamadas = 0
+
+        def atualizacoes(self, _offset):
+            self.chamadas += 1
+            raise FalhaTelegram(503)
+
+    cliente = ClienteComFalha()
+    monkeypatch.setattr("app.telegram.ciclo.sleep", lambda _segundos: None)
+    executar(sessoes, cliente, lambda: cliente.chamadas >= 1)
+    assert "HTTP 503" in caplog.text
+    assert marcador not in caplog.text
+
+
+def test_legenda_de_midia_e_texto_do_ticket(sessoes):
+    dados = mensagem(1, None)
+    dados["caption"] = "Dúvida escrita na legenda"
+    receber(sessoes, dados)
+    assert consultar(sessoes, Ticket)[0].mensagem == "Dúvida escrita na legenda"
+    assert consultar(sessoes, Mensagem)[0].texto == "Dúvida escrita na legenda"
+
+
+def test_midia_sem_legenda_sem_ticket_pede_texto_diretamente(sessoes):
+    from app.telegram.ciclo import executar
+    from app.telegram.entrada import FORMATO_INVALIDO
+
+    class ClienteDePolling(ClienteFalso):
+        def __init__(self):
+            super().__init__()
+            self.chamadas = 0
+
+        def atualizacoes(self, _offset):
+            self.chamadas += 1
+            if self.chamadas == 1:
+                return [{"update_id": 5, "message": mensagem(1, None)}]
+            return []
+
+    cliente = ClienteDePolling()
+    executar(sessoes, cliente, lambda: cliente.chamadas >= 2)
+    assert consultar(sessoes, Ticket) == []
+    assert consultar(sessoes, Mensagem) == []
+    assert cliente.enviados == [(74001, FORMATO_INVALIDO)]
+
+
+def test_midia_sem_legenda_com_ticket_so_entra_na_conversa(sessoes):
+    receber(sessoes, mensagem(1, "Preciso de ajuda"))
+    receber(sessoes, mensagem(2, None))
+    assert consultar(sessoes, Ticket)[0].mensagem == "Preciso de ajuda"
+    falas = consultar(sessoes, Mensagem)
+    assert falas[2].texto == "[Foto ou arquivo enviado pelo Telegram]"
+    assert falas[3].autor == AutorMensagem.SISTEMA
+    assert falas[3].envio_estado == EstadoDeEnvio.PENDENTE
+
+
+def test_falha_de_envio_registra_codigo_http_sem_url(sessoes, caplog):
+    receber(sessoes, mensagem(1))
+    assert enviar_proxima(sessoes, ClienteFalso([FalhaTelegram(503)]))
+    assert "HTTP 503" in caplog.text
+    assert "api.telegram.org" not in caplog.text
+
+
+@pytest.mark.parametrize("causa", [ConnectionRefusedError(), gaierror()])
+def test_falha_antes_da_conexao_pode_repetir(monkeypatch, causa):
+    def falhar(_pedido, timeout):
+        raise URLError(causa)
+
+    monkeypatch.setattr("app.telegram.cliente.urlopen", falhar)
+    with pytest.raises(FalhaTelegram) as capturado:
+        ClienteTelegram("TOKEN_FICTICIO").enviar(74001, "teste")
+    assert not capturado.value.incerto

@@ -1,5 +1,6 @@
 """Fila de saída: ordem por chat e estado durável antes da chamada externa."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, exists, select, update
@@ -10,6 +11,7 @@ from app.formatos import EstadoDeEnvio
 from app.telegram.cliente import FalhaTelegram
 
 ERRO_INCERTO = "O envio pode ter sido entregue. Confira antes de reenviar."
+logger = logging.getLogger(__name__)
 
 
 def recuperar_envios_interrompidos(sessoes: sessionmaker[Session]) -> None:
@@ -73,6 +75,10 @@ def enviar_reservada(
         erro = (
             falha if isinstance(falha, FalhaTelegram) else FalhaTelegram(incerto=True)
         )
+        if erro.codigo is not None:
+            logger.warning("Falha no envio do Telegram (HTTP %s).", erro.codigo)
+        else:
+            logger.warning("Falha no envio do Telegram (%s).", type(erro).__name__)
         with sessoes.begin() as sessao:
             mensagem = sessao.get(Mensagem, mensagem_id, with_for_update=True)
             definitivo = erro.incerto or (

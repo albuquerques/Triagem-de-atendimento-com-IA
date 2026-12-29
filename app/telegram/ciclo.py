@@ -6,19 +6,38 @@ from time import sleep
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.telegram.entrada import BOAS_VINDAS, receber
+from app.telegram.cliente import FalhaTelegram
+from app.telegram.entrada import AVISO_DIRETO, BOAS_VINDAS, FORMATO_INVALIDO, receber
 from app.telegram.envio import enviar_proxima, recuperar_envios_interrompidos
 
 logger = logging.getLogger(__name__)
 
 
+def _tipo_seguro(falha: Exception) -> str:
+    tipo = type(falha).__name__
+    if isinstance(falha, FalhaTelegram) and falha.codigo is not None:
+        return f"{tipo} HTTP {falha.codigo}"
+    return tipo
+
+
+def _enviar_direto(cliente, chat_id: int, texto: str) -> None:
+    try:
+        cliente.enviar(chat_id, texto)
+    except Exception as falha:  # noqa: BLE001 - aviso sem ticket é melhor esforço
+        logger.error(
+            "Falha ao enviar aviso direto do Telegram (%s).", _tipo_seguro(falha)
+        )
+
+
 def executar(
     sessoes: sessionmaker[Session], cliente, parar: Callable[[], bool]
 ) -> None:
-    recuperar_envios_interrompidos(sessoes)
     offset = None
     while not parar():
         try:
+            # O ciclo é sequencial e a instância tem advisory lock: no topo
+            # não há envio legítimo em andamento. Não paralelizar sem rever isto.
+            recuperar_envios_interrompidos(sessoes)
             while enviar_proxima(sessoes, cliente):
                 if parar():
                     return
@@ -34,15 +53,11 @@ def executar(
                         else []
                     )
                     if chat.get("type") == "private" and comando == ["/start"]:
-                        try:
-                            cliente.enviar(chat["id"], BOAS_VINDAS)
-                        except Exception as falha:  # noqa: BLE001 - saudação não bloqueia a entrada
-                            logger.error(
-                                "Falha ao enviar boas-vindas do Telegram (%s).",
-                                type(falha).__name__,
-                            )
+                        _enviar_direto(cliente, chat["id"], BOAS_VINDAS)
                     else:
-                        receber(sessoes, mensagem)
+                        resultado = receber(sessoes, mensagem)
+                        if resultado == AVISO_DIRETO:
+                            _enviar_direto(cliente, chat["id"], FORMATO_INVALIDO)
                 # O próximo getUpdates com offset confirma este update. Para
                 # mensagens válidas, só ocorre depois do commit de receber().
                 offset = atualizacao["update_id"] + 1
@@ -50,6 +65,6 @@ def executar(
             # Exceções HTTP podem conter a URL com token; nunca renderize o erro.
             logger.error(
                 "Falha no ciclo do Telegram (%s); nova tentativa em breve.",
-                type(falha).__name__,
+                _tipo_seguro(falha),
             )
             sleep(2)

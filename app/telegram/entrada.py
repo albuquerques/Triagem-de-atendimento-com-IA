@@ -12,6 +12,8 @@ from app.formatos import AutorMensagem, CanalTicket, EstadoDeEnvio, StatusTicket
 CONFIRMACAO = "Recebemos sua mensagem. Nossa equipe vai acompanhar seu atendimento."
 FORMATO_INVALIDO = "Por favor, envie sua mensagem em texto."
 BOAS_VINDAS = "Olá! Envie sua dúvida em texto para abrir um atendimento."
+MIDIA_SEM_LEGENDA = "[Foto ou arquivo enviado pelo Telegram]"
+AVISO_DIRETO = "aviso_direto"
 
 
 def _enfileirar(sessao: Session, ticket: Ticket, texto: str) -> None:
@@ -28,7 +30,7 @@ def _enfileirar(sessao: Session, ticket: Ticket, texto: str) -> None:
     )
 
 
-def receber(sessoes: sessionmaker[Session], mensagem: dict) -> bool:
+def receber(sessoes: sessionmaker[Session], mensagem: dict) -> bool | str:
     """Confirma no banco antes que o polling avance o offset.
 
     Retorna False para atualizações fora de chat privado ou sem mensagem.
@@ -40,13 +42,13 @@ def receber(sessoes: sessionmaker[Session], mensagem: dict) -> bool:
     message_id = mensagem.get("message_id")
     if not isinstance(chat_id, int) or not isinstance(message_id, int):
         return False
-    conteudo = mensagem.get("text")
-    if isinstance(conteudo, str) and conteudo.strip().split(maxsplit=1)[0:1] == [
-        "/start"
-    ]:
+    texto = mensagem.get("text")
+    if isinstance(texto, str) and texto.strip().split(maxsplit=1)[0:1] == ["/start"]:
         return False
+    legenda = mensagem.get("caption")
+    conteudo = texto if isinstance(texto, str) and texto.strip() else legenda
     texto_valido = isinstance(conteudo, str) and bool(conteudo.strip())
-    texto_recebido = conteudo if texto_valido else "[Formato não textual recebido]"
+    texto_recebido = conteudo if texto_valido else MIDIA_SEM_LEGENDA
     instante = datetime.now(UTC)
 
     with sessoes.begin() as sessao:
@@ -67,6 +69,9 @@ def receber(sessoes: sessionmaker[Session], mensagem: dict) -> bool:
             .with_for_update()
         )
         novo = ticket is None
+        if novo and not texto_valido:
+            # Sem ticket não existe linha à qual vincular um aviso da fila.
+            return AVISO_DIRETO
         if novo:
             usuario = mensagem.get("from") or {}
             nome = (
