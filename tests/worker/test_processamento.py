@@ -104,7 +104,11 @@ def test_falha_da_api_reagenda_ate_a_terceira_reserva(
     sessoes, criar_ticket, falha, resultado, repetir
 ):
     ticket_id = criar_ticket()
-    configuracao = Configuracao(worker_reagendamento_segundos=17)
+    # Os dois intervalos são diferentes de propósito: é o que mostra que a
+    # primeira nova tentativa vem antes da segunda.
+    configuracao = Configuracao(
+        worker_primeiro_reagendamento_segundos=5, worker_reagendamento_segundos=17
+    )
     agora = datetime.now(UTC)
     esperadas = []
 
@@ -126,7 +130,9 @@ def test_falha_da_api_reagenda_ate_a_terceira_reserva(
         assert classificacoes == []
         assert chamadas == esperadas
         if numero < 3:
-            intervalo = timedelta(seconds=17)
+            # A primeira falha espera pouco, porque uma conversa no Telegram
+            # fica parada enquanto o ticket não é classificado.
+            intervalo = timedelta(seconds=5 if numero == 1 else 17)
             assert ticket.status == StatusTicket.PENDENTE
             assert (
                 antes + intervalo <= ticket.proxima_tentativa_em <= depois + intervalo

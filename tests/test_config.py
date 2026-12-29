@@ -10,6 +10,7 @@ def test_padroes_da_classificacao():
     assert configuracao.ia_cliente == "falso"
     assert configuracao.ia_modelo == "gemini-3.5-flash-lite"
     assert configuracao.intervalo_entre_chamadas_segundos == 0
+    assert configuracao.worker_primeiro_reagendamento_segundos == 30
     assert configuracao.worker_reagendamento_segundos == 300
     assert configuracao.ia_timeout_total_segundos == 60
     assert configuracao.ia_timeout_chamada_segundos == 30
@@ -36,11 +37,13 @@ def test_rejeita_intervalo_invalido(monkeypatch, valor):
 
 
 def test_prazos_configuraveis(monkeypatch):
+    monkeypatch.setenv("WORKER_PRIMEIRO_REAGENDAMENTO_SEGUNDOS", "15")
     monkeypatch.setenv("WORKER_REAGENDAMENTO_SEGUNDOS", "120")
     monkeypatch.setenv("IA_TIMEOUT_TOTAL_SEGUNDOS", "75")
 
     configuracao = ler_configuracao()
 
+    assert configuracao.worker_primeiro_reagendamento_segundos == 15
     assert configuracao.worker_reagendamento_segundos == 120
     assert configuracao.ia_timeout_total_segundos == 75
     assert 2 * configuracao.ia_timeout_chamada_segundos == 75
@@ -52,3 +55,9 @@ def test_rejeita_timeout_fora_da_reserva(monkeypatch, segundos):
 
     with pytest.raises(ValidationError, match="ia_timeout_total_segundos"):
         ler_configuracao()
+
+
+@pytest.mark.parametrize(("tentativa", "segundos"), [(1, 30), (2, 300), (3, 300)])
+def test_a_primeira_nova_tentativa_vem_antes_das_outras(tentativa, segundos):
+    """O Telegram é uma conversa, e as falhas da IA costumam ser curtas."""
+    assert Configuracao().reagendamento_segundos(tentativa) == segundos

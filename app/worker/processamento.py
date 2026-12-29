@@ -123,7 +123,7 @@ def _concluir_reserva(
             )
         if status == StatusTicket.PENDENTE:
             ticket.proxima_tentativa_em = agora + timedelta(
-                seconds=configuracao.worker_reagendamento_segundos
+                seconds=configuracao.reagendamento_segundos(reserva.tentativa)
             )
 
 

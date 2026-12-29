@@ -85,6 +85,9 @@ import {
 } from "@/paginas/painel"
 
 const SEM_SUGESTAO = "Sem sugestão da IA. Escreva a resposta."
+// Enquanto a triagem não termina ainda pode aparecer uma sugestão, então dizer
+// que não há seria falso. Quem atende não precisa esperar por ela.
+const IA_ANALISANDO = "A IA ainda está analisando. Você já pode responder."
 const ESCREVA_A_RESPOSTA = "Escreva a resposta."
 const FALHA_NA_LEITURA =
   "Não foi possível carregar o ticket agora. Verifique a conexão com a API."
@@ -160,9 +163,15 @@ function CaixaDeResposta({
   const origem = ticket.classificacao?.origem
   const manual = origem === "manual"
   // Com a sugestão já usada, o lembrete de que não há sugestão não cabe: o que a
-  // caixa espera agora é a próxima resposta.
+  // caixa espera agora é a próxima resposta. Com a triagem em andamento, o que
+  // cabe é dizer que ela ainda pode chegar.
   const sugestaoUsada =
     Boolean(ticket.classificacao?.resposta_sugerida) && !comSugestao
+  const textoDeApoio = sugestaoUsada
+    ? ESCREVA_A_RESPOSTA
+    : ticket.status === "pendente"
+      ? IA_ANALISANDO
+      : SEM_SUGESTAO
   const porEmail = respondePorEmail(ticket)
   const porTelegram = aceitaMensagem(ticket)
   const escritos = contarCaracteres(textoEnviado(resposta))
@@ -196,7 +205,7 @@ function CaixaDeResposta({
           por que ela não aceita texto. */}
       <textarea
         aria-label="Resposta ao cliente"
-        placeholder={sugestaoUsada ? ESCREVA_A_RESPOSTA : SEM_SUGESTAO}
+        placeholder={textoDeApoio}
         value={resposta}
         readOnly={enviando}
         aria-describedby={enviando ? AVISO_DO_ENVIO : undefined}
@@ -852,12 +861,11 @@ export function Detalhe() {
       aplicar(ticketAtual.id, (vigente) => comMensagem(vigente, mensagem))
       recarregar()
       if (!aindaAberto(ticketAtual.id)) return
-      // Enviada, a caixa fica vazia e a chave sai de cena: a próxima resposta é
-      // outra mensagem, com outra chave. A caixa esteve travada desde o clique,
-      // então nada se perde aqui.
-      setResposta("")
-      setChave(null)
-      setEnvio({ erro: null, enviando: false })
+      // Enviada, a caixa volta ao ponto de partida: vazia, sem chave e sem
+      // sugestão semeada. A base precisa ir junto, senão a faixa continuaria
+      // anunciando uma sugestão que não está mais diante de quem atende. A
+      // caixa esteve travada desde o clique, então nada se perde aqui.
+      semear(ticketAtual.id, "")
     } catch (falha) {
       if (!aindaAberto(ticketAtual.id)) return
       // O texto continua na caixa, com a mesma chave, para tentar de novo.

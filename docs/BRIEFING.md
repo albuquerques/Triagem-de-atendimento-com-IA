@@ -19,7 +19,7 @@ A empresa fictícia é uma plataforma de cursos online por assinatura. O nome En
 
 ## Regras de falha
 - JSON inválido: tentar mais uma vez na hora, dentro da mesma reserva. Se a segunda resposta também for inválida, `revisao_manual`.
-- API da IA fora do ar ou timeout, inclusive na repetição imediata: o ticket continua `pendente` e é reagendado enquanto houver tentativas disponíveis. Uma falha na terceira tentativa leva a `revisao_manual`. O intervalo entre tentativas é fixo e configurável por `WORKER_REAGENDAMENTO_SEGUNDOS`, com padrão de 5 minutos.
+- API da IA fora do ar ou timeout, inclusive na repetição imediata: o ticket continua `pendente` e é reagendado enquanto houver tentativas disponíveis. Uma falha na terceira tentativa leva a `revisao_manual`. A primeira nova tentativa vem em 30 segundos, por `WORKER_PRIMEIRO_REAGENDAMENTO_SEGUNDOS`, e as seguintes em 5 minutos, por `WORKER_REAGENDAMENTO_SEGUNDOS`.
 - Toda chamada à IA fica registrada, com sucesso ou erro, inclusive a repetição imediata. O contador de tentativas do ticket avança uma vez por reserva.
 - O worker reserva o ticket em uma transação curta, com `FOR UPDATE SKIP LOCKED`, incrementando `tentativas` e adiando `proxima_tentativa_em` em 5 minutos. A chamada à IA acontece fora da transação. Se o worker cair, a tentativa conta. Ao vencer a reserva, o ticket pendente pode ser reservado novamente se tiver tentativas disponíveis. Se já consumiu as 3 tentativas, vai para `revisao_manual` sem nova chamada à IA.
 - O tempo total para chamar a IA e repetir, se necessário, é configurável por `IA_TIMEOUT_TOTAL_SEGUNDOS` e tem padrão de 60 segundos. Valide que o total é menor que os 5 minutos da reserva. Limite cada chamada para que as duas caibam no prazo total.
