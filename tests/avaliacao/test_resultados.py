@@ -155,3 +155,14 @@ def test_cria_a_pasta_do_registro_quando_preciso(tmp_path):
     registro.anotar(resultado("M001"))
 
     assert registro.caminho.exists()
+
+
+def test_prompt_2_legado_nao_pula_prompt_3(registro):
+    antigo = resultado("M001")
+    novo = resultado("M001")
+    novo = Resultado(**{**novo.__dict__, "versao_prompt": "3"})
+    registro.anotar(antigo)
+    assert classificados(registro.ler(), antigo.modelo, "3") == set()
+    registro.anotar(novo)
+    assert classificados(registro.ler(), antigo.modelo, "3") == {"M001"}
+    assert len(list(vigentes(registro.ler()))) == 2

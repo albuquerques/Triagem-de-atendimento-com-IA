@@ -9,7 +9,7 @@ from avaliacao.resultados import Registro
 
 
 def rodar(capsys, *argumentos) -> tuple[int, str, str]:
-    codigo = principal(list(argumentos))
+    codigo = principal([*argumentos, "--versao-prompt", "2"])
     capturado = capsys.readouterr()
     return codigo, capturado.out, capturado.err
 
@@ -210,3 +210,65 @@ def test_registro_corrompido_para_o_comando(capsys, conjunto_completo, tmp_path)
 
     assert codigo == RECUSA
     assert "Linha 1" in erros
+
+
+def test_relatorio_recusa_artigos_esperados_com_ids_diferentes(
+    capsys, conjunto_completo, tmp_path
+):
+    from datetime import UTC, datetime
+
+    from avaliacao.resultados import Resultado
+
+    registro = Registro(tmp_path / "prompt3.jsonl")
+    registro.anotar(
+        Resultado("gemini-3.8-flash", "M001", datetime.now(UTC), 0.1, versao_prompt="3")
+    )
+    esperados = tmp_path / "esperados.csv"
+    esperados.write_text(
+        "id,artigos_esperados\nM001,cobranca-duplicada\nM999,outra\n", encoding="utf-8"
+    )
+    codigo = principal(
+        [
+            "--mensagens",
+            str(conjunto_completo),
+            "--resultados",
+            str(registro.caminho),
+            "--artigos-esperados",
+            str(esperados),
+            "--so-relatorio",
+        ]
+    )
+    saida = capsys.readouterr()
+    assert codigo == RECUSA
+    assert "Não foi possível montar o relatório" in saida.err
+    assert "M999" in saida.err
+    assert "M002" in saida.err
+
+
+def test_cli_soma_cota_do_outro_arquivo_no_mesmo_dia(
+    capsys, conjunto_completo, tmp_path, monkeypatch
+):
+    from datetime import UTC, datetime
+
+    from avaliacao.resultados import Resultado
+
+    atual = tmp_path / "prompt2.jsonl"
+    outro = Registro(tmp_path / "prompt3.jsonl")
+    for numero in range(20):
+        outro.anotar(
+            Resultado(
+                "gemini-3.8-flash",
+                f"M{numero + 1:03d}",
+                datetime.now(UTC),
+                0.1,
+                versao_prompt="3",
+            )
+        )
+    monkeypatch.setattr(comando, "REGISTRO_ENSAIO", atual)
+    monkeypatch.setattr(comando, "REGISTRO_ENSAIO_PROMPT_3", outro.caminho)
+    codigo, saida, _ = rodar(
+        capsys, "--mensagens", str(conjunto_completo), "--cliente", "falso"
+    )
+    assert codigo == 0
+    assert "cota do dia esgotada" in saida
+    assert not [r for r in Registro(atual).ler() if r.modelo == "gemini-3.8-flash"]

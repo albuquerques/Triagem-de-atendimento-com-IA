@@ -1,8 +1,9 @@
 """Cliente de IA determinístico para testes e desenvolvimento local."""
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
+from app.conhecimento.busca import ArtigoEncontrado
 from app.formatos import Categoria, Prioridade
 from app.ia.contrato import APIIndisponivel, ClassificacaoIA, RespostaInvalida
 
@@ -23,8 +24,16 @@ class ClienteIAFalso:
     ) -> None:
         self._respostas = deque(respostas)
 
-    def classificar(self, mensagem: str, *, timeout_segundos: float) -> ClassificacaoIA:
+    def classificar(
+        self,
+        mensagem: str,
+        *,
+        timeout_segundos: float,
+        artigos: Sequence[ArtigoEncontrado] = (),
+    ) -> ClassificacaoIA:
         resposta = self._respostas.popleft() if self._respostas else RESPOSTA_PADRAO
         if isinstance(resposta, Exception):
             raise resposta
-        return resposta
+        return resposta.model_copy(
+            update={"artigos_usados": [artigos[0].id] if artigos else []}
+        )

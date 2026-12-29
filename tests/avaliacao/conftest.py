@@ -112,10 +112,12 @@ class ClienteComTokens:
         self._tokens = tokens
         self.ultimo_uso_tokens = None
 
-    def classificar(self, mensagem: str, *, timeout_segundos: float):
+    def classificar(self, mensagem: str, *, timeout_segundos: float, artigos=()):
         entrada, saida, total = self._tokens
         self.ultimo_uso_tokens = _Uso(entrada, saida, total)
-        return self._falso.classificar(mensagem, timeout_segundos=timeout_segundos)
+        return self._falso.classificar(
+            mensagem, timeout_segundos=timeout_segundos, artigos=artigos
+        )
 
 
 class _Uso:

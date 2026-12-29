@@ -1,9 +1,11 @@
 """Interface síncrona para classificar mensagens."""
 
+from collections.abc import Sequence
 from typing import Annotated, Protocol
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.conhecimento.busca import ArtigoEncontrado
 from app.formatos import Categoria, Prioridade
 
 TextoObrigatorio = Annotated[
@@ -11,13 +13,17 @@ TextoObrigatorio = Annotated[
 ]
 
 
-class ConteudoClassificacao(BaseModel):
+class ConteudoClassificacaoV2(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     categoria: Categoria
     prioridade: Prioridade
     assunto: TextoObrigatorio
     resposta_sugerida: TextoObrigatorio
+
+
+class ConteudoClassificacao(ConteudoClassificacaoV2):
+    artigos_usados: list[int] = Field(default_factory=list)
 
 
 class ClassificacaoIA(ConteudoClassificacao):
@@ -39,5 +45,9 @@ class TempoLimiteIA(APIIndisponivel):
 
 class ClienteIA(Protocol):
     def classificar(
-        self, mensagem: str, *, timeout_segundos: float
+        self,
+        mensagem: str,
+        *,
+        timeout_segundos: float,
+        artigos: Sequence[ArtigoEncontrado] = (),
     ) -> ClassificacaoIA: ...

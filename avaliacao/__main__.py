@@ -13,6 +13,17 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from sqlalchemy.orm import Session
+
+from app.db.conexao import criar_engine
+from avaliacao.busca import (
+    CAMINHO_ESPERADOS,
+    buscar_com_chaves,
+    conferir_esperados,
+    medir_busca,
+    medir_busca_registrada,
+    medir_uso,
+)
 from avaliacao.execucao import TIMEOUT_PADRAO_SEGUNDOS, executar
 from avaliacao.exemplos import (
     CAMINHO_PADRAO,
@@ -22,12 +33,18 @@ from avaliacao.exemplos import (
 )
 from avaliacao.metricas import calcular
 from avaliacao.modelos import MODELOS, POR_IDENTIFICADOR, ModeloAvaliado, criar_cliente
-from avaliacao.relatorio import montar_relatorio, montar_resumo_da_execucao
+from avaliacao.relatorio import (
+    formatar_acerto,
+    montar_relatorio,
+    montar_resumo_da_execucao,
+)
 from avaliacao.resultados import CAMINHO_PADRAO as REGISTRO_PADRAO
 from avaliacao.resultados import Registro, RegistroCorrompido
 
 RECUSA = 2
 REGISTRO_ENSAIO = REGISTRO_PADRAO.with_name("resultados-ensaio.jsonl")
+REGISTRO_ENSAIO_PROMPT_3 = REGISTRO_PADRAO.with_name("resultados-ensaio-prompt-3.jsonl")
+REGISTRO_PROMPT_3 = REGISTRO_PADRAO.with_name("resultados-prompt-3.jsonl")
 
 
 def _argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -60,6 +77,13 @@ def _argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Não chama nada; apenas relê o registro e mostra o comparativo.",
     )
+    analisador.add_argument(
+        "--so-busca",
+        action="store_true",
+        help="Mede somente a busca no PostgreSQL, sem IA.",
+    )
+    analisador.add_argument("--artigos-esperados", type=Path, default=CAMINHO_ESPERADOS)
+    analisador.add_argument("--versao-prompt", choices=("2", "3"), default="3")
     analisador.add_argument(
         "--limite",
         action="append",
@@ -125,16 +149,57 @@ def principal(argv: Sequence[str] | None = None) -> int:
         return _relatar_recusa(erro, erros)
 
     modelos = _aplicar_limites(opcoes.limite)
+    if opcoes.so_busca:
+        try:
+            esperados = conferir_esperados(exemplos, opcoes.artigos_esperados)
+            engine = criar_engine()
+            try:
+                with Session(engine) as sessao:
+                    medida, sem_regra = medir_busca(sessao, exemplos, esperados)
+            finally:
+                engine.dispose()
+        except (FileNotFoundError, KeyError, ValueError) as erro:
+            print(f"Não foi possível medir a busca: {erro}", file=erros)
+            return RECUSA
+        print(
+            f"Regras esperadas entre as 3: {formatar_acerto(medida)}. "
+            f"{sem_regra} mensagem(ns) sem regra aplicável.",
+            file=saida,
+        )
+        return 0
     caminho_resultados = opcoes.resultados
     if caminho_resultados is None:
         caminho_resultados = (
-            REGISTRO_ENSAIO if opcoes.cliente == "falso" else REGISTRO_PADRAO
+            (
+                REGISTRO_ENSAIO_PROMPT_3
+                if opcoes.versao_prompt == "3"
+                else REGISTRO_ENSAIO
+            )
+            if opcoes.cliente == "falso"
+            else (REGISTRO_PROMPT_3 if opcoes.versao_prompt == "3" else REGISTRO_PADRAO)
         )
     registro = Registro(caminho_resultados)
+    outro_registro = None
+    if opcoes.resultados is None:
+        if opcoes.cliente == "falso":
+            outro_caminho = (
+                REGISTRO_ENSAIO
+                if opcoes.versao_prompt == "3"
+                else REGISTRO_ENSAIO_PROMPT_3
+            )
+        else:
+            outro_caminho = (
+                REGISTRO_PADRAO if opcoes.versao_prompt == "3" else REGISTRO_PROMPT_3
+            )
+        outro_registro = Registro(outro_caminho)
 
     try:
+        historico_cota = outro_registro.ler() if outro_registro else []
         if not opcoes.so_relatorio:
-            construir = criar_cliente
+
+            def construir(modelo):
+                return criar_cliente(modelo, versao_prompt=opcoes.versao_prompt)
+
             espera = {}
             if opcoes.cliente == "falso":
                 from app.ia.falso import ClienteIAFalso
@@ -146,23 +211,66 @@ def principal(argv: Sequence[str] | None = None) -> int:
                 # provedor. Sem provedor, esperar só faria o ensaio demorar.
                 espera = {"dormir": lambda _segundos: None}
 
-            resumo = executar(
-                exemplos,
-                modelos,
-                registro,
-                construir=construir,
-                timeout=opcoes.timeout,
-                **espera,
-            )
+            engine = criar_engine() if opcoes.versao_prompt == "3" else None
+
+            def buscar(mensagem):
+                with Session(engine) as sessao:
+                    return buscar_com_chaves(sessao, mensagem)
+
+            try:
+                resumo = executar(
+                    exemplos,
+                    modelos,
+                    registro,
+                    construir=construir,
+                    timeout=opcoes.timeout,
+                    versao_prompt=opcoes.versao_prompt,
+                    buscar=buscar if engine is not None else None,
+                    historico_cota=historico_cota,
+                    **espera,
+                )
+            finally:
+                if engine is not None:
+                    engine.dispose()
             print(montar_resumo_da_execucao(resumo), file=saida)
 
-        gravados = registro.ler()
+        gravados = [*registro.ler(), *historico_cota]
     except RegistroCorrompido as erro:
         print(erro, file=erros)
         return RECUSA
 
-    medidas = calcular([modelo.identificador for modelo in modelos], exemplos, gravados)
-    print(montar_relatorio(medidas, modelos, len(exemplos)), file=saida)
+    try:
+        esperados = (
+            conferir_esperados(exemplos, opcoes.artigos_esperados)
+            if any(r.versao_prompt == "3" for r in gravados)
+            else None
+        )
+    except (FileNotFoundError, KeyError, ValueError) as erro:
+        print(f"Não foi possível montar o relatório: {erro}", file=erros)
+        return RECUSA
+    for versao in ("2", "3"):
+        medidas = calcular(
+            [m.identificador for m in modelos], exemplos, gravados, versao
+        )
+        print(
+            f"Prompt {versao}\n" + montar_relatorio(medidas, modelos, len(exemplos)),
+            file=saida,
+        )
+        if versao == "3" and esperados is not None:
+            for modelo in modelos:
+                busca = medir_busca_registrada(
+                    exemplos, esperados, gravados, modelo.identificador
+                )
+                uso = medir_uso(exemplos, esperados, gravados, modelo.identificador)
+                print(
+                    f"{modelo.nome}: regras esperadas entre as 3 "
+                    f"{busca.acertos}/{busca.total}",
+                    file=saida,
+                )
+                print(
+                    f"{modelo.nome}: regra usada certa {uso.acertos}/{uso.total}",
+                    file=saida,
+                )
     return 0
 
 

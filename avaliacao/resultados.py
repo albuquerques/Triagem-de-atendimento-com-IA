@@ -34,6 +34,9 @@ class Resultado:
     tokens_entrada: int | None = None
     tokens_saida: int | None = None
     tokens_total: int | None = None
+    versao_prompt: str = "2"
+    artigos_oferecidos: tuple[str, ...] = ()
+    artigos_usados: tuple[str, ...] = ()
 
     @property
     def classificou(self) -> bool:
@@ -51,6 +54,9 @@ class Resultado:
             "tokens_entrada": self.tokens_entrada,
             "tokens_saida": self.tokens_saida,
             "tokens_total": self.tokens_total,
+            "versao_prompt": self.versao_prompt,
+            "artigos_oferecidos": self.artigos_oferecidos,
+            "artigos_usados": self.artigos_usados,
         }
 
 
@@ -73,6 +79,9 @@ def _de_json(dados: dict[str, object]) -> Resultado:
         tokens_entrada=_inteiro(dados.get("tokens_entrada")),
         tokens_saida=_inteiro(dados.get("tokens_saida")),
         tokens_total=_inteiro(dados.get("tokens_total")),
+        versao_prompt=str(dados.get("versao_prompt", "2")),
+        artigos_oferecidos=tuple(dados.get("artigos_oferecidos") or ()),
+        artigos_usados=tuple(dados.get("artigos_usados") or ()),
     )
 
 
@@ -116,7 +125,9 @@ class Registro:
             aberto.flush()
 
 
-def classificados(resultados: Iterable[Resultado], modelo: str) -> set[str]:
+def classificados(
+    resultados: Iterable[Resultado], modelo: str, versao_prompt: str = "2"
+) -> set[str]:
     """Exemplos que o modelo já classificou, e que a retomada pode pular.
 
     Uma falha não entra: o exemplo volta para a fila da execução seguinte.
@@ -124,15 +135,17 @@ def classificados(resultados: Iterable[Resultado], modelo: str) -> set[str]:
     return {
         resultado.exemplo
         for resultado in resultados
-        if resultado.modelo == modelo and resultado.classificou
+        if resultado.modelo == modelo
+        and resultado.versao_prompt == versao_prompt
+        and resultado.classificou
     }
 
 
 def chamadas_no_dia(resultados: Iterable[Resultado], modelo: str, dia: date) -> int:
     """Chamadas que o modelo fez no dia, para respeitar a cota gratuita.
 
-    Conta também as que falharam, porque a cota é consumida ao chamar, não ao
-    receber uma resposta aproveitável.
+    Conta falhas e ambas as versões do prompt: a cota pertence ao modelo,
+    não ao arquivo de resultados nem à versão do prompt.
     """
     return sum(
         1
@@ -148,7 +161,9 @@ def vigentes(resultados: Iterable[Resultado]) -> Iterator[Resultado]:
     Um exemplo que falhou e foi refeito aparece duas vezes no arquivo; para as
     taxas de acerto vale a última tentativa, e não a falha já superada.
     """
-    ultimos: dict[tuple[str, str], Resultado] = {}
+    ultimos: dict[tuple[str, str, str], Resultado] = {}
     for resultado in resultados:
-        ultimos[(resultado.modelo, resultado.exemplo)] = resultado
+        ultimos[(resultado.modelo, resultado.versao_prompt, resultado.exemplo)] = (
+            resultado
+        )
     return iter(ultimos.values())

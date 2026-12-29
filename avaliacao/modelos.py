@@ -101,7 +101,7 @@ def _chave(variavel: str, provedor: str) -> str:
     return chave
 
 
-def criar_cliente(modelo: ModeloAvaliado) -> ClienteIA:
+def criar_cliente(modelo: ModeloAvaliado, versao_prompt: str = "3") -> ClienteIA:
     """Monta o cliente do modelo, importando o SDK só quando ele for usado.
 
     A importação preguiçosa deixa o restante do script, e os seus testes com o
@@ -111,7 +111,9 @@ def criar_cliente(modelo: ModeloAvaliado) -> ClienteIA:
         from app.ia.gemini import ClienteIAGemini
 
         return ClienteIAGemini(
-            modelo=modelo.identificador, chave_api=_chave("GEMINI_API_KEY", "Gemini")
+            modelo=modelo.identificador,
+            chave_api=_chave("GEMINI_API_KEY", "Gemini"),
+            versao_prompt=versao_prompt,
         )
 
     if modelo.provedor == "nvidia":
