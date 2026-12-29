@@ -6,7 +6,7 @@ Os limites de tamanho valem para a API e são espelhados pela tela em
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -341,6 +341,42 @@ class ContagensDoPainel(BaseModel):
     abertos: int
     revisao_manual: int
     resolvidos: int
+
+
+class TempoAteResolver(BaseModel):
+    mediana_segundos: int | None
+    tickets: int
+
+
+class VolumePorCategoria(BaseModel):
+    categoria: Categoria
+    tickets: int
+
+
+class VolumePorPrioridade(BaseModel):
+    prioridade: Prioridade
+    tickets: int
+
+
+class CorrigidosPelaEquipe(BaseModel):
+    tickets: int
+    classificados_pela_ia: int
+
+
+class IndicadoresDoPainel(BaseModel):
+    """Corpo de GET /api/indicadores, conforme docs/INDICADORES.md do PR #32."""
+
+    periodo_dias: Literal[7, 30, 90]
+    fuso: Literal["America/Fortaleza"]
+    inicio: datetime
+    fim: datetime
+    tickets_no_periodo: int
+    tempo_ate_resolver: TempoAteResolver
+    volume_por_categoria: list[VolumePorCategoria]
+    volume_por_prioridade: list[VolumePorPrioridade]
+    corrigidos_pela_equipe: CorrigidosPelaEquipe
+    pendentes: int
+    nao_classificados_pela_ia: int
 
 
 TituloDeArtigo = Annotated[

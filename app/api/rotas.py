@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import datetime
+from enum import IntEnum
 from typing import Annotated
 from uuid import UUID
 
@@ -23,6 +24,7 @@ from app.api.esquemas import (
     ArtigoEnviado,
     ContagensDoPainel,
     FiltrosDoPainel,
+    IndicadoresDoPainel,
     MensagemDaConversa,
     NovaClassificacao,
     NovaMensagem,
@@ -31,6 +33,7 @@ from app.api.esquemas import (
     TicketDaLista,
     TicketDetalhado,
 )
+from app.api.indicadores import calcular_indicadores
 from app.db.modelos import (
     Artigo,
     ArtigoDaClassificacao,
@@ -47,6 +50,13 @@ from app.formatos import (
 )
 
 roteador = APIRouter(prefix="/api")
+
+
+class PeriodoIndicadores(IntEnum):
+    SEMANA = 7
+    MES = 30
+    TRIMESTRE = 90
+
 
 TICKET_AUSENTE = "Ticket não encontrado."
 ARTIGO_AUSENTE = "Artigo não encontrado."
@@ -180,6 +190,15 @@ def contar_tickets(sessao: SessaoDaApi) -> ContagensDoPainel:
     três números juntos, inclusive os das visões que não estão abertas.
     """
     return contagens_do_painel(sessao)
+
+
+@roteador.get("/indicadores")
+def obter_indicadores(
+    sessao: SessaoDaApi,
+    periodo: Annotated[PeriodoIndicadores, Query()] = PeriodoIndicadores.MES,
+) -> IndicadoresDoPainel:
+    """Indicadores de atendimento no período, incluindo o dia de hoje."""
+    return calcular_indicadores(sessao, periodo.value)
 
 
 @roteador.get("/tickets/{ticket_id}")
