@@ -7,6 +7,12 @@ from enum import StrEnum
 # passa pela API e a do cliente é gravada pelo processo do Telegram.
 TEXTO_MAXIMO = 4096
 
+# Limites de um artigo da base de conhecimento. O título cabe em uma linha da
+# lista do painel; o conteúdo é o que vai dentro do prompt, e três artigos no
+# limite ainda deixam espaço para a mensagem do cliente.
+TITULO_DE_ARTIGO_MAXIMO = 120
+CONTEUDO_DE_ARTIGO_MAXIMO = 2000
+
 
 class Categoria(StrEnum):
     FINANCEIRO = "financeiro"

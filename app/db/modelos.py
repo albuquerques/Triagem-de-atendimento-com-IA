@@ -4,10 +4,13 @@ from datetime import datetime
 from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.formatos import (
+    CONTEUDO_DE_ARTIGO_MAXIMO,
     TEXTO_MAXIMO,
+    TITULO_DE_ARTIGO_MAXIMO,
     AutorMensagem,
     CanalTicket,
     Categoria,
@@ -15,6 +18,18 @@ from app.formatos import (
     OrigemClassificacao,
     Prioridade,
     StatusTicket,
+)
+
+# Configuração de busca textual do PostgreSQL usada pelos artigos. Em
+# `portuguese`, o banco já conhece as palavras vazias e os radicais do idioma.
+CONFIGURACAO_DE_BUSCA = "portuguese"
+
+# O título pesa mais que o conteúdo na ordenação: uma regra chamada “Reembolso
+# da assinatura” responde melhor a quem pede reembolso do que outra que apenas
+# cita a palavra no meio do texto. `A` e `B` são os pesos padrão do `ts_rank`.
+VETOR_DE_BUSCA = (
+    f"setweight(to_tsvector('{CONFIGURACAO_DE_BUSCA}', titulo), 'A')"
+    f" || setweight(to_tsvector('{CONFIGURACAO_DE_BUSCA}', conteudo), 'B')"
 )
 
 
@@ -251,3 +266,108 @@ class Mensagem(Base):
         sa.DateTime(timezone=True)
     )
     envio_erro: Mapped[str | None] = mapped_column(sa.Text)
+
+
+class Artigo(Base):
+    """Uma regra da empresa que a IA pode consultar para sugerir a resposta.
+
+    Não existe exclusão: um artigo sai de circulação com `ativo` em falso.
+    Apagar quebraria as classificações que o usaram, e quem tira uma regra do ar
+    hoje pode querer a redação dela de volta amanhã.
+
+    `chave` identifica as regras iniciais do arquivo versionado, para a carga
+    poder rodar de novo sem duplicar. Artigo criado pelo painel não tem chave.
+
+    `categoria` é opcional porque uma regra pode valer para mais de uma: o prazo
+    de reembolso aparece tanto em financeiro quanto em cancelamento.
+    """
+
+    __tablename__ = "artigos"
+    __table_args__ = (
+        sa.CheckConstraint(
+            _texto_curto("titulo", TITULO_DE_ARTIGO_MAXIMO), name="ck_artigos_titulo"
+        ),
+        sa.CheckConstraint(
+            _texto_curto("conteudo", CONTEUDO_DE_ARTIGO_MAXIMO),
+            name="ck_artigos_conteudo",
+        ),
+        sa.Index(
+            "ux_artigos_chave",
+            "chave",
+            unique=True,
+            postgresql_where=sa.text("chave IS NOT NULL"),
+        ),
+        # A busca só olha os artigos ativos, então o índice guarda só eles.
+        sa.Index(
+            "ix_artigos_busca",
+            "busca",
+            postgresql_using="gin",
+            postgresql_where=sa.text("ativo"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    chave: Mapped[str | None] = mapped_column(sa.Text)
+    titulo: Mapped[str] = mapped_column(sa.Text)
+    conteudo: Mapped[str] = mapped_column(sa.Text)
+    categoria: Mapped[Categoria | None] = mapped_column(
+        sa.Enum(
+            Categoria,
+            name="ck_artigos_categoria",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=list,
+        )
+    )
+    ativo: Mapped[bool] = mapped_column(server_default=sa.true())
+    criado_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    # O banco mantém o vetor junto da linha: a busca nunca precisa recalcular o
+    # texto de cada artigo, e uma edição pelo painel já atualiza o índice.
+    busca: Mapped[str] = mapped_column(
+        TSVECTOR, sa.Computed(VETOR_DE_BUSCA, persisted=True)
+    )
+
+
+class ArtigoDaClassificacao(Base):
+    """Uma regra que a IA usou para montar aquela classificação.
+
+    O título e o conteúdo são uma cópia do artigo no momento da classificação. A
+    resposta sugerida nasceu daquela redação, então mostrar o texto de hoje ao
+    lado de uma sugestão de antes contaria uma história falsa de por que a IA
+    respondeu aquilo. A cópia também sobrevive à desativação do artigo.
+
+    `artigo_id` continua gravado para o painel ligar a sugestão à regra atual.
+    """
+
+    __tablename__ = "classificacao_artigos"
+    __table_args__ = (
+        sa.CheckConstraint(
+            _texto_curto("titulo", TITULO_DE_ARTIGO_MAXIMO),
+            name="ck_classificacao_artigos_titulo",
+        ),
+        sa.CheckConstraint(
+            _texto_curto("conteudo", CONTEUDO_DE_ARTIGO_MAXIMO),
+            name="ck_classificacao_artigos_conteudo",
+        ),
+        # Uma regra entra uma vez por classificação: a IA pode repetir o mesmo id
+        # na resposta, e isso não é uma segunda regra.
+        sa.Index(
+            "ux_classificacao_artigos",
+            "classificacao_id",
+            "artigo_id",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    classificacao_id: Mapped[int] = mapped_column(
+        sa.BigInteger, sa.ForeignKey("classificacoes.id")
+    )
+    artigo_id: Mapped[int] = mapped_column(sa.BigInteger, sa.ForeignKey("artigos.id"))
+    titulo: Mapped[str] = mapped_column(sa.Text)
+    conteudo: Mapped[str] = mapped_column(sa.Text)
