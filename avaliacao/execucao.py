@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
+from app.conhecimento.busca import ArtigoEncontrado
 from app.ia.contrato import APIIndisponivel, ClienteIA, RespostaInvalida
 from avaliacao.exemplos import Exemplo
 from avaliacao.modelos import (
@@ -24,6 +25,7 @@ TIMEOUT_PADRAO_SEGUNDOS = 60.0
 # Depois de três falhas de API seguidas, insistir só gasta cota: normalmente é a
 # cota do dia que acabou, e o erro chega como indisponibilidade.
 MAXIMO_FALHAS_SEGUIDAS = 3
+BuscaParaAvaliacao = Callable[[str], tuple[list[ArtigoEncontrado], dict[int, str]]]
 
 
 @dataclass
@@ -73,6 +75,8 @@ def _chamar(
     modelo: ModeloAvaliado,
     timeout: float,
     agora: Callable[[], datetime],
+    versao_prompt: str = "2",
+    buscar: BuscaParaAvaliacao | None = None,
 ) -> Resultado:
     """Faz uma chamada e devolve o resultado, com erro em vez de exceção.
 
@@ -82,9 +86,12 @@ def _chamar(
     comeco = time.monotonic()
     erro: str | None = None
     classificacao = None
+    artigos, chaves = buscar(exemplo.mensagem) if buscar is not None else ([], {})
 
     try:
-        classificacao = cliente.classificar(exemplo.mensagem, timeout_segundos=timeout)
+        classificacao = cliente.classificar(
+            exemplo.mensagem, timeout_segundos=timeout, artigos=artigos
+        )
     except RespostaInvalida as falha:
         erro = f"resposta_invalida: {falha}"
     except APIIndisponivel as falha:
@@ -102,6 +109,13 @@ def _chamar(
         tokens_entrada=entrada,
         tokens_saida=saida,
         tokens_total=total,
+        versao_prompt=versao_prompt,
+        artigos_oferecidos=tuple(chaves[a.id] for a in artigos),
+        artigos_usados=tuple(
+            chaves[i] for i in classificacao.artigos_usados if i in chaves
+        )
+        if classificacao
+        else (),
     )
 
 
@@ -115,9 +129,11 @@ def _executar_modelo(
     dormir: Callable[[float], None],
     agora: Callable[[], datetime],
     hoje: date,
+    versao_prompt: str,
+    buscar: BuscaParaAvaliacao | None,
 ) -> ResumoDoModelo:
     resumo = ResumoDoModelo(modelo=modelo)
-    ja_feitos = classificados(registro.ler(), modelo.identificador)
+    ja_feitos = classificados(registro.ler(), modelo.identificador, versao_prompt)
     faltando = [exemplo for exemplo in exemplos if exemplo.id not in ja_feitos]
     resumo.pendentes = len(faltando)
 
@@ -125,7 +141,7 @@ def _executar_modelo(
         resumo.motivo_da_parada = "todos os exemplos já foram classificados"
         return resumo
 
-    gastas = chamadas_no_dia(registro.ler(), modelo.identificador, hoje)
+    gastas = chamadas_no_dia(registro.ler(), modelo.identificador, hoje, versao_prompt)
     disponiveis = modelo.chamadas_por_dia - gastas
     if disponiveis <= 0:
         resumo.motivo_da_parada = (
@@ -145,7 +161,9 @@ def _executar_modelo(
         if posicao and modelo.intervalo_segundos > 0:
             dormir(modelo.intervalo_segundos)
 
-        resultado = _chamar(cliente, exemplo, modelo, timeout, agora)
+        resultado = _chamar(
+            cliente, exemplo, modelo, timeout, agora, versao_prompt, buscar
+        )
         registro.anotar(resultado)
         resumo.chamadas += 1
 
@@ -182,6 +200,8 @@ def executar(
     timeout: float = TIMEOUT_PADRAO_SEGUNDOS,
     dormir: Callable[[float], None] = time.sleep,
     agora: Callable[[], datetime] = lambda: datetime.now(UTC),
+    versao_prompt: str = "2",
+    buscar: BuscaParaAvaliacao | None = None,
 ) -> ResumoDaExecucao:
     """Roda a rodada de hoje para cada modelo, na ordem informada."""
     hoje = agora().astimezone(UTC).date()
@@ -196,6 +216,8 @@ def executar(
                 dormir=dormir,
                 agora=agora,
                 hoje=hoje,
+                versao_prompt=versao_prompt,
+                buscar=buscar,
             )
             for modelo in modelos
         ]

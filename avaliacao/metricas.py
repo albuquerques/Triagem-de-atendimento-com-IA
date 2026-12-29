@@ -75,7 +75,10 @@ def _contar(pares: Iterable[tuple[bool, object]]) -> dict[object, Acerto]:
 
 
 def calcular_do_modelo(
-    modelo: str, exemplos: Sequence[Exemplo], resultados: Iterable[Resultado]
+    modelo: str,
+    exemplos: Sequence[Exemplo],
+    resultados: Iterable[Resultado],
+    versao_prompt: str = "2",
 ) -> MetricasDoModelo:
     """Resume um modelo a partir do último resultado de cada exemplo."""
     gabarito = {exemplo.id: exemplo for exemplo in exemplos}
@@ -84,7 +87,9 @@ def calcular_do_modelo(
     do_modelo = [
         resultado
         for resultado in vigentes(resultados)
-        if resultado.modelo == modelo and resultado.exemplo in gabarito
+        if resultado.modelo == modelo
+        and resultado.versao_prompt == versao_prompt
+        and resultado.exemplo in gabarito
     ]
 
     acertos_categoria = 0
@@ -144,8 +149,14 @@ def _ordenar(contagem: dict[object, Acerto], valores) -> dict:
 
 
 def calcular(
-    modelos: Sequence[str], exemplos: Sequence[Exemplo], resultados: Iterable[Resultado]
+    modelos: Sequence[str],
+    exemplos: Sequence[Exemplo],
+    resultados: Iterable[Resultado],
+    versao_prompt: str = "2",
 ) -> list[MetricasDoModelo]:
     """Resume cada modelo na ordem pedida, sobre os mesmos exemplos."""
     guardados = list(resultados)
-    return [calcular_do_modelo(modelo, exemplos, guardados) for modelo in modelos]
+    return [
+        calcular_do_modelo(modelo, exemplos, guardados, versao_prompt)
+        for modelo in modelos
+    ]

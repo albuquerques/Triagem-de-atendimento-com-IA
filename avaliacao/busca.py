@@ -1,0 +1,104 @@
+"""Medição local da busca e da regra realmente usada, sem chamada à IA."""
+
+import csv
+from collections.abc import Sequence
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.conhecimento.busca import ArtigoEncontrado, buscar_artigos
+from app.db.modelos import Artigo
+from avaliacao.exemplos import Exemplo
+from avaliacao.metricas import Acerto
+from avaliacao.resultados import Resultado, vigentes
+
+CAMINHO_ESPERADOS = Path(__file__).with_name("artigos_esperados.csv")
+
+
+def carregar_esperados(caminho: Path = CAMINHO_ESPERADOS) -> dict[str, set[str]]:
+    with caminho.open(encoding="utf-8", newline="") as aberto:
+        leitor = csv.DictReader(aberto)
+        if leitor.fieldnames != ["id", "artigos_esperados"]:
+            raise ValueError("Cabeçalho esperado: id,artigos_esperados")
+        linhas = {
+            linha["id"]: set(filter(None, linha["artigos_esperados"].split(";")))
+            for linha in leitor
+        }
+    return linhas
+
+
+def buscar_com_chaves(
+    sessao: Session, mensagem: str
+) -> tuple[list[ArtigoEncontrado], dict[int, str]]:
+    artigos = buscar_artigos(sessao, mensagem)
+    ids = [artigo.id for artigo in artigos]
+    chaves = dict(
+        sessao.execute(select(Artigo.id, Artigo.chave).where(Artigo.id.in_(ids))).all()
+    )
+    return artigos, {id_: chave or f"id:{id_}" for id_, chave in chaves.items()}
+
+
+def medir_busca(
+    sessao: Session, exemplos: Sequence[Exemplo], esperados: dict[str, set[str]]
+) -> tuple[Acerto, int]:
+    """Conta cada regra esperada encontrada entre as três e casos sem regra."""
+    acertos = total = sem_regra = 0
+    for exemplo in exemplos:
+        alvo = esperados[exemplo.id]
+        if not alvo:
+            sem_regra += 1
+            continue
+        artigos, chaves = buscar_com_chaves(sessao, exemplo.mensagem)
+        encontrados = {chaves[a.id] for a in artigos}
+        acertos += len(alvo & encontrados)
+        total += len(alvo)
+    return Acerto(acertos, total), sem_regra
+
+
+def medir_uso(
+    exemplos: Sequence[Exemplo],
+    esperados: dict[str, set[str]],
+    resultados: Sequence[Resultado],
+    modelo: str,
+    versao_prompt: str = "3",
+) -> Acerto:
+    """Uso correto exige regra aplicável; sem regra esperada, lista vazia."""
+    por_id = {
+        r.exemplo: r
+        for r in vigentes(resultados)
+        if r.modelo == modelo and r.versao_prompt == versao_prompt and r.classificou
+    }
+    acertos = total = 0
+    for exemplo in exemplos:
+        resultado = por_id.get(exemplo.id)
+        if resultado is None:
+            continue
+        alvo = esperados[exemplo.id]
+        usados = set(resultado.artigos_usados)
+        acertos += int(usados <= alvo and bool(usados) == bool(alvo))
+        total += 1
+    return Acerto(acertos, total)
+
+
+def medir_busca_registrada(
+    exemplos: Sequence[Exemplo],
+    esperados: dict[str, set[str]],
+    resultados: Sequence[Resultado],
+    modelo: str,
+) -> Acerto:
+    """Mede os três resultados guardados junto das chamadas do prompt 3."""
+    por_id = {
+        r.exemplo: r
+        for r in vigentes(resultados)
+        if r.modelo == modelo and r.versao_prompt == "3"
+    }
+    acertos = total = 0
+    for exemplo in exemplos:
+        resultado = por_id.get(exemplo.id)
+        if resultado is None:
+            continue
+        alvo = esperados[exemplo.id]
+        acertos += len(alvo & set(resultado.artigos_oferecidos))
+        total += len(alvo)
+    return Acerto(acertos, total)

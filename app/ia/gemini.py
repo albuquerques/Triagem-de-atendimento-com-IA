@@ -10,14 +10,21 @@ from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
 
+from app.conhecimento.busca import ArtigoEncontrado
 from app.ia.contrato import (
     APIIndisponivel,
     ClassificacaoIA,
     ConteudoClassificacao,
+    ConteudoClassificacaoV2,
     RespostaInvalida,
     TempoLimiteIA,
 )
-from app.ia.prompt import PROMPT_CLASSIFICACAO, VERSAO_PROMPT
+from app.ia.prompt import (
+    PROMPT_CLASSIFICACAO,
+    PROMPT_CLASSIFICACAO_V2,
+    VERSAO_PROMPT,
+    montar_entrada,
+)
 
 
 @dataclass(frozen=True)
@@ -29,23 +36,34 @@ class UsoTokens:
 
 
 class ClienteIAGemini:
-    def __init__(self, *, modelo: str, chave_api: str) -> None:
+    def __init__(
+        self, *, modelo: str, chave_api: str, versao_prompt: str = VERSAO_PROMPT
+    ) -> None:
         self._chave_api = chave_api.strip()
         if not self._chave_api:
             raise ValueError(
                 "Defina GEMINI_API_KEY no ambiente do worker para usar Gemini."
             )
         self._modelo = modelo
+        if versao_prompt not in ("2", "3"):
+            raise ValueError("Versão de prompt desconhecida.")
+        self._versao_prompt = versao_prompt
         # Disponível após cada chamada do cliente síncrono, inclusive JSON inválido.
         self.ultimo_uso_tokens: UsoTokens | None = None
 
-    def classificar(self, mensagem: str, *, timeout_segundos: float) -> ClassificacaoIA:
+    def classificar(
+        self,
+        mensagem: str,
+        *,
+        timeout_segundos: float,
+        artigos: list[ArtigoEncontrado] = (),
+    ) -> ClassificacaoIA:
         self.ultimo_uso_tokens = None
         if timeout_segundos <= 0:
             raise TempoLimiteIA("Prazo esgotado antes de chamar o Gemini.")
 
         try:
-            resposta = asyncio.run(self._gerar(mensagem, timeout_segundos))
+            resposta = asyncio.run(self._gerar(mensagem, timeout_segundos, artigos))
         except (TimeoutError, httpx.TimeoutException):
             raise TempoLimiteIA("A chamada ao Gemini excedeu o prazo.") from None
         except errors.APIError as erro:
@@ -72,18 +90,25 @@ class ClienteIAGemini:
                 types.FinishReason.STOP,
             ):
                 raise RespostaInvalida("O Gemini não concluiu a classificação.")
-            conteudo = ConteudoClassificacao.model_validate_json(resposta.text or "")
+            schema = (
+                ConteudoClassificacao
+                if self._versao_prompt == "3"
+                else ConteudoClassificacaoV2
+            )
+            conteudo = schema.model_validate_json(resposta.text or "")
         except ValidationError:
             raise RespostaInvalida(
                 "O Gemini não retornou uma classificação válida."
             ) from None
 
         return ClassificacaoIA(
-            **conteudo.model_dump(), modelo=self._modelo, versao_prompt=VERSAO_PROMPT
+            **conteudo.model_dump(),
+            modelo=self._modelo,
+            versao_prompt=self._versao_prompt,
         )
 
     async def _gerar(
-        self, mensagem: str, timeout_segundos: float
+        self, mensagem: str, timeout_segundos: float, artigos: list[ArtigoEncontrado]
     ) -> types.GenerateContentResponse:
         # O timeout externo inclui a requisição inteira. O do SDK é em milissegundos.
         async with asyncio.timeout(timeout_segundos):
@@ -99,11 +124,23 @@ class ClienteIAGemini:
                 async with sdk.aio as cliente:
                     return await cliente.models.generate_content(
                         model=self._modelo,
-                        contents=mensagem,
+                        contents=(
+                            montar_entrada(mensagem, artigos)
+                            if self._versao_prompt == "3"
+                            else mensagem
+                        ),
                         config=types.GenerateContentConfig(
-                            system_instruction=PROMPT_CLASSIFICACAO,
+                            system_instruction=(
+                                PROMPT_CLASSIFICACAO
+                                if self._versao_prompt == "3"
+                                else PROMPT_CLASSIFICACAO_V2
+                            ),
                             response_mime_type="application/json",
-                            response_json_schema=ConteudoClassificacao.model_json_schema(),
+                            response_json_schema=(
+                                ConteudoClassificacao
+                                if self._versao_prompt == "3"
+                                else ConteudoClassificacaoV2
+                            ).model_json_schema(),
                             automatic_function_calling=types.AutomaticFunctionCallingConfig(
                                 disable=True
                             ),

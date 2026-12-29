@@ -1,5 +1,6 @@
 """Classificação e conclusão de uma reserva da fila."""
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -9,7 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import MAXIMO_TENTATIVAS, Configuracao
-from app.db.modelos import Classificacao, TentativaIA, Ticket
+from app.conhecimento.busca import ArtigoEncontrado, buscar_artigos
+from app.db.modelos import ArtigoDaClassificacao, Classificacao, TentativaIA, Ticket
 from app.formatos import OrigemClassificacao, StatusTicket
 from app.ia.contrato import (
     APIIndisponivel,
@@ -19,6 +21,8 @@ from app.ia.contrato import (
     TempoLimiteIA,
 )
 from app.worker.fila import ReservaTicket
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -44,6 +48,7 @@ def _chamar_ia(
     prazo_total: float,
     limite_chamada: float,
     intervalo: IntervaloChamadas,
+    artigos: list[ArtigoEncontrado],
 ) -> ClassificacaoIA:
     inicio = monotonic()
     timeout = min(limite_chamada, prazo_total - inicio)
@@ -55,7 +60,13 @@ def _chamar_ia(
     erro = None
     try:
         try:
-            resposta = cliente.classificar(reserva.mensagem, timeout_segundos=timeout)
+            # Clientes antigos do teste integrado aceitam só mensagem e timeout.
+            # Sem resultado da busca, o parâmetro opcional pode ser omitido.
+            resposta = cliente.classificar(
+                reserva.mensagem,
+                timeout_segundos=timeout,
+                **({"artigos": artigos} if artigos else {}),
+            )
         except RespostaInvalida as falha:
             if monotonic() >= inicio + timeout:
                 raise TempoLimiteIA(
@@ -92,6 +103,7 @@ def _concluir_reserva(
     reserva: ReservaTicket,
     status: StatusTicket,
     classificacao: ClassificacaoIA | None,
+    artigos: list[ArtigoEncontrado],
 ) -> None:
     with sessoes.begin() as sessao:
         ticket = sessao.get(Ticket, reserva.ticket_id, with_for_update=True)
@@ -114,13 +126,35 @@ def _concluir_reserva(
 
         ticket.status = status
         if classificacao is not None:
-            sessao.add(
-                Classificacao(
-                    ticket_id=ticket.id,
-                    origem=OrigemClassificacao.IA,
-                    **classificacao.model_dump(),
-                )
+            nova = Classificacao(
+                ticket_id=ticket.id,
+                origem=OrigemClassificacao.IA,
+                **classificacao.model_dump(exclude={"artigos_usados"}),
             )
+            sessao.add(nova)
+            sessao.flush()
+            oferecidos = {artigo.id: artigo for artigo in artigos}
+            usados = set()
+            for artigo_id in classificacao.artigos_usados:
+                if artigo_id not in oferecidos:
+                    logger.warning(
+                        "Ticket %s: regra não oferecida %s descartada",
+                        ticket.id,
+                        artigo_id,
+                    )
+                    continue
+                if artigo_id in usados:
+                    continue
+                usados.add(artigo_id)
+                artigo = oferecidos[artigo_id]
+                sessao.add(
+                    ArtigoDaClassificacao(
+                        classificacao_id=nova.id,
+                        artigo_id=artigo.id,
+                        titulo=artigo.titulo,
+                        conteudo=artigo.conteudo,
+                    )
+                )
         if status == StatusTicket.PENDENTE:
             ticket.proxima_tentativa_em = agora + timedelta(
                 seconds=configuracao.reagendamento_segundos(reserva.tentativa)
@@ -138,6 +172,8 @@ def processar_ticket(
 ) -> None:
     if intervalo is None:
         intervalo = IntervaloChamadas(configuracao.intervalo_entre_chamadas_segundos)
+    with sessoes() as sessao:
+        artigos = buscar_artigos(sessao, reserva.mensagem)
     prazo_total = monotonic() + configuracao.ia_timeout_total_segundos
     classificacao = None
     status = (
@@ -156,6 +192,7 @@ def processar_ticket(
                 prazo_total,
                 configuracao.ia_timeout_chamada_segundos,
                 intervalo,
+                artigos,
             )
         except RespostaInvalida:
             continue
@@ -167,4 +204,4 @@ def processar_ticket(
     else:
         status = StatusTicket.REVISAO_MANUAL
 
-    _concluir_reserva(sessoes, configuracao, reserva, status, classificacao)
+    _concluir_reserva(sessoes, configuracao, reserva, status, classificacao, artigos)

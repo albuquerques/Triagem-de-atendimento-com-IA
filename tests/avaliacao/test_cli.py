@@ -9,7 +9,7 @@ from avaliacao.resultados import Registro
 
 
 def rodar(capsys, *argumentos) -> tuple[int, str, str]:
-    codigo = principal(list(argumentos))
+    codigo = principal([*argumentos, "--versao-prompt", "2"])
     capturado = capsys.readouterr()
     return codigo, capturado.out, capturado.err
 
