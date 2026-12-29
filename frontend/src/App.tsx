@@ -12,6 +12,7 @@ import { PaginaDoArtigo } from "@/paginas/artigo"
 import { BaseDeConhecimento } from "@/paginas/base-de-conhecimento"
 import { Detalhe } from "@/paginas/detalhe"
 import { FormularioPublico } from "@/paginas/formulario-publico"
+import { PaginaDeIndicadores } from "@/paginas/indicadores"
 import { NaoEncontrada } from "@/paginas/nao-encontrada"
 import { Painel } from "@/paginas/painel"
 
@@ -24,6 +25,7 @@ export const ROTAS = createRoutesFromElements(
     <Route path="/painel/base" element={<BaseDeConhecimento />} />
     <Route path="/painel/base/novo" element={<PaginaDoArtigo />} />
     <Route path="/painel/base/:id" element={<PaginaDoArtigo />} />
+    <Route path="/painel/indicadores" element={<PaginaDeIndicadores />} />
     <Route path="/painel/:id" element={<Detalhe />} />
     <Route path="*" element={<NaoEncontrada />} />
   </>

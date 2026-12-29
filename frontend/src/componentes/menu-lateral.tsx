@@ -1,13 +1,14 @@
-/** Menu do painel: as três visões de tickets, com a contagem de cada uma, e a
- * base de conhecimento.
+/** Menu do painel: as três visões de tickets, com a contagem de cada uma, a
+ * base de conhecimento e os indicadores.
  *
  * Fica sobre o fundo cinza, fora do cartão branco: é a moldura do painel, não
  * conteúdo dele. Em telas estreitas vira uma barra no topo que rola na
  * horizontal, porque 236px de coluna não cabem ao lado da lista.
  *
- * A base de conhecimento fica separada das visões por uma divisória: as três
- * primeiras são recortes da mesma fila de tickets, e a base é outro assunto, as
- * regras que a IA consulta. Sem a divisória, pareceria uma quarta fila.
+ * A base de conhecimento e os indicadores ficam separados das visões por uma
+ * divisória: as três primeiras são recortes da mesma fila de tickets, e os dois
+ * de baixo são outro assunto, as regras que a IA consulta e a leitura sobre a
+ * fila. Sem a divisória, pareceriam mais filas.
  *
  * Não usa o `sidebar` do shadcn/ui: são poucos itens fixos e nenhum estado de
  * abrir e fechar, então o componente instalado traria muito mais do que o
@@ -16,6 +17,7 @@
 
 import {
   BookOpen,
+  ChartColumn,
   Inbox,
   CircleCheck,
   ExternalLink,
@@ -33,11 +35,13 @@ import {
   type Visao,
 } from "@/api/painel"
 import { ENDERECO_DA_BASE } from "@/api/artigos"
+import { ENDERECO_DOS_INDICADORES } from "@/api/indicadores"
 import { Marca } from "@/componentes/marca"
 
-/** Em que seção do painel a tela está: a fila de tickets ou a base de
- * conhecimento. É o que decide qual item do menu aparece como o atual. */
-export type SecaoDoMenu = "tickets" | "base"
+/** Em que seção do painel a tela está: a fila de tickets, a base de
+ * conhecimento ou os indicadores. É o que decide qual item do menu aparece como
+ * o atual. */
+export type SecaoDoMenu = "tickets" | "base" | "indicadores"
 
 const ICONES: Record<Visao, typeof Inbox> = {
   abertos: Inbox,
@@ -175,16 +179,25 @@ export function MenuLateral({
         )
       })}
 
-      {/* A base de conhecimento não é uma quarta fila de tickets, então uma
-          divisória a separa: uma linha à esquerda na barra do celular, que rola
-          na horizontal, e uma linha acima na coluna do computador. */}
-      <span className="flex flex-none items-center border-l border-border pl-1 menu:mt-2 menu:w-full menu:border-t menu:border-l-0 menu:pt-2 menu:pl-0">
+      {/* A base de conhecimento e os indicadores não são mais filas de
+          tickets, então uma divisória os separa: uma linha à esquerda na barra
+          do celular, que rola na horizontal, e uma linha acima na coluna do
+          computador. Os indicadores vêm abaixo da base porque leem o que as
+          duas telas de cima produzem. */}
+      <span className="flex flex-none items-center gap-1 border-l border-border pl-1 menu:mt-2 menu:w-full menu:flex-col menu:items-stretch menu:gap-0.5 menu:border-t menu:border-l-0 menu:pt-2 menu:pl-0">
         <Item
           para={ENDERECO_DA_BASE}
           icone={BookOpen}
           rotulo="Base de conhecimento"
           atual={secao === "base"}
           referencia={secao === "base" ? ativa : undefined}
+        />
+        <Item
+          para={ENDERECO_DOS_INDICADORES}
+          icone={ChartColumn}
+          rotulo="Indicadores"
+          atual={secao === "indicadores"}
+          referencia={secao === "indicadores" ? ativa : undefined}
         />
       </span>
 

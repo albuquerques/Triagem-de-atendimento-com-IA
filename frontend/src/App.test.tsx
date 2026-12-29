@@ -2,6 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { RouterProvider, createMemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { INDICADORES_DO_CONTRATO } from "@/testes/indicadores-falsos"
+
 import { ROTAS } from "./App"
 
 const TICKET = {
@@ -36,6 +38,11 @@ function servirApi() {
         return Response.json({ abertos: 0, revisao_manual: 0, resolvidos: 0 })
       }
       if (url.startsWith("/api/tickets/")) return Response.json(TICKET)
+      // A rota dos indicadores é da T26 e corre em paralelo: aqui ela é falsa,
+      // no formato do contrato.
+      if (url.startsWith("/api/indicadores")) {
+        return Response.json(INDICADORES_DO_CONTRATO)
+      }
       return Response.json([])
     })
   )
@@ -108,6 +115,15 @@ describe("rotas das telas", () => {
     ).toBeInTheDocument()
   })
 
+  it("abre os indicadores, e não o ticket “indicadores”", async () => {
+    servirApi()
+    abrir("/painel/indicadores")
+
+    expect(
+      await screen.findByRole("heading", { name: "Indicadores", level: 1 })
+    ).toBeInTheDocument()
+  })
+
   it("mostra a página não encontrada em um endereço desconhecido", () => {
     servirApi()
     abrir("/inexistente")
@@ -135,6 +151,19 @@ describe("marca do sistema", () => {
 
     abrir("/")
     expect(screen.getByText("Encaminha")).toBeInTheDocument()
+  })
+
+  it("leva aos indicadores pelo menu, logo abaixo da base de conhecimento", async () => {
+    servirApi()
+    abrir("/painel")
+
+    const secoes = screen.getAllByRole("link", {
+      name: /^(Base de conhecimento|Indicadores)/,
+    })
+    expect(secoes.map((item) => item.getAttribute("href"))).toEqual([
+      "/painel/base",
+      "/painel/indicadores",
+    ])
   })
 
   it("marca a visão atual no menu", async () => {
