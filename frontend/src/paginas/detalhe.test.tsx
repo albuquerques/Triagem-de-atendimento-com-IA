@@ -479,13 +479,29 @@ describe("caixa de resposta", () => {
     expect(screen.queryByText("Sugestão da IA")).toBeNull()
   })
 
-  it("sem sugestão, a caixa fica vazia e sem a faixa", async () => {
+  it("no ticket pendente, a caixa diz que a IA ainda está analisando", async () => {
     servir(pendente())
     abrir()
     await aguardarDetalhe()
 
     expect(screen.queryByText("Sugestão da IA")).toBeNull()
     expect(caixaDeResposta()).toHaveValue("")
+    expect(caixaDeResposta()).toHaveAttribute(
+      "placeholder",
+      "A IA ainda está analisando. Você já pode responder."
+    )
+  })
+
+  it("com a análise terminada e sem sugestão, a caixa diz que não há", async () => {
+    servir(
+      ticket({
+        classificacao: { ...ticket().classificacao!, resposta_sugerida: null },
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.queryByText("Sugestão da IA")).toBeNull()
     expect(caixaDeResposta()).toHaveAttribute(
       "placeholder",
       "Sem sugestão da IA. Escreva a resposta."
@@ -1168,6 +1184,26 @@ describe("envio da resposta pelo Telegram", () => {
       await screen.findByText("Escreva a resposta antes de enviar.")
     ).toBeInTheDocument()
     expect(postagens(servico.chamadas)).toHaveLength(0)
+  })
+
+  it("depois de enviar, a faixa da sugestão sai junto com o texto", async () => {
+    const usuario = userEvent.setup()
+    servirTelegram(noTelegram())
+    abrir()
+    await aguardarDetalhe()
+    expect(screen.getByText("Sugestão da IA")).toBeInTheDocument()
+    expect(caixaDeResposta()).toHaveValue(SUGESTAO)
+
+    await usuario.click(botaoDeEnvio())
+
+    await waitFor(() => expect(caixaDeResposta()).toHaveValue(""))
+    // A faixa anuncia uma sugestão que está na caixa; com a caixa vazia, ela
+    // anunciaria um texto que o atendente não tem mais diante de si.
+    expect(screen.queryByText("Sugestão da IA")).toBeNull()
+    expect(caixaDeResposta()).toHaveAttribute(
+      "placeholder",
+      "Escreva a resposta."
+    )
   })
 
   it("a sugestão preenche a caixa só antes da primeira resposta do atendente", async () => {

@@ -17,6 +17,9 @@ class Configuracao(BaseModel):
     ia_modelo: TextoObrigatorio = "gemini-3.5-flash-lite"
     ia_intervalo_minimo_segundos: IntervaloSegundos | None = None
     worker_intervalo_consulta_segundos: PositiveInt = 2
+    # A primeira nova tentativa vem logo porque a maior parte das falhas da IA
+    # é curta, e no Telegram o cliente está do outro lado esperando.
+    worker_primeiro_reagendamento_segundos: PositiveInt = 30
     worker_reagendamento_segundos: PositiveInt = 300
     ia_timeout_total_segundos: int = Field(
         default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS
@@ -31,6 +34,17 @@ class Configuracao(BaseModel):
     @property
     def ia_timeout_chamada_segundos(self) -> float:
         return self.ia_timeout_total_segundos / 2
+
+    def reagendamento_segundos(self, tentativa: int) -> int:
+        """Quanto esperar depois da tentativa informada, que é contada a partir de 1.
+
+        A primeira espera pouco: o Telegram é uma conversa, e a maior parte das
+        falhas da IA passa em segundos. Da segunda em diante vale o intervalo
+        cheio, porque a essa altura a indisponibilidade já não parece passageira.
+        """
+        if tentativa <= 1:
+            return self.worker_primeiro_reagendamento_segundos
+        return self.worker_reagendamento_segundos
 
 
 def ler_configuracao() -> Configuracao:

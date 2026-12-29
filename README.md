@@ -76,6 +76,12 @@ automática e mandam o ticket para revisão manual. É melhor um humano decidir 
 que gastar cota repetindo uma chamada que já falhou — e o atendente vê, no
 painel, exatamente o que ficou parado.
 
+**A primeira nova tentativa vem logo.** Depois da primeira falha da IA o ticket
+volta à fila em 30 segundos; da segunda em diante, em 5 minutos. A maior parte
+das falhas passa em segundos, e no Telegram há alguém do outro lado esperando
+uma resposta. Os dois intervalos ficam em
+`WORKER_PRIMEIRO_REAGENDAMENTO_SEGUNDOS` e `WORKER_REAGENDAMENTO_SEGUNDOS`.
+
 **A correção humana não é sobrescrita.** O worker só grava a classificação se a
 reserva ainda estiver vigente e o ticket continuar pendente. Se o atendente
 classificou à mão enquanto a chamada acontecia, a resposta da IA que chega
