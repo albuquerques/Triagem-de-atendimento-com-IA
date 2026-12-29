@@ -392,7 +392,8 @@ uma branch e um PR.
   conhecimento, como carregar as regras iniciais e como mantê-las pelo painel.
   As decisões da versão ficam registradas em [DECISOES.md](DECISOES.md).
 - **Estado** — entregue no PR #28 e mesclada na `main` em `67755f7`, junto com
-  os PRs #26 e #27. A rodada do prompt 3 na IA real segue pendente com Ricardo.
+  os PRs #26 e #27. A rodada do prompt 3 na IA real **foi feita** por Ricardo em
+  29 de dezembro de 2026 e está registrada abaixo.
 
   Sete testes de ponta a ponta em `tests/integracao/test_base_de_conhecimento.py`,
   sobre as 13 regras do arquivo versionado, com API, worker e Telegram em
@@ -423,6 +424,14 @@ uma branch e um PR.
   Os números foram reconferidos aqui contra o arquivo da rodada e batem com os
   que Ricardo apurou por fora. O relatório da ferramenta usa denominador 50, o
   total de exemplos rotulados; as tabelas do README usam 49, as respondidas.
+
+  **O que a rodada não pegou.** Um teste manual depois dela mostrou o prompt 3
+  respondendo "Atualmente não oferecemos desconto específico para estudantes
+  universitários" a uma pergunta sobre desconto de estudante. Nenhuma regra da
+  base diz isso: a IA tratou a falta de regra como um "não", e a negativa chega
+  ao cliente como política oficial. A medição por categoria e prioridade não
+  tinha como mostrar isso, porque a classificação estava certa. Tratado na T29,
+  com a versão 4 do prompt.
 
   O README ganhou a seção da base de conhecimento, com o que ela é, o comando
   da carga inicial e a manutenção pelo painel, mais dois prints novos

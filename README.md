@@ -302,14 +302,22 @@ regras da empresa. Respondeu 49 das 50.
 As duas rodadas deixaram uma mensagem sem resposta, mas não a mesma: o prompt 2
 não respondeu a M004, de prioridade média, e o prompt 3 não respondeu a M043,
 de prioridade alta. Por isso a linha da prioridade alta tem denominador
-diferente nas duas colunas — nenhuma urgência real passou despercebida em
-nenhuma das duas.
+diferente nas duas colunas.
+
+**Entre as mensagens respondidas**, nenhuma das duas rodadas deixou passar uma
+urgência real. Mas no prompt 3 a mensagem que ficou sem resposta, a M043, era
+justamente de prioridade alta: ela não entra na conta de 13/13 porque não houve
+classificação nenhuma, e na prática seria uma urgência sem triagem até alguém
+olhar o ticket. Uma falha de chamada em mensagem urgente custa o mesmo que um
+erro de prioridade.
 
 **Empate na classificação.** A diferença é de uma mensagem em cada medida, o
 que está dentro do ruído de 50 exemplos: a base de conhecimento não melhorou
 nem piorou a triagem. **O prompt 3 fica assim mesmo**, porque o que ele entrega
-é outra coisa — a resposta sugerida passa a sair das regras da empresa em vez
-de prazo e política inventados, e isso não aparece em acerto de categoria.
+é outra coisa — a resposta sugerida passa a citar as regras da empresa quando
+existe regra aplicável, e isso não aparece em acerto de categoria. Mas ele
+**não resolveu o problema da política inventada**, pelo motivo que a próxima
+seção mostra.
 
 O preço é o tamanho do prompt: 1.081 tokens por mensagem contra 378, quase o
 triplo, porque as regras vão junto.
@@ -317,6 +325,38 @@ triplo, porque as regras vão junto.
 **Custo estimado:** cerca de US$ 9 por mês para 500 mensagens por dia, contra
 US$ 5 do prompt 2, aos mesmos preços de US$ 0,30 por milhão de tokens de
 entrada e US$ 2,50 por milhão de saída.
+
+#### O que a medição não pegou: a falta de regra virando "não"
+
+A avaliação acima mede categoria, prioridade e quais regras foram usadas. Um
+teste manual depois da rodada mostrou um defeito que nenhuma dessas medidas
+enxerga.
+
+Perguntado **"Vocês têm desconto para estudante universitário?"**, o prompt 3
+respondeu:
+
+> Atualmente não oferecemos desconto específico para estudantes universitários.
+
+**Nenhuma regra da base diz isso.** Não há regra sobre desconto de estudante —
+nem a favor, nem contra. A IA tratou a *ausência* de regra como um **não**, e a
+negativa chega ao cliente com a cara de política oficial da empresa.
+
+É o mesmo problema que o prompt 3 foi escrito para resolver, entrando por outra
+porta. O prompt diz que prazo, valor e política só podem vir das regras
+oferecidas, e a IA cumpriu isso ao pé da letra: não inventou um percentual de
+desconto. Só que "a empresa não tem esse desconto" também é uma afirmação sobre
+a política da empresa, e essa ela inventou.
+
+O erro é pior que um prazo errado, porque parece certo: não há número suspeito
+no texto, a frase é educada e plausível, e quem atende só descobre se souber de
+cor que a base não cobre o assunto. Um cliente que receberia "vou confirmar
+isso para você" recebe uma recusa.
+
+Nenhuma das 50 mensagens da avaliação pergunta algo que a base não cobre de
+forma a provocar esse padrão, e a medição por categoria e prioridade não teria
+como mostrá-lo de todo jeito: a classificação estava certa. **A versão 4 do
+prompt trata disso**, e a medição dela é por leitura humana das respostas, não
+por acerto de rótulo.
 
 #### Os 15 erros de regra
 
@@ -412,9 +452,13 @@ não cada regra: uma mensagem que esperava duas e achou uma conta como acerto.
 
 **A avaliação não mede a qualidade do texto da resposta.** Ela compara
 categoria, prioridade e quais regras foram usadas — nada disso diz se a
-sugestão que chega ao cliente está bem escrita ou é útil. Como é justamente aí
-que o prompt 3 deveria ganhar do 2, o empate nas tabelas acima não é a história
-toda, e também não é prova de que o prompt 3 cumpre o que promete.
+sugestão que chega ao cliente está bem escrita, é útil ou é verdadeira. Esse
+limite não é teórico: foi exatamente por ali que passou a resposta que
+[inventou uma negativa](#o-que-a-medição-não-pegou-a-falta-de-regra-virando-não)
+sobre desconto de estudante, com categoria e prioridade certas. Como é
+justamente no texto que o prompt 3 deveria ganhar do 2, o empate nas tabelas
+acima não é a história toda, e também não é prova de que o prompt 3 cumpre o
+que promete.
 
 **O prompt não foi ajustado nestas mesmas 50 mensagens**, e é por isso que os
 números valem alguma coisa. Em compensação, uma diferença de uma mensagem entre
