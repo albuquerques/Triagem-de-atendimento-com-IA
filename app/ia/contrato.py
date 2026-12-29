@@ -23,10 +23,12 @@ class ConteudoClassificacaoV2(BaseModel):
 
 
 class ConteudoClassificacao(ConteudoClassificacaoV2):
-    artigos_usados: list[int] = Field(default_factory=list)
+    artigos_usados: list[int]
 
 
 class ClassificacaoIA(ConteudoClassificacao):
+    # Respostas montadas localmente pelo cliente falso podem não usar regras.
+    artigos_usados: list[int] = Field(default_factory=list)
     modelo: TextoObrigatorio
     versao_prompt: TextoObrigatorio
 
