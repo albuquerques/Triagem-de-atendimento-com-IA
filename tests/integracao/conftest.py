@@ -10,6 +10,7 @@ não sabem quando o worker vai acordar, e um prazo frouxo é mais rápido na mé
 do que uma pausa curta que às vezes não basta.
 """
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -30,8 +31,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
+from app.conhecimento.regras import carregar_regras, ler_regras
 from app.db.conexao import criar_engine
-from app.db.modelos import Classificacao, Mensagem, TentativaIA, Ticket
+from app.db.modelos import Artigo, Classificacao, Mensagem, TentativaIA, Ticket
 from app.formatos import AutorMensagem, OrigemClassificacao, StatusTicket
 from tests.integracao.telegram_falso import TelegramFalso
 
@@ -50,13 +52,19 @@ ENCERRAMENTO_SEGUNDOS = 10.0
 
 MENSAGEM_PADRAO = "Minha assinatura foi cobrada duas vezes neste mês."
 # A limpeza entre os testes. `classificacao_artigos` aponta para
-# `classificacoes`, então precisa entrar junto: o PostgreSQL recusa truncar
-# uma tabela referenciada sem a que a referencia. `artigos` fica de fora de
-# propósito, porque a base de conhecimento é carregada uma vez por banco.
+# `classificacoes` e para `artigos`, então as três entram juntas: o PostgreSQL
+# recusa truncar uma tabela referenciada sem a que a referencia.
+#
+# `artigos` entra na limpeza para cada teste declarar as regras com que conta.
+# A base carregada uma vez por sessão seria mais barata, mas os testes da v1.2
+# desativam e editam regras, e uma regra desativada por um teste mudaria o que a
+# busca oferece ao teste seguinte. Recarregar as treze regras custa um punhado
+# de inserções, bem menos do que subir os processos.
 TABELAS = (
     "tickets",
     "classificacoes",
     "classificacao_artigos",
+    "artigos",
     "tentativas_ia",
     "mensagens",
 )
@@ -340,6 +348,21 @@ class WorkerDeTeste:
     processo: Popen
     chamadas: Path
     liberacao: Path
+    artigos: Path
+
+    def regras_entregues(self) -> list[list[str]]:
+        """Os títulos das regras que cada chamada à IA levou, na ordem das chamadas.
+
+        É o que o worker **entregou**, lido do processo dele, e não o que a API
+        mostra depois: só assim o teste separa a regra que chegou ao prompt da
+        regra que ficou gravada na classificação.
+        """
+        if not self.artigos.exists():
+            return []
+        return [
+            [artigo["titulo"] for artigo in json.loads(linha)["artigos"]]
+            for linha in self.artigos.read_text(encoding="utf-8").splitlines()
+        ]
 
     def chamadas_iniciadas(self) -> int:
         """Quantas chamadas à IA já começaram, inclusive a que está em pausa."""
@@ -374,6 +397,7 @@ def worker(ambiente, tmp_path):
         pasta.mkdir()
         chamadas = pasta / "chamadas.txt"
         liberacao = pasta / "liberar"
+        artigos = pasta / "artigos.jsonl"
         processo = Popen(
             [executable, str(WORKER_DE_TESTE)],
             cwd=RAIZ,
@@ -382,9 +406,10 @@ def worker(ambiente, tmp_path):
                 "T13_ROTEIRO": ",".join(roteiro),
                 "T13_CHAMADAS": str(chamadas),
                 "T13_LIBERAR": str(liberacao),
+                "T23_ARTIGOS": str(artigos),
             },
         )
-        worker_iniciado = WorkerDeTeste(processo, chamadas, liberacao)
+        worker_iniciado = WorkerDeTeste(processo, chamadas, liberacao, artigos)
         iniciados.append(worker_iniciado)
         return worker_iniciado
 
@@ -518,5 +543,52 @@ def falas_do_cliente(banco):
                     .order_by(Mensagem.id)
                 )
             )
+
+    return ler
+
+
+@dataclass(frozen=True)
+class BaseDeConhecimento:
+    """As regras iniciais já no banco, pelo mesmo caminho de uma instalação.
+
+    A carga é a de `python -m app.carregar_regras`, com o arquivo versionado de
+    verdade: as regras com que a suíte conta são as que o projeto entrega, não um
+    texto escrito para o teste passar.
+    """
+
+    sessoes: sessionmaker[Session]
+    id_por_chave: dict[str, int]
+
+    def id(self, chave: str) -> int:
+        return self.id_por_chave[chave]
+
+    def texto(self, chave: str) -> tuple[str, str]:
+        """O título e o conteúdo que a regra tem agora no banco."""
+        with self.sessoes() as sessao:
+            artigo = sessao.get(Artigo, self.id(chave))
+            return artigo.titulo, artigo.conteudo
+
+
+@pytest.fixture
+def base_de_conhecimento(banco) -> BaseDeConhecimento:
+    """Carrega as regras iniciais no banco já limpo deste teste."""
+    sessoes = sessionmaker(banco)
+    with sessoes.begin() as sessao:
+        carregar_regras(sessao, ler_regras())
+    with sessoes() as sessao:
+        id_por_chave = {
+            chave: id_
+            for id_, chave in sessao.execute(select(Artigo.id, Artigo.chave)).all()
+        }
+    return BaseDeConhecimento(sessoes, id_por_chave)
+
+
+@pytest.fixture
+def regras_do_detalhe(cliente):
+    """As regras que a classificação vigente do ticket usou, lidas pela API."""
+
+    def ler(ticket_id: int) -> list[dict]:
+        detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+        return detalhe["classificacao"]["regras"]
 
     return ler
