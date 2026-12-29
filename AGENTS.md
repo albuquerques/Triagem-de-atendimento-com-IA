@@ -30,6 +30,19 @@ Na v1.2, a divisão é esta: T20 com o terminal 1 em `app/db/`, `app/conheciment
 
 A T20 fica só com o terminal 1. Depois que Ricardo aprovar o merge dela, o terminal 1 coordena a versão pelo Maestri: a T21 e a T22 correm ao mesmo tempo, cada uma em um `git worktree` e em uma branch próprios, criados a partir da `main` já com a T20. O terminal 1 revisa as duas entregas e faz a T23. Mudança em `app/db/` ou em `app/api/` passa pelo terminal 1, que também pode editar todos os caminhos da versão para integrar as entregas.
 
+Na v1.3, a divisão é esta: T25 com o terminal 1 em `docs/`, sem código; T26
+com o terminal 3 em `app/api/indicadores.py`, `app/api/rotas.py`,
+`app/api/esquemas.py`, `tests/api/` e `tests/avaliacao/`; T27 com o terminal 2
+em `frontend/`; e T28 com o terminal 1 em `tests/integracao/`, `README.md` e
+`docs/`. A T26 é a exceção em que o terminal 3 edita `app/api/`, porque a rota
+é só a leitura das consultas que ele escreve; mudança em `app/db/` continua
+passando pelo terminal 1, e a v1.3 não tem migração.
+
+A T25 fica só com o terminal 1 e sai primeiro, porque a T26 e a T27 implementam
+as duas pontas da mesma conta. Depois que Ricardo aprovar o merge dela, a T26 e
+a T27 correm ao mesmo tempo, cada uma em um `git worktree` e em uma branch
+próprios. O terminal 1 revisa as duas entregas e faz a T28.
+
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 
 Na T05A, o terminal 2 também pode editar `Dockerfile`, `.dockerignore`, `.gitignore`, `compose.yaml`, `.env.example` e `.github/workflows/ci.yml` para integrar o frontend. A autorização para esses arquivos vale apenas para a T05A.

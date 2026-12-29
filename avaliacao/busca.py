@@ -4,16 +4,56 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.conhecimento.busca import ArtigoEncontrado, buscar_artigos
 from app.db.modelos import Artigo
-from avaliacao.exemplos import Exemplo
+from avaliacao.exemplos import Exemplo, ProblemaNoConjunto
 from avaliacao.metricas import Acerto
 from avaliacao.resultados import Resultado, vigentes
 
 CAMINHO_ESPERADOS = Path(__file__).with_name("artigos_esperados.csv")
+
+
+def conferir_base_pronta(sessao: Session, esperados: dict[str, set[str]]) -> None:
+    """Impede uma rodada do prompt 3 sem as regras ativas do gabarito."""
+    if not inspect(sessao.connection()).has_table("artigos"):
+        raise ProblemaNoConjunto(
+            "A tabela `artigos` não existe. Aplique as migrações e execute "
+            "`python -m app.carregar_regras`."
+        )
+
+    exigidas = set().union(*esperados.values())
+    encontradas = dict(
+        sessao.execute(
+            select(Artigo.chave, Artigo.ativo).where(Artigo.chave.in_(exigidas))
+        ).all()
+    )
+    ausentes = sorted(exigidas - encontradas.keys())
+    inativas = sorted(chave for chave, ativa in encontradas.items() if not ativa)
+    pendencias = []
+    if ausentes:
+        descricao = (
+            f"Falta a regra {ausentes[0]}"
+            if len(ausentes) == 1
+            else f"Faltam {len(ausentes)} regras: {', '.join(ausentes)}"
+        )
+        pendencias.append(
+            f"{descricao} na tabela `artigos`. Execute `python -m app.carregar_regras`."
+        )
+    if inativas:
+        descricao = (
+            f"A regra {inativas[0]} existe, mas está desativada"
+            if len(inativas) == 1
+            else f"As regras {', '.join(inativas)} existem, mas estão desativadas"
+        )
+        orientacao = "reativá-la" if len(inativas) == 1 else "reativá-las"
+        pendencias.append(
+            f"{descricao}; é preciso {orientacao} na Base de conhecimento do painel."
+        )
+    if pendencias:
+        raise ProblemaNoConjunto(" ".join(pendencias))
 
 
 def carregar_esperados(caminho: Path = CAMINHO_ESPERADOS) -> dict[str, set[str]]:

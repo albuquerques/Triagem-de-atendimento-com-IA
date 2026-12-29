@@ -421,10 +421,90 @@ uma branch e um PR.
   (`docs/demo/base-de-conhecimento.png` e `docs/demo/detalhe-regras.png`),
   gerados pelos dados de exemplo.
 
-## v1.3 · Indicadores
+## v1.3 · Indicadores (etapa 7)
 
-Planejada para depois da v1.2. Números de atendimento no painel: volume por
-categoria e prioridade, tempo até a resolução e quanto a IA acertou.
+Números de atendimento no painel: tempo até resolver, volume por categoria e
+por prioridade, e com que frequência a equipe mudou o que a IA propôs.
+
+O contrato da rota e as definições estão em [INDICADORES.md](INDICADORES.md),
+escritos antes do código: a T26 e a T27 implementam as duas pontas da mesma
+conta, e um rótulo que discorde do número faz o indicador enganar quem lê.
+
+Os três indicadores saem de colunas que já existem — `tickets.criado_em`,
+`tickets.resolvido_em`, `classificacoes.categoria`, `.prioridade` e `.origem`.
+**Nenhuma migração de dados nesta versão.**
+
+Fora do escopo: nada por atendente (não existe coluna de usuário e o login só
+chega na v1.4), exportação e comparação entre períodos.
+
+A T25 fica só com o terminal 1 e sai primeiro. Depois que Ricardo aprovar o
+merge dela, a T26 e a T27 correm ao mesmo tempo, cada uma em um `git worktree`
+e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
+
+### T25 · Contrato dos indicadores (em revisão)
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — v1.2 na `main`. Sai sozinha, antes da T26 e da T27.
+- **Arquivos** — `docs/`. Sem código.
+- **Critério de pronto** — `docs/INDICADORES.md` traz o contrato de
+  `GET /api/indicadores`, o corpo da resposta campo a campo, e as definições de
+  período, fuso, classificação vigente, tempo até resolver, corrigidos pela
+  equipe e não classificados pela IA, cada uma com o motivo da escolha. As
+  decisões da versão ficam em [DECISOES.md](DECISOES.md).
+
+### T26 · Consultas, rota e testes
+
+- **Terminal responsável** — 3 (Codex)
+- **Dependências** — T25 aprovada e integrada na `main`. Corre em paralelo com
+  a T27. Não adicionar dependências.
+- **Arquivos** — `app/api/indicadores.py` (módulo novo), `app/api/rotas.py`,
+  `app/api/esquemas.py`, `tests/api/` e `tests/avaliacao/`.
+- **Critério de pronto** — `GET /api/indicadores?periodo=7|30|90` responde o
+  corpo de [INDICADORES.md](INDICADORES.md), com o padrão 30 e 422 para valor
+  fora dos três. Os testes cobrem, no mínimo: ticket reaberto e resolvido de
+  novo contando uma vez só; período sem ticket nenhum respondendo 200 com
+  mediana nula e as listas completas em zero; a virada do dia no fuso
+  `America/Fortaleza`, com um ticket das 22h ficando no dia certo; várias
+  classificações da IA no mesmo ticket, valendo a imediatamente anterior à
+  correção; várias correções no mesmo ticket contando uma vez; e a correção que
+  mudou só a resposta sugerida **não** contando. Índice novo só se o
+  `EXPLAIN (ANALYZE, BUFFERS)` com volume grande mostrar ganho, e o plano fica
+  registrado no PR.
+- **Ajuste a incluir nesta tarefa** — isolar o registro de ensaio do prompt 3
+  em `tests/avaliacao/test_cli.py`. Hoje
+  `test_ensaio_padrao_nao_altera_resultados_reais` troca `REGISTRO_PADRAO` e
+  `REGISTRO_ENSAIO`, mas não `REGISTRO_ENSAIO_PROMPT_3`; como o prompt 3 é o
+  padrão, quem roda `python -m avaliacao --cliente falso` localmente deixa
+  `avaliacao/resultados-ensaio-prompt-3.jsonl` no worktree e o teste passa a
+  falhar. Troque os três registros no teste.
+
+### T27 · Página de indicadores
+
+- **Terminal responsável** — 2 (Claude Code)
+- **Dependências** — T25 aprovada e integrada na `main`. Corre em paralelo com
+  a T26, lendo o contrato de [INDICADORES.md](INDICADORES.md) enquanto a rota
+  não existe. Não adicionar dependências.
+- **Arquivos** — `frontend/`.
+- **Critério de pronto** — a página `/painel/indicadores` entra no menu, logo
+  abaixo de "Base de conhecimento", no visual atual do painel. Mostra o tempo
+  até resolver com a quantidade de tickets, os dois volumes em **barras
+  horizontais simples, sem biblioteca de gráficos**, os corrigidos pela equipe
+  como "9 de 54" e os não classificados pela IA em número separado. O seletor
+  de período oferece 7, 30 e 90 dias e a tela diz em que fuso está contando. O
+  rótulo é **"Corrigidos pela equipe"**, nunca "acerto da IA". Os três estados
+  — carregando, vazio e erro — são distintos entre si, e o vazio não se
+  confunde com falha. Funciona no celular. Leia o guia visual antes de editar
+  `frontend/`: [VISUAL.md](VISUAL.md).
+
+### T28 · Integração, README e print
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T26 e T27, as duas revisadas pelo terminal 1.
+- **Arquivos** — `tests/integracao/`, `README.md` e `docs/`.
+- **Critério de pronto** — um teste de ponta a ponta cria tickets com
+  resolução, correção e reabertura, e confere que a tela e a rota contam a
+  mesma coisa. O README ganha a seção dos indicadores, com o print da página e
+  a ressalva da reabertura. As decisões ficam em [DECISOES.md](DECISOES.md).
 
 ## v1.4 · Login e publicação
 
