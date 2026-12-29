@@ -56,6 +56,7 @@ function ticket(
       assunto: "Cobrança em duplicidade",
       resposta_sugerida: "Vamos verificar a cobrança.",
       criado_em: "2026-12-01T12:05:00Z",
+      regras: [],
     },
     ...mudancas,
   }

@@ -24,6 +24,20 @@ export const ROTULOS_DE_ORIGEM: Record<Origem, string> = {
   manual: "Classificado manualmente",
 }
 
+/** Uma regra da empresa que a classificação usou, no texto da época.
+ *
+ * `titulo` e `conteudo` são a cópia gravada junto da classificação, não a
+ * redação de hoje: a resposta sugerida nasceu daquele texto, e mostrar o texto
+ * atual ao lado de uma sugestão de antes contaria uma história falsa de por que
+ * a IA respondeu aquilo. `artigo_id` liga a regra ao artigo atual, para a tela
+ * levar quem atende até ele.
+ */
+export type RegraUsada = {
+  artigo_id: number
+  titulo: string
+  conteudo: string
+}
+
 export type ClassificacaoVigente = {
   origem: Origem
   categoria: Categoria
@@ -32,6 +46,9 @@ export type ClassificacaoVigente = {
   /** Nulo quando a classificação não trouxe resposta: a tela diz que não há. */
   resposta_sugerida: string | null
   criado_em: string
+  /** Vazia quando a classificação não usou regra da empresa, o que é o caso de
+   * toda classificação manual e de toda anterior à base de conhecimento. */
+  regras: RegraUsada[]
 }
 
 export const AUTORES = ["cliente", "atendente", "sistema"] as const
