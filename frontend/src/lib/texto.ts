@@ -17,3 +17,17 @@ export function contarCaracteres(texto: string): number {
 export function textoEnviado(valor: string): string {
   return valor.trim()
 }
+
+/** Forma de comparação das buscas feitas sobre a lista já carregada, no painel
+ * e na base de conhecimento.
+ *
+ * Compara sem acento e sem caixa, porque quem digita "duplicidade" espera achar
+ * "Duplicidade" e quem digita "Julia" espera achar "Júlia".
+ */
+export function normalizarBusca(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim()
+}

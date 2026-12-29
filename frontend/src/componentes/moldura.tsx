@@ -11,7 +11,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 
 import { buscarContagens, type Contagens, type Filtros } from "@/api/painel"
-import { MenuLateral } from "@/componentes/menu-lateral"
+import { MenuLateral, type SecaoDoMenu } from "@/componentes/menu-lateral"
 
 export function useContagens(versao: number): Contagens | null {
   const [contagens, setContagens] = useState<Contagens | null>(null)
@@ -41,15 +41,19 @@ export function useContagens(versao: number): Contagens | null {
 export function Moldura({
   filtros,
   contagens,
+  secao,
   children,
 }: {
   filtros: Filtros
   contagens: Contagens | null
+  /** Qual item do menu fica marcado. As telas da base passam "base"; as de
+   * ticket deixam o padrão. */
+  secao?: SecaoDoMenu
   children: ReactNode
 }) {
   return (
     <div className="flex min-h-dvh flex-col menu:h-dvh menu:flex-row">
-      <MenuLateral filtros={filtros} contagens={contagens} />
+      <MenuLateral filtros={filtros} contagens={contagens} secao={secao} />
       <main className="flex min-w-0 flex-1 flex-col px-2 pb-2 menu:overflow-hidden menu:py-3 menu:pr-3 menu:pl-0">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] border border-border bg-card shadow-[0_1px_2px_oklch(0.2_0.02_264/0.05),0_4px_16px_oklch(0.2_0.02_264/0.035)]">
           {children}

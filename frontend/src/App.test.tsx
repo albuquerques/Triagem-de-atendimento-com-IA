@@ -79,6 +79,33 @@ describe("rotas das telas", () => {
     expect(await screen.findByText("Ticket 42")).toBeInTheDocument()
   })
 
+  it("abre a base de conhecimento, e não o ticket “base”", async () => {
+    servirApi()
+    abrir("/painel/base")
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Base de conhecimento",
+        level: 1,
+      })
+    ).toBeInTheDocument()
+  })
+
+  it("abre o formulário da regra nova e o da regra existente", async () => {
+    servirApi()
+    abrir("/painel/base/novo")
+    expect(
+      screen.getByRole("heading", { name: "Nova regra", level: 1 })
+    ).toBeInTheDocument()
+
+    cleanup()
+
+    abrir("/painel/base/4")
+    expect(
+      screen.getByRole("heading", { name: "Editar regra", level: 1 })
+    ).toBeInTheDocument()
+  })
+
   it("mostra a página não encontrada em um endereço desconhecido", () => {
     servirApi()
     abrir("/inexistente")

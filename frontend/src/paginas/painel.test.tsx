@@ -133,14 +133,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe("menu das visões", () => {
+describe("menu do painel", () => {
   it("mostra as três visões com a contagem de cada uma", async () => {
     servir([])
     abrir()
     await aguardarLista()
 
     const menu = within(
-      screen.getByRole("navigation", { name: "Visões do painel" })
+      screen.getByRole("navigation", { name: "Seções do painel" })
     )
     // As contagens chegam em uma segunda viagem, depois dos rótulos.
     expect(await menu.findByText("3")).toBeInTheDocument()
@@ -162,6 +162,16 @@ describe("menu das visões", () => {
       "aria-current",
       "page"
     )
+  })
+
+  it("mostra a base de conhecimento separada das filas de tickets", async () => {
+    servir([])
+    abrir()
+    await aguardarLista()
+
+    const link = screen.getByRole("link", { name: "Base de conhecimento" })
+    expect(link).toHaveAttribute("href", "/painel/base")
+    expect(link).not.toHaveAttribute("aria-current")
   })
 
   it("leva ao formulário público em outra aba", async () => {
