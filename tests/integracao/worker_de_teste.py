@@ -20,7 +20,7 @@ Esgotado o roteiro, as chamadas seguintes têm sucesso. Cada chamada é anotada 
 
 import logging
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from os import environ
 from pathlib import Path
 from signal import SIGINT, SIGTERM, signal
@@ -29,6 +29,7 @@ from time import monotonic, sleep
 from sqlalchemy.orm import sessionmaker
 
 from app.config import ler_configuracao
+from app.conhecimento.busca import ArtigoEncontrado
 from app.db.conexao import criar_engine
 from app.ia.contrato import APIIndisponivel, ClassificacaoIA, RespostaInvalida
 from app.ia.falso import RESPOSTA_PADRAO, ClienteIAFalso
@@ -73,11 +74,19 @@ class ClienteComRoteiro:
         self._liberar = liberar
         self._espera_maxima = espera_maxima
 
-    def classificar(self, mensagem: str, *, timeout_segundos: float) -> ClassificacaoIA:
+    def classificar(
+        self,
+        mensagem: str,
+        *,
+        timeout_segundos: float,
+        artigos: Sequence[ArtigoEncontrado] = (),
+    ) -> ClassificacaoIA:
         acao = self._acoes.popleft() if self._acoes else "sucesso"
         self._anotar(acao)
         self._pausar(acao)
-        return self._falso.classificar(mensagem, timeout_segundos=timeout_segundos)
+        return self._falso.classificar(
+            mensagem, timeout_segundos=timeout_segundos, artigos=artigos
+        )
 
     def _anotar(self, acao: str) -> None:
         """Registra o começo da chamada antes de qualquer pausa."""

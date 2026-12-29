@@ -60,12 +60,10 @@ def _chamar_ia(
     erro = None
     try:
         try:
-            # Clientes antigos do teste integrado aceitam só mensagem e timeout.
-            # Sem resultado da busca, o parâmetro opcional pode ser omitido.
             resposta = cliente.classificar(
                 reserva.mensagem,
                 timeout_segundos=timeout,
-                **({"artigos": artigos} if artigos else {}),
+                artigos=artigos,
             )
         except RespostaInvalida as falha:
             if monotonic() >= inicio + timeout:

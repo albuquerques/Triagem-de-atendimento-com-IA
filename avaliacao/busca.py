@@ -59,7 +59,7 @@ def buscar_com_chaves(
 def medir_busca(
     sessao: Session, exemplos: Sequence[Exemplo], esperados: dict[str, set[str]]
 ) -> tuple[Acerto, int]:
-    """Conta cada regra esperada encontrada entre as três e casos sem regra."""
+    """Conta mensagens com ao menos uma regra esperada entre as três."""
     acertos = total = sem_regra = 0
     for exemplo in exemplos:
         alvo = esperados[exemplo.id]
@@ -68,8 +68,8 @@ def medir_busca(
             continue
         artigos, chaves = buscar_com_chaves(sessao, exemplo.mensagem)
         encontrados = {chaves[a.id] for a in artigos}
-        acertos += len(alvo & encontrados)
-        total += len(alvo)
+        acertos += int(bool(alvo & encontrados))
+        total += 1
     return Acerto(acertos, total), sem_regra
 
 
@@ -116,6 +116,7 @@ def medir_busca_registrada(
         if resultado is None:
             continue
         alvo = esperados[exemplo.id]
-        acertos += len(alvo & set(resultado.artigos_oferecidos))
-        total += len(alvo)
+        if alvo:
+            acertos += int(bool(alvo & set(resultado.artigos_oferecidos)))
+            total += 1
     return Acerto(acertos, total)

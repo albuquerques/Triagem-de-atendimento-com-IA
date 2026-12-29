@@ -162,7 +162,7 @@ def principal(argv: Sequence[str] | None = None) -> int:
             print(f"Não foi possível medir a busca: {erro}", file=erros)
             return RECUSA
         print(
-            f"Regras esperadas entre as 3: {formatar_acerto(medida)}. "
+            f"Mensagens com regra esperada entre as 3: {formatar_acerto(medida)}. "
             f"{sem_regra} mensagem(ns) sem regra aplicável.",
             file=saida,
         )
@@ -263,7 +263,7 @@ def principal(argv: Sequence[str] | None = None) -> int:
                 )
                 uso = medir_uso(exemplos, esperados, gravados, modelo.identificador)
                 print(
-                    f"{modelo.nome}: regras esperadas entre as 3 "
+                    f"{modelo.nome}: mensagens com regra esperada entre as 3 "
                     f"{busca.acertos}/{busca.total}",
                     file=saida,
                 )

@@ -21,6 +21,7 @@ CLASSIFICACAO = {
     "assunto": "Cobrança duplicada",
     "resposta_sugerida": "Vamos verificar a cobrança.",
 }
+CLASSIFICACAO_V3 = {**CLASSIFICACAO, "artigos_usados": []}
 METADADOS = {
     "promptTokenCount": 40,
     "candidatesTokenCount": 20,
@@ -90,7 +91,7 @@ def test_env_seleciona_cliente_e_modelo(monkeypatch, transporte_falso):
         criar_cliente_ia(configuracao)
 
     monkeypatch.setenv("GEMINI_API_KEY", CHAVE_FICTICIA)
-    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO)))
+    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO_V3)))
     cliente = criar_cliente_ia(configuracao)
     resultado = cliente.classificar(MENSAGEM, timeout_segundos=2)
 
@@ -102,7 +103,7 @@ def test_env_seleciona_cliente_e_modelo(monkeypatch, transporte_falso):
 
 
 def test_classifica_com_schema_estruturado_e_registra_tokens(cliente, transporte_falso):
-    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO)))
+    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO_V3)))
 
     classificacao = cliente.classificar(MENSAGEM, timeout_segundos=2.5)
 
@@ -123,20 +124,32 @@ def test_classifica_com_schema_estruturado_e_registra_tokens(cliente, transporte
     assert corpo["systemInstruction"]["parts"][0]["text"] == PROMPT_CLASSIFICACAO
     config = corpo["generationConfig"]
     assert config["responseMimeType"] == "application/json"
-    assert set(config["responseJsonSchema"]["required"]) == set(CLASSIFICACAO)
+    assert set(config["responseJsonSchema"]["required"]) == set(CLASSIFICACAO_V3)
+
+
+def test_prompt_3_exige_artigos_usados_mesmo_sem_regra(cliente, transporte_falso):
+    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO)))
+
+    with pytest.raises(RespostaInvalida):
+        cliente.classificar(MENSAGEM, timeout_segundos=2)
+
+    corpo = json.loads(requisicoes[0].content)
+    assert (
+        "artigos_usados" in corpo["generationConfig"]["responseJsonSchema"]["required"]
+    )
 
 
 @pytest.mark.parametrize(
     "resposta",
     [
         resposta_gemini("JSON inválido"),
-        resposta_gemini(json.dumps({**CLASSIFICACAO, "prioridade": "urgente"})),
-        resposta_gemini(json.dumps({**CLASSIFICACAO, "assunto": "   "})),
+        resposta_gemini(json.dumps({**CLASSIFICACAO_V3, "prioridade": "urgente"})),
+        resposta_gemini(json.dumps({**CLASSIFICACAO_V3, "assunto": "   "})),
         resposta_gemini(
-            json.dumps({**CLASSIFICACAO, "modelo": "informado pelo cliente"})
+            json.dumps({**CLASSIFICACAO_V3, "modelo": "informado pelo cliente"})
         ),
         resposta_gemini(
-            json.dumps(CLASSIFICACAO),
+            json.dumps(CLASSIFICACAO_V3),
             finishReason="CONTINUATION",
             continuationToken="dDEy",
         ),
@@ -168,7 +181,7 @@ def test_mapeia_erro_http_sem_repetir_ou_expor_detalhes(
     cliente, transporte_falso, codigo, status, erro
 ):
     requisicoes = transporte_falso(
-        resposta_gemini(json.dumps(CLASSIFICACAO)),
+        resposta_gemini(json.dumps(CLASSIFICACAO_V3)),
         httpx.Response(
             codigo,
             json={
