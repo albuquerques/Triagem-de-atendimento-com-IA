@@ -145,7 +145,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. As classificações e as respostas dos prints são de exemplo e seguem as regras de prioridade do briefing e do prompt. Falta só o vídeo, que fica com Ricardo e foi remarcado para a v1.5.
 - **Critério de pronto** — prints mostram o formulário, o painel e o detalhe do ticket. O vídeo curto mostra o envio, a classificação pelo worker e uma correção manual. Os exemplos usam dados fictícios e os links do README abrem os artefatos.
 
-## v1.1 · Canal Telegram (etapa 5)
+## v1.1 · Canal Telegram (etapa 5, concluída)
 
 O cliente escreve ao bot e o ticket nasce com o canal de origem. O atendente lê a
 conversa no detalhe, revisa a resposta e envia pelo painel. O envio fica
@@ -156,6 +156,11 @@ A v1.1 tem três processos: API, worker e o processo do Telegram. Só o processo
 Telegram conhece `TELEGRAM_BOT_TOKEN` e só ele fala com a API do bot. A API
 nunca chama o Telegram: ela grava a mensagem como pendente de envio, e o
 processo do Telegram a envia depois.
+
+A v1.1 foi concluída em 28 de dezembro de 2026, com as quatro tarefas revisadas,
+aprovadas por Ricardo e integradas na `main` pelos PRs #16 a #20. Ricardo testou
+o canal com o Telegram real: recebimento, junção das mensagens, classificação e
+envio funcionaram, e os três ajustes que o teste apontou entraram no PR #19.
 
 A T16 fica só com o terminal 1. Depois que Ricardo aprovar o merge dela, o
 terminal 1 coordena a versão pelo Maestri: a T17 vai para o terminal 3 e a T18
