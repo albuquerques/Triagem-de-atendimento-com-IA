@@ -9,10 +9,20 @@ const TICKET = {
   nome: "Ana Souza",
   email: "ana@exemplo.com",
   mensagem: "Minha fatura veio com valor errado.",
+  canal: "formulario",
   status: "pendente",
   criado_em: "2026-12-01T12:00:00Z",
   resolvido_em: null,
   classificacao: null,
+  conversa: [
+    {
+      id: 1,
+      autor: "cliente",
+      texto: "Minha fatura veio com valor errado.",
+      criado_em: "2026-12-01T12:00:00Z",
+      envio: null,
+    },
+  ],
 }
 
 /** As telas de trabalho pedem a lista e as contagens do menu; a resposta vazia

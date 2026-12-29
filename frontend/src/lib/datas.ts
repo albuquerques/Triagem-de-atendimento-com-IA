@@ -39,6 +39,15 @@ export function formatarChegada(iso: string, agora: Date = new Date()): string {
     : DIA_E_MES.format(quando).replace(".", "")
 }
 
+/** Hora de uma fala da conversa.
+ *
+ * Diferente da chegada na lista, aqui a hora vale mesmo em dia passado: o dia já
+ * aparece no separador acima da mensagem, e repetir a data em cada balão tiraria
+ * justamente a informação que falta, que é a hora. */
+export function formatarHora(iso: string): string {
+  return HORA.format(new Date(iso))
+}
+
 /** Data e hora por extenso, para o `title` e para onde há espaço. */
 export function chegadaCompleta(iso: string): string {
   return COMPLETA.format(new Date(iso))

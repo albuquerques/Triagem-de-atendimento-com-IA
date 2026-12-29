@@ -1,11 +1,20 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { TicketDetalhado } from "@/api/detalhe"
+import type { MensagemDaConversa, TicketDetalhado } from "@/api/detalhe"
 import type { Contagens } from "@/api/painel"
-import { formatarChegada } from "@/lib/datas"
+import { AVISO_DE_ENTREGA_INCERTA } from "@/componentes/conversa"
+import { formatarChegada, formatarHora } from "@/lib/datas"
+import { INTERVALO_DE_ATUALIZACAO } from "@/paginas/painel"
 
 import { Detalhe } from "./detalhe"
 
@@ -18,9 +27,19 @@ function ticket(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
     nome: "Ana Souza",
     email: "ana@exemplo.com",
     mensagem: "Minha fatura veio com valor errado.",
+    canal: "formulario",
     status: "classificado",
     criado_em: "2026-12-01T12:00:00Z",
     resolvido_em: null,
+    conversa: [
+      {
+        id: 1,
+        autor: "cliente",
+        texto: "Minha fatura veio com valor errado.",
+        criado_em: "2026-12-01T12:00:00Z",
+        envio: null,
+      },
+    ],
     classificacao: {
       origem: "ia",
       categoria: "financeiro",
@@ -35,6 +54,46 @@ function ticket(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
 
 function pendente(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
   return ticket({ status: "pendente", classificacao: null, ...mudancas })
+}
+
+/** Um UUID versão 4, que é o que a API exige na chave de envio. */
+const CHAVE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function doCliente(
+  mudancas: Partial<MensagemDaConversa> = {}
+): MensagemDaConversa {
+  return {
+    id: 1,
+    autor: "cliente",
+    texto: "Minha fatura veio com valor errado.",
+    criado_em: "2026-12-01T12:00:00Z",
+    envio: null,
+    ...mudancas,
+  }
+}
+
+function doAtendente(
+  mudancas: Partial<MensagemDaConversa> = {}
+): MensagemDaConversa {
+  return {
+    id: 2,
+    autor: "atendente",
+    texto: "Já estamos verificando a cobrança.",
+    criado_em: "2026-12-01T12:10:00Z",
+    envio: { estado: "enviado", tentativas: 1, erro: null },
+    ...mudancas,
+  }
+}
+
+/** Ticket do Telegram: sem e-mail, como a maioria, e com a conversa. */
+function noTelegram(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
+  return ticket({
+    canal: "telegram",
+    email: null,
+    conversa: [doCliente()],
+    ...mudancas,
+  })
 }
 
 type Chamada = { url: string; metodo: string; corpo: unknown }
@@ -82,6 +141,23 @@ type Cenario = {
  * Guarda as chamadas de detalhe e de lista em separado, porque os testes de
  * recarga precisam contar as da lista.
  */
+/** O detalhe visto como linha do painel, que é o que a lista lateral mostra. */
+function comoLinha(item: TicketDetalhado) {
+  return {
+    id: item.id,
+    nome: item.nome,
+    status: item.status,
+    criado_em: item.criado_em,
+    resolvido_em: item.resolvido_em,
+    categoria: item.classificacao?.categoria ?? null,
+    prioridade: item.classificacao?.prioridade ?? null,
+    assunto: item.classificacao?.assunto ?? null,
+    resumo: item.mensagem,
+    canal: item.canal,
+    aguardando_resposta: false,
+  }
+}
+
 function servirVarios({ detalhes, lista = detalhes }: Cenario) {
   const chamadas: Chamada[] = []
   const listas: string[] = []
@@ -97,19 +173,7 @@ function servirVarios({ detalhes, lista = detalhes }: Cenario) {
       }
       if (url.startsWith("/api/tickets?")) {
         listas.push(url)
-        return Response.json(
-          lista.map((item) => ({
-            id: item.id,
-            nome: item.nome,
-            status: item.status,
-            criado_em: item.criado_em,
-            resolvido_em: item.resolvido_em,
-            categoria: item.classificacao?.categoria ?? null,
-            prioridade: item.classificacao?.prioridade ?? null,
-            assunto: item.classificacao?.assunto ?? null,
-            resumo: item.mensagem,
-          }))
-        )
+        return Response.json(lista.map(comoLinha))
       }
 
       chamadas.push({
@@ -128,6 +192,75 @@ function servirVarios({ detalhes, lista = detalhes }: Cenario) {
   )
 
   return { chamadas, listas, contagens }
+}
+
+/** Serve o detalhe de um ticket do Telegram.
+ *
+ * O GET devolve o ticket que estiver valendo, então o teste pode trocá-lo para
+ * simular a atualização automática. O POST passa por `responderPost`, que o
+ * teste troca para simular a recusa da API ou a chave repetida.
+ */
+function servirTelegram(...iniciais: TicketDetalhado[]) {
+  const chamadas: Chamada[] = []
+  const servico: {
+    chamadas: Chamada[]
+    /** O que o GET devolve; o teste troca para simular a atualização automática. */
+    tickets: TicketDetalhado[]
+    /** O que o POST responde. O teste troca para simular a recusa da API, a
+     * chave repetida ou uma resposta que demora a chegar. */
+    responderPost: (chamada: Chamada) => Response | Promise<Response>
+  } = {
+    chamadas,
+    tickets: iniciais,
+    responderPost: () => Response.json(doAtendente(), { status: 201 }),
+  }
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (entrada, init) => {
+      const url = String(entrada)
+      if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
+      if (url.startsWith("/api/tickets?")) {
+        return Response.json(servico.tickets.map(comoLinha))
+      }
+
+      const chamada: Chamada = {
+        url,
+        metodo: init?.method ?? "GET",
+        corpo: init?.body ? JSON.parse(String(init.body)) : null,
+      }
+      chamadas.push(chamada)
+
+      if (chamada.metodo !== "GET") return servico.responderPost(chamada)
+
+      const pedido = Number(url.match(/\/api\/tickets\/(\d+)/)?.[1])
+      const achado = servico.tickets.find((item) => item.id === pedido)
+      return Response.json(achado ?? servico.tickets[0])
+    })
+  )
+
+  return servico
+}
+
+/** Uma resposta que só chega quando o teste mandar, para provar o que acontece
+ * enquanto o pedido está em voo. */
+function demorada(resposta: () => Response) {
+  let liberar: () => void = () => {}
+  const responder = () =>
+    new Promise<Response>((ok) => {
+      liberar = () => ok(resposta())
+    })
+
+  return { responder, liberar: () => liberar() }
+}
+
+/** Só as chamadas de escrita, que são as que cada teste de envio confere. */
+function postagens(chamadas: Chamada[]) {
+  return chamadas.filter((chamada) => chamada.metodo === "POST")
+}
+
+function botaoDeEnvio() {
+  return screen.getByRole("button", { name: "Enviar pelo Telegram" })
 }
 
 /** O link do ticket na lista lateral. */
@@ -520,6 +653,36 @@ describe("classificação manual e correção", () => {
     )
   })
 
+  it("a correção salva reinicia a caixa mesmo com rascunho", async () => {
+    const usuario = userEvent.setup()
+    const corrigido = ticket({
+      classificacao: {
+        ...ticket().classificacao!,
+        origem: "manual",
+        resposta_sugerida: "Resposta nova gravada.",
+        criado_em: "2026-12-01T13:00:00Z",
+      },
+    })
+    servir(ticket(), corrigido)
+    abrir()
+    await aguardarDetalhe()
+
+    // Salvar é ação de uma pessoa, que acabou de escrever a sugestão: diferente
+    // da atualização automática, ela manda mesmo havendo rascunho na caixa.
+    await usuario.clear(caixaDeResposta())
+    await usuario.type(caixaDeResposta(), "Rascunho que será trocado.")
+
+    await usuario.click(lado().getByRole("button", { name: "Corrigir" }))
+    const sugestao = lado().getByLabelText("Sugestão de resposta")
+    await usuario.clear(sugestao)
+    await usuario.type(sugestao, "Resposta nova gravada.")
+    await usuario.click(lado().getByRole("button", { name: "Salvar" }))
+
+    await waitFor(() =>
+      expect(caixaDeResposta()).toHaveValue("Resposta nova gravada.")
+    )
+  })
+
   it("pede o assunto antes de enviar", async () => {
     const usuario = userEvent.setup()
     const chamadas = servir(pendente())
@@ -819,5 +982,552 @@ describe("menu e lista acompanham o ticket", () => {
     await usuario.click(lado().getByRole("button", { name: "Salvar" }))
 
     await waitFor(() => expect(listas.length).toBeGreaterThan(antes))
+  })
+})
+
+describe("conversa do Telegram", () => {
+  it("mostra as falas em ordem, com o autor de cada uma", async () => {
+    servirTelegram(
+      noTelegram({
+        conversa: [
+          doCliente(),
+          doAtendente(),
+          {
+            id: 3,
+            autor: "sistema",
+            texto: "Só conseguimos ler mensagens de texto.",
+            criado_em: "2026-12-01T12:20:00Z",
+            envio: { estado: "enviado", tentativas: 1, erro: null },
+          },
+        ],
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    const falas = within(screen.getByTestId("conversa")).getAllByRole(
+      "listitem"
+    )
+    expect(falas).toHaveLength(3)
+    expect(falas[0]).toHaveTextContent("Minha fatura veio com valor errado.")
+    // O nome do cliente acompanha a fala dele; o aviso automático não tem autor.
+    expect(falas[0]).toHaveTextContent("Ana Souza")
+    expect(falas[1]).toHaveTextContent("Já estamos verificando a cobrança.")
+    expect(falas[2]).toHaveTextContent("Só conseguimos ler mensagens de texto.")
+  })
+
+  it("mostra a data e o estado do envio em cada mensagem enviada", async () => {
+    servirTelegram(
+      noTelegram({
+        conversa: [
+          doCliente(),
+          doAtendente({
+            envio: { estado: "pendente", tentativas: 0, erro: null },
+          }),
+        ],
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    const conversa = within(screen.getByTestId("conversa"))
+    expect(conversa.getByText("Na fila")).toBeInTheDocument()
+    expect(
+      conversa.getByText(formatarHora("2026-12-01T12:10:00Z"))
+    ).toBeInTheDocument()
+    // A mensagem do cliente não tem envio para acompanhar.
+    expect(conversa.queryByText("Enviado")).toBeNull()
+  })
+
+  it("o ticket do formulário mantém a tela de hoje", async () => {
+    servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.getByTestId("mensagem-do-ticket")).toBeInTheDocument()
+    expect(screen.queryByTestId("conversa")).toBeNull()
+    expect(
+      screen.getByRole("link", { name: /Responder por e-mail/ })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Enviar pelo Telegram" })
+    ).toBeNull()
+  })
+
+  it("o ticket do Telegram responde pelo Telegram, e não por e-mail", async () => {
+    servirTelegram(noTelegram())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(botaoDeEnvio()).toBeInTheDocument()
+    expect(
+      screen.queryByRole("link", { name: /Responder por e-mail/ })
+    ).toBeNull()
+    // Sem e-mail, a coluna de dados mostra o travessão no lugar do endereço.
+    expect(lado().getByText("Telegram")).toBeInTheDocument()
+    expect(lado().getAllByText("—").length).toBeGreaterThan(0)
+  })
+
+  it("o ticket do Telegram resolvido não oferece envio", async () => {
+    servirTelegram(noTelegram({ resolvido_em: "2026-12-02T09:00:00Z" }))
+    abrir()
+    await aguardarDetalhe()
+
+    expect(
+      screen.queryByRole("button", { name: "Enviar pelo Telegram" })
+    ).toBeNull()
+    expect(
+      screen.getByText(
+        "Este ticket está resolvido. Reabra o ticket para responder pelo Telegram."
+      )
+    ).toBeInTheDocument()
+  })
+})
+
+describe("envio da resposta pelo Telegram", () => {
+  it("envia o texto da caixa com uma chave UUID e esvazia a caixa", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(noTelegram())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(caixaDeResposta()).toHaveValue(SUGESTAO)
+    await usuario.click(botaoDeEnvio())
+
+    await waitFor(() => expect(caixaDeResposta()).toHaveValue(""))
+    const [envio] = postagens(servico.chamadas)
+    expect(envio.url).toBe("/api/tickets/7/mensagens")
+    expect(envio.corpo).toMatchObject({ texto: SUGESTAO })
+    expect((envio.corpo as { chave: string }).chave).toMatch(CHAVE)
+    // A mensagem gravada entra na conversa sem uma segunda viagem até a API.
+    expect(
+      screen.getByText("Já estamos verificando a cobrança.")
+    ).toBeInTheDocument()
+  })
+
+  it("tentar de novo com o mesmo texto repete a chave; o texto alterado gera outra", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(noTelegram())
+    servico.responderPost = () =>
+      new Response(JSON.stringify({ detail: "A API respondeu 503." }), {
+        status: 503,
+      })
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(botaoDeEnvio())
+    expect(await screen.findByText("A API respondeu 503.")).toBeInTheDocument()
+    // O texto continua na caixa para a nova tentativa.
+    expect(caixaDeResposta()).toHaveValue(SUGESTAO)
+
+    await usuario.click(botaoDeEnvio())
+    await waitFor(() => expect(postagens(servico.chamadas)).toHaveLength(2))
+
+    const chaves = postagens(servico.chamadas).map(
+      (chamada) => (chamada.corpo as { chave: string }).chave
+    )
+    expect(chaves[1]).toBe(chaves[0])
+
+    await usuario.type(caixaDeResposta(), " Obrigado pela paciência.")
+    await usuario.click(botaoDeEnvio())
+    await waitFor(() => expect(postagens(servico.chamadas)).toHaveLength(3))
+
+    const terceira = (postagens(servico.chamadas)[2].corpo as { chave: string })
+      .chave
+    expect(terceira).not.toBe(chaves[0])
+    expect(terceira).toMatch(CHAVE)
+  })
+
+  it("a chave repetida não acrescenta a mesma mensagem duas vezes", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(noTelegram())
+    // O 200 da API devolve a mensagem que já estava gravada.
+    servico.responderPost = () => Response.json(doAtendente(), { status: 200 })
+    servico.tickets = [noTelegram({ conversa: [doCliente(), doAtendente()] })]
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(botaoDeEnvio())
+
+    await waitFor(() => expect(caixaDeResposta()).toHaveValue(""))
+    expect(
+      screen.getAllByText("Já estamos verificando a cobrança.")
+    ).toHaveLength(1)
+  })
+
+  it("pede o texto antes de enviar", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(noTelegram())
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.clear(caixaDeResposta())
+    await usuario.click(botaoDeEnvio())
+
+    expect(
+      await screen.findByText("Escreva a resposta antes de enviar.")
+    ).toBeInTheDocument()
+    expect(postagens(servico.chamadas)).toHaveLength(0)
+  })
+
+  it("a sugestão preenche a caixa só antes da primeira resposta do atendente", async () => {
+    servirTelegram(noTelegram({ conversa: [doCliente(), doAtendente()] }))
+    abrir()
+    await aguardarDetalhe()
+
+    expect(caixaDeResposta()).toHaveValue("")
+    expect(screen.queryByText("Sugestão da IA")).toBeNull()
+    expect(caixaDeResposta()).toHaveAttribute(
+      "placeholder",
+      "Escreva a resposta."
+    )
+  })
+})
+
+describe("reenvio de uma mensagem que falhou", () => {
+  const BLOQUEADO = "O cliente bloqueou o bot."
+  const INCERTO = "Resultado incerto: a mensagem pode ter sido entregue."
+
+  function comFalha(erro: string) {
+    return noTelegram({
+      conversa: [
+        doCliente(),
+        doAtendente({
+          id: 3,
+          envio: { estado: "falhou", tentativas: 3, erro },
+        }),
+      ],
+    })
+  }
+
+  it("mostra o motivo e reenvia pela rota da mensagem", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(comFalha(BLOQUEADO))
+    servico.responderPost = () =>
+      Response.json(
+        doAtendente({
+          id: 3,
+          envio: { estado: "pendente", tentativas: 0, erro: null },
+        })
+      )
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.getByText(BLOQUEADO)).toBeInTheDocument()
+    await usuario.click(screen.getByRole("button", { name: "Reenviar" }))
+
+    await waitFor(() =>
+      expect(postagens(servico.chamadas)[0]?.url).toBe(
+        "/api/tickets/7/mensagens/3/reenvio"
+      )
+    )
+    await waitFor(() => expect(screen.getByText("Na fila")).toBeInTheDocument())
+    expect(screen.queryByText(BLOQUEADO)).toBeNull()
+  })
+
+  it("pede confirmação quando a mensagem pode ter sido entregue", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(comFalha(INCERTO))
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(screen.getByRole("button", { name: "Reenviar" }))
+
+    expect(screen.getByText(AVISO_DE_ENTREGA_INCERTA)).toBeInTheDocument()
+    expect(postagens(servico.chamadas)).toHaveLength(0)
+
+    await usuario.click(screen.getByRole("button", { name: "Cancelar" }))
+    expect(screen.queryByText(AVISO_DE_ENTREGA_INCERTA)).toBeNull()
+    expect(postagens(servico.chamadas)).toHaveLength(0)
+
+    await usuario.click(screen.getByRole("button", { name: "Reenviar" }))
+    await usuario.click(
+      screen.getByRole("button", { name: "Reenviar mesmo assim" })
+    )
+
+    await waitFor(() => expect(postagens(servico.chamadas)).toHaveLength(1))
+  })
+
+  it("mostra o motivo quando a API recusa o reenvio", async () => {
+    const usuario = userEvent.setup()
+    const recusa = "Só uma mensagem que falhou pode ser reenviada."
+    const servico = servirTelegram(comFalha(BLOQUEADO))
+    servico.responderPost = () =>
+      new Response(JSON.stringify({ detail: recusa }), { status: 409 })
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(screen.getByRole("button", { name: "Reenviar" }))
+
+    expect(await screen.findByText(recusa)).toBeInTheDocument()
+  })
+})
+
+describe("atualização automática do detalhe", () => {
+  it("traz a mensagem nova sem apagar o que está sendo escrito", async () => {
+    vi.useFakeTimers()
+    const servico = servirTelegram(noTelegram())
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+
+    // Escrever com `fireEvent` em vez de `userEvent`: o relógio falso é o que
+    // dispara a atualização, e a digitação com atraso não convive com ele.
+    fireEvent.change(caixaDeResposta(), {
+      target: { value: "Rascunho em andamento." },
+    })
+
+    servico.tickets = [
+      noTelegram({
+        conversa: [
+          doCliente(),
+          doCliente({
+            id: 9,
+            texto: "Tem alguma novidade?",
+            criado_em: "2026-12-01T12:30:00Z",
+          }),
+        ],
+      }),
+    ]
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+
+    await vi.waitFor(() =>
+      expect(screen.getByText("Tem alguma novidade?")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("Rascunho em andamento.")
+    vi.useRealTimers()
+  })
+
+  it("a sugestão que chega da triagem não apaga o rascunho", async () => {
+    vi.useFakeTimers()
+    const servico = servirTelegram(
+      noTelegram({ status: "pendente", classificacao: null })
+    )
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+
+    fireEvent.change(caixaDeResposta(), {
+      target: { value: "Rascunho em andamento." },
+    })
+
+    // A triagem termina entre dois ciclos: o ticket volta classificado, com a
+    // sugestão da IA, no mesmo ticket que está aberto.
+    servico.tickets = [noTelegram()]
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+
+    await vi.waitFor(() =>
+      expect(lado().getByText("Classificado pela IA")).toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("Rascunho em andamento.")
+    vi.useRealTimers()
+  })
+
+  it("a sugestão que chega da triagem preenche a caixa intocada", async () => {
+    vi.useFakeTimers()
+    const servico = servirTelegram(
+      noTelegram({ status: "pendente", classificacao: null })
+    )
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+    expect(caixaDeResposta()).toHaveValue("")
+
+    servico.tickets = [noTelegram()]
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+
+    await vi.waitFor(() => expect(caixaDeResposta()).toHaveValue(SUGESTAO))
+    expect(screen.getByText("Sugestão da IA")).toBeInTheDocument()
+    vi.useRealTimers()
+  })
+
+  it("não busca de novo um ticket do formulário já classificado", async () => {
+    vi.useFakeTimers()
+    const chamadas = servir(ticket())
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO * 3)
+
+    expect(chamadas).toHaveLength(1)
+    vi.useRealTimers()
+  })
+})
+
+describe("ação que termina depois de a pessoa trocar de ticket", () => {
+  /** Dois tickets do Telegram, para a troca acontecer pela lista lateral. */
+  function doisTickets() {
+    return [
+      noTelegram({ id: 7, nome: "Ana Souza" }),
+      noTelegram({
+        id: 8,
+        nome: "Bruno Lima",
+        classificacao: null,
+        status: "pendente",
+      }),
+    ]
+  }
+
+  async function irParaOBruno(usuario: ReturnType<typeof userEvent.setup>) {
+    await usuario.click(naLista("Bruno Lima"))
+    await waitFor(() =>
+      expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    )
+  }
+
+  it("(a) o envio que chega tarde não prende a tela nem apaga o outro rascunho", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(...doisTickets())
+    const atrasada = demorada(() =>
+      Response.json(doAtendente(), { status: 201 })
+    )
+    servico.responderPost = atrasada.responder
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.click(botaoDeEnvio())
+    await waitFor(() => expect(postagens(servico.chamadas)).toHaveLength(1))
+
+    await irParaOBruno(usuario)
+    fireEvent.change(caixaDeResposta(), {
+      target: { value: "Rascunho do Bruno." },
+    })
+
+    // A resposta do envio da Ana chega agora, com o Bruno na tela.
+    await act(async () => {
+      atrasada.liberar()
+    })
+
+    expect(screen.queryByTestId("esqueleto-do-detalhe")).toBeNull()
+    expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    expect(caixaDeResposta()).toHaveValue("Rascunho do Bruno.")
+    // A resposta da Ana não entrou na conversa do Bruno.
+    expect(screen.queryByText("Já estamos verificando a cobrança.")).toBeNull()
+  })
+
+  it("(a) resolver que chega tarde não muda o ticket que está na tela", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(...doisTickets())
+    const atrasada = demorada(() =>
+      Response.json(noTelegram({ id: 7, resolvido_em: "2026-12-02T09:00:00Z" }))
+    )
+    servico.responderPost = atrasada.responder
+    abrir("/painel/7")
+    await aguardarDetalhe()
+
+    await usuario.click(
+      screen.getByRole("button", { name: "Marcar como resolvido" })
+    )
+    await waitFor(() => expect(postagens(servico.chamadas)).toHaveLength(1))
+
+    await irParaOBruno(usuario)
+    fireEvent.change(caixaDeResposta(), {
+      target: { value: "Rascunho do Bruno." },
+    })
+
+    await act(async () => {
+      atrasada.liberar()
+    })
+
+    expect(screen.queryByTestId("esqueleto-do-detalhe")).toBeNull()
+    expect(screen.getByText("Ticket 8")).toBeInTheDocument()
+    expect(caixaDeResposta()).toHaveValue("Rascunho do Bruno.")
+    // O Bruno continua aberto: a resolução da Ana não o resolveu.
+    expect(screen.queryByRole("button", { name: "Reabrir" })).toBeNull()
+  })
+})
+
+describe("caixa travada durante o envio", () => {
+  it("(b) o que se digita enquanto o envio está em voo não se perde", async () => {
+    const usuario = userEvent.setup()
+    const servico = servirTelegram(noTelegram())
+    const atrasada = demorada(() =>
+      Response.json(doAtendente(), { status: 201 })
+    )
+    servico.responderPost = atrasada.responder
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(botaoDeEnvio())
+
+    await waitFor(() => expect(caixaDeResposta()).toHaveAttribute("readonly"))
+    // O aviso diz por que a caixa não aceita texto, em vez de só não responder.
+    expect(
+      screen.getByText(
+        "Enviando pelo Telegram. A caixa fica travada até a resposta chegar."
+      )
+    ).toBeInTheDocument()
+
+    await usuario.type(caixaDeResposta(), " e mais isto")
+    expect(caixaDeResposta()).toHaveValue(SUGESTAO)
+
+    await act(async () => {
+      atrasada.liberar()
+    })
+
+    expect(caixaDeResposta()).toHaveValue("")
+    expect(caixaDeResposta()).not.toHaveAttribute("readonly")
+  })
+})
+
+describe("conversa que anda durante o envio", () => {
+  it("(c) a mensagem do cliente que chega no meio do envio continua na tela", async () => {
+    vi.useFakeTimers()
+    const servico = servirTelegram(noTelegram())
+    const atrasada = demorada(() =>
+      Response.json(doAtendente(), { status: 201 })
+    )
+    servico.responderPost = atrasada.responder
+    abrir()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByTestId("esqueleto-do-detalhe")
+      ).not.toBeInTheDocument()
+    )
+
+    fireEvent.click(botaoDeEnvio())
+    await vi.waitFor(() => expect(postagens(servico.chamadas)).toHaveLength(1))
+
+    // Com o envio em voo, a atualização automática traz uma fala nova do cliente.
+    servico.tickets = [
+      noTelegram({
+        conversa: [
+          doCliente(),
+          doCliente({
+            id: 9,
+            texto: "Tem alguma novidade?",
+            criado_em: "2026-12-01T12:30:00Z",
+          }),
+        ],
+      }),
+    ]
+    await vi.advanceTimersByTimeAsync(INTERVALO_DE_ATUALIZACAO)
+    await vi.waitFor(() =>
+      expect(screen.getByText("Tem alguma novidade?")).toBeInTheDocument()
+    )
+
+    await act(async () => {
+      atrasada.liberar()
+    })
+
+    expect(
+      screen.getByText("Já estamos verificando a cobrança.")
+    ).toBeInTheDocument()
+    // A fala do cliente não pode sumir até o próximo ciclo.
+    expect(screen.getByText("Tem alguma novidade?")).toBeInTheDocument()
+    vi.useRealTimers()
   })
 })

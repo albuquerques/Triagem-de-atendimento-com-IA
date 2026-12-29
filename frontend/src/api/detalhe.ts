@@ -6,8 +6,9 @@
  */
 
 import { pedirJson, type ErroDeCampo } from "@/api/cliente"
-import { ASSUNTO_MAXIMO, RESPOSTA_MAXIMA } from "@/api/limites"
+import { ASSUNTO_MAXIMO, RESPOSTA_MAXIMA, TEXTO_MAXIMO } from "@/api/limites"
 import {
+  type Canal,
   type Categoria,
   type Prioridade,
   type StatusTicket,
@@ -33,15 +34,87 @@ export type ClassificacaoVigente = {
   criado_em: string
 }
 
+export const AUTORES = ["cliente", "atendente", "sistema"] as const
+export type Autor = (typeof AUTORES)[number]
+
+export const ESTADOS_DE_ENVIO = [
+  "pendente",
+  "enviando",
+  "enviado",
+  "falhou",
+] as const
+export type EstadoDeEnvio = (typeof ESTADOS_DE_ENVIO)[number]
+
+/** "Na fila" no lugar de "Pendente": na conversa, pendente é a mensagem que o
+ * processo do Telegram ainda não pegou, e o painel já usa Pendente para o
+ * ticket que espera a triagem. */
+export const ROTULOS_DE_ENVIO: Record<EstadoDeEnvio, string> = {
+  pendente: "Na fila",
+  enviando: "Enviando",
+  enviado: "Enviado",
+  falhou: "Falhou",
+}
+
+export type EnvioDaMensagem = {
+  estado: EstadoDeEnvio
+  tentativas: number
+  /** Só vem preenchido quando a última tentativa falhou. */
+  erro: string | null
+}
+
+export type MensagemDaConversa = {
+  id: number
+  autor: Autor
+  texto: string
+  criado_em: string
+  /** Nulo no que chegou de fora: não há entrega para acompanhar. */
+  envio: EnvioDaMensagem | null
+}
+
 export type TicketDetalhado = {
   id: number
   nome: string
-  email: string
+  /** Nulo no Telegram, onde o cliente não informa endereço. */
+  email: string | null
   mensagem: string
+  canal: Canal
   status: StatusTicket
   criado_em: string
   resolvido_em: string | null
   classificacao: ClassificacaoVigente | null
+  /** As falas em ordem. No formulário, só a mensagem que criou o ticket. */
+  conversa: MensagemDaConversa[]
+}
+
+/** Trecho que o processo do Telegram escreve no erro quando a mensagem pode ter
+ * saído antes da falha. Reenviar nesse caso pode repetir a resposta para o
+ * cliente, então a tela pede confirmação em vez de reenviar direto.
+ *
+ * O texto vem da T17 e é procurado sem caixa, para o erro escrito com maiúscula
+ * não fazer a confirmação sumir.
+ */
+export const ENTREGA_INCERTA = "pode ter sido entregue"
+
+export function entregaIncerta(envio: EnvioDaMensagem | null): boolean {
+  return (envio?.erro ?? "").toLowerCase().includes(ENTREGA_INCERTA)
+}
+
+/** O ticket aceita resposta pelo sistema? Só o Telegram aceita, e só enquanto
+ * está aberto; é a mesma regra que a API aplica com 409. */
+export function aceitaMensagem(ticket: TicketDetalhado): boolean {
+  return ticket.canal === "telegram" && ticket.resolvido_em === null
+}
+
+/** O ticket tem endereço para o "Responder por e-mail"?
+ *
+ * No Telegram a resposta sai pelo próprio Telegram, então o botão de e-mail não
+ * aparece mesmo quando há endereço: duas saídas para o mesmo atendimento, uma
+ * delas fora do sistema, deixariam a conversa incompleta na tela.
+ */
+export function respondePorEmail(
+  ticket: TicketDetalhado
+): ticket is TicketDetalhado & { email: string } {
+  return ticket.canal === "formulario" && ticket.email !== null
 }
 
 /** O que o formulário da coluna direita envia. A resposta é opcional. */
@@ -83,6 +156,20 @@ export function validarClassificacao(
     erros.resposta_sugerida = limiteDoCampo("resposta_sugerida")
 
   return erros
+}
+
+const TEXTO_PEDIDO = "Escreva a resposta antes de enviar."
+
+export const LIMITE_DO_TEXTO = `Use no máximo ${TEXTO_MAXIMO} caracteres.`
+
+/** Confere a resposta antes da viagem até a API, com os mesmos limites dela.
+ * Devolve nulo quando o texto pode ser enviado. */
+export function validarMensagem(texto: string): string | null {
+  const enviado = textoEnviado(texto)
+
+  if (!enviado) return TEXTO_PEDIDO
+  if (contarCaracteres(enviado) > TEXTO_MAXIMO) return LIMITE_DO_TEXTO
+  return null
 }
 
 const CAMPOS: CampoDaClassificacao[] = [
@@ -140,6 +227,39 @@ export async function classificarTicket(
         resposta_sugerida: resposta || null,
       }),
     }
+  )
+}
+
+/** Envia a resposta do atendente pelo Telegram.
+ *
+ * A API só grava a mensagem como pendente de envio; quem entrega é o processo do
+ * Telegram. A chave é gerada na tela e identifica o envio: repeti-la devolve a
+ * mensagem que já está gravada, com 200 no lugar de 201, de modo que um clique
+ * repetido ou uma nova tentativa depois de uma queda de rede não vire duas
+ * respostas para o cliente.
+ */
+export async function enviarMensagem(
+  id: string,
+  texto: string,
+  chave: string
+): Promise<MensagemDaConversa> {
+  return pedirJson<MensagemDaConversa>(
+    `/tickets/${encodeURIComponent(id)}/mensagens`,
+    {
+      method: "POST",
+      body: JSON.stringify({ texto: textoEnviado(texto), chave }),
+    }
+  )
+}
+
+/** Devolve à fila uma mensagem cuja entrega falhou. */
+export async function reenviarMensagem(
+  id: string,
+  mensagemId: number
+): Promise<MensagemDaConversa> {
+  return pedirJson<MensagemDaConversa>(
+    `/tickets/${encodeURIComponent(id)}/mensagens/${mensagemId}/reenvio`,
+    { method: "POST" }
   )
 }
 
@@ -204,7 +324,7 @@ function cabecalho(texto: string): string {
  * [RFC 6068](https://www.rfc-editor.org/rfc/rfc6068)
  */
 export function enderecoDeResposta(
-  ticket: TicketDetalhado,
+  ticket: TicketDetalhado & { email: string },
   textoDaResposta?: string
 ): string {
   const assunto = ticket.classificacao

@@ -26,6 +26,7 @@ import {
   type TicketDaLista,
 } from "@/api/painel"
 import { Avatar } from "@/componentes/avatar"
+import { IconeDoCanal, MarcaDeEspera } from "@/componentes/canal"
 import { FiltrosDaLista } from "@/componentes/filtros-da-lista"
 import { Moldura, useContagens } from "@/componentes/moldura"
 import { SEM_VALOR, TextoDePrioridade } from "@/componentes/prioridade"
@@ -45,7 +46,9 @@ const FALHA_NA_LISTA =
 const COLUNAS = [
   { rotulo: "Prioridade", largura: "112px" },
   { rotulo: "Assunto", largura: undefined },
-  { rotulo: "Cliente", largura: "176px" },
+  // 196px em vez dos 176px da prévia: o ícone do canal entra antes do avatar e
+  // sem esses 20px um nome como "Rafael Antunes" passaria a ser cortado.
+  { rotulo: "Cliente", largura: "196px" },
   { rotulo: "Categoria", largura: "150px" },
   { rotulo: "Status", largura: "154px" },
   // A prévia reserva 96px, mas os dados dela são todos de hoje e só mostram a
@@ -113,8 +116,8 @@ function Vazio({
         </>
       ) : (
         <p>
-          Os tickets aparecem aqui assim que alguém envia uma mensagem pelo
-          formulário público.
+          Os tickets aparecem aqui assim que alguém escreve pelo formulário
+          público ou pelo Telegram.
         </p>
       )}
     </div>
@@ -165,19 +168,25 @@ function LinhaDoTicket({
       >
         <TextoDePrioridade prioridade={ticket.prioridade} />
       </td>
-      <td className={`${CELULA} truncate`}>
-        <Link
-          to={enderecoDoTicket(ticket, busca)}
-          onClick={(evento) => evento.stopPropagation()}
-          className={`rounded-sm outline-none hover:underline hover:underline-offset-[3px] focus-visible:ring-3 focus-visible:ring-ring/50 ${
-            ticket.assunto === null ? "text-muted-foreground" : "font-[550]"
-          }`}
-        >
-          {tituloDoTicket(ticket)}
-        </Link>
+      <td className={`${CELULA} overflow-hidden`}>
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            to={enderecoDoTicket(ticket, busca)}
+            onClick={(evento) => evento.stopPropagation()}
+            className={`truncate rounded-sm outline-none hover:underline hover:underline-offset-[3px] focus-visible:ring-3 focus-visible:ring-ring/50 ${
+              ticket.assunto === null ? "text-muted-foreground" : "font-[550]"
+            }`}
+          >
+            {tituloDoTicket(ticket)}
+          </Link>
+          {/* A marca fica ao lado do assunto: é onde o olho já está ao
+              procurar o que falta responder. */}
+          {ticket.aguardando_resposta ? <MarcaDeEspera compacta /> : null}
+        </span>
       </td>
       <td className={CELULA}>
-        <span className="flex min-w-0 items-center gap-2.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <IconeDoCanal canal={ticket.canal} />
           <Avatar nome={ticket.nome} />
           <span className="truncate">{ticket.nome}</span>
         </span>
@@ -221,8 +230,11 @@ export function BlocoDoTicket({
     >
       <Avatar nome={ticket.nome} className="size-8 text-xs" />
       <span className="min-w-0">
-        <span className="flex justify-between gap-2 font-[550]">
-          <span className="truncate">{ticket.nome}</span>
+        <span className="flex items-center justify-between gap-2 font-[550]">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <IconeDoCanal canal={ticket.canal} />
+            <span className="truncate">{ticket.nome}</span>
+          </span>
           <span className="flex-none text-xs font-normal text-muted-foreground">
             <Chegada iso={ticket.criado_em} />
           </span>
@@ -230,7 +242,7 @@ export function BlocoDoTicket({
         <span className="mt-px block truncate text-[13px] text-muted-foreground">
           {tituloDoTicket(ticket)}
         </span>
-        <span className="mt-1.5 block">
+        <span className="mt-1.5 flex flex-wrap items-center gap-2">
           {ticket.prioridade ? (
             <TextoDePrioridade
               prioridade={ticket.prioridade}
@@ -239,6 +251,7 @@ export function BlocoDoTicket({
           ) : (
             <TextoDeStatus estado={estadoDoTicket(ticket)} />
           )}
+          {ticket.aguardando_resposta ? <MarcaDeEspera /> : null}
         </span>
       </span>
     </Link>

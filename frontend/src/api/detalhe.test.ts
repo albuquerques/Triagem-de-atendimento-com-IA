@@ -1,14 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ASSUNTO_MAXIMO, RESPOSTA_MAXIMA } from "./limites"
+import { TEXTO_MAXIMO } from "./limites"
 import {
+  aceitaMensagem,
   classificarTicket,
   enderecoDeResposta,
+  entregaIncerta,
+  enviarMensagem,
   reabrirTicket,
+  reenviarMensagem,
   resolverTicket,
+  respondePorEmail,
   separarErrosDaApi,
   validarClassificacao,
+  validarMensagem,
   type EnvioDeClassificacao,
+  type MensagemDaConversa,
   type TicketDetalhado,
 } from "./detalhe"
 
@@ -19,15 +27,28 @@ const ENVIO: EnvioDeClassificacao = {
   resposta_sugerida: "Vamos cuidar do cancelamento hoje.",
 }
 
-function ticket(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
-  return {
+/** O ticket do formulário, que é o que tem endereço de e-mail garantido. */
+function ticket(
+  mudancas: Partial<TicketDetalhado> = {}
+): TicketDetalhado & { email: string } {
+  const base: TicketDetalhado = {
     id: 7,
     nome: "Ana Souza",
     email: "ana@exemplo.com",
     mensagem: "Minha fatura veio com valor errado.",
+    canal: "formulario",
     status: "classificado",
     criado_em: "2026-12-01T12:00:00Z",
     resolvido_em: null,
+    conversa: [
+      {
+        id: 1,
+        autor: "cliente",
+        texto: "Minha fatura veio com valor errado.",
+        criado_em: "2026-12-01T12:00:00Z",
+        envio: null,
+      },
+    ],
     classificacao: {
       origem: "ia",
       categoria: "financeiro",
@@ -36,6 +57,25 @@ function ticket(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
       resposta_sugerida: "Vamos verificar a cobrança.",
       criado_em: "2026-12-01T12:05:00Z",
     },
+    ...mudancas,
+  }
+
+  return { ...base, email: base.email ?? "ana@exemplo.com" }
+}
+
+function noTelegram(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
+  return { ...ticket(), canal: "telegram", email: null, ...mudancas }
+}
+
+function mensagem(
+  mudancas: Partial<MensagemDaConversa> = {}
+): MensagemDaConversa {
+  return {
+    id: 2,
+    autor: "atendente",
+    texto: "Vamos verificar a cobrança.",
+    criado_em: "2026-12-01T12:10:00Z",
+    envio: { estado: "pendente", tentativas: 0, erro: null },
     ...mudancas,
   }
 }
@@ -148,6 +188,80 @@ describe("chamadas do detalhe", () => {
       ["/api/tickets/7/resolucao", "POST"],
       ["/api/tickets/7/resolucao", "DELETE"],
     ])
+  })
+})
+
+describe("resposta pelo Telegram", () => {
+  it("só o Telegram em aberto aceita mensagem pelo sistema", () => {
+    expect(aceitaMensagem(noTelegram())).toBe(true)
+    expect(
+      aceitaMensagem(noTelegram({ resolvido_em: "2026-12-02T09:00:00Z" }))
+    ).toBe(false)
+    expect(aceitaMensagem(ticket())).toBe(false)
+  })
+
+  it("só o formulário com endereço responde por e-mail", () => {
+    expect(respondePorEmail(ticket())).toBe(true)
+    expect(respondePorEmail(noTelegram())).toBe(false)
+    // No Telegram a resposta sai pelo próprio Telegram, mesmo com endereço.
+    expect(respondePorEmail(noTelegram({ email: "ana@exemplo.com" }))).toBe(
+      false
+    )
+  })
+
+  it("pede o texto e aplica o limite do Telegram", () => {
+    expect(validarMensagem("Vamos verificar.")).toBe(null)
+    expect(validarMensagem("   ")).toBe("Escreva a resposta antes de enviar.")
+    expect(validarMensagem("a".repeat(TEXTO_MAXIMO))).toBe(null)
+    expect(validarMensagem("a".repeat(TEXTO_MAXIMO + 1))).toBe(
+      `Use no máximo ${TEXTO_MAXIMO} caracteres.`
+    )
+  })
+
+  it("envia o texto aparado com a chave da tela", async () => {
+    const chamadas = servir(noTelegram())
+    const chave = "6b1f2c7e-9a2b-4d1f-8f3a-2c5d7e9a1b3c"
+
+    await enviarMensagem("7", "  Vamos verificar.  ", chave)
+
+    const [chamada] = chamadas
+    expect(chamada.url).toBe("/api/tickets/7/mensagens")
+    expect(chamada.init?.method).toBe("POST")
+    expect(JSON.parse(String(chamada.init?.body))).toEqual({
+      texto: "Vamos verificar.",
+      chave,
+    })
+  })
+
+  it("reenvia pela rota da própria mensagem", async () => {
+    const chamadas = servir(noTelegram())
+
+    await reenviarMensagem("7", 42)
+
+    expect(chamadas[0].url).toBe("/api/tickets/7/mensagens/42/reenvio")
+    expect(chamadas[0].init?.method).toBe("POST")
+  })
+
+  it("reconhece a entrega incerta pelo erro da T17", () => {
+    expect(
+      entregaIncerta(
+        mensagem({
+          envio: {
+            estado: "falhou",
+            tentativas: 1,
+            erro: "Resultado incerto: a mensagem pode ter sido entregue.",
+          },
+        }).envio
+      )
+    ).toBe(true)
+    expect(
+      entregaIncerta({
+        estado: "falhou",
+        tentativas: 3,
+        erro: "O cliente bloqueou o bot.",
+      })
+    ).toBe(false)
+    expect(entregaIncerta(null)).toBe(false)
   })
 })
 
