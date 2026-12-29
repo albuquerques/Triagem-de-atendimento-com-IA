@@ -345,6 +345,176 @@ def test_classificacao_sem_regra_vem_com_a_lista_vazia(
     assert corpo["classificacao"]["regras"] == []
 
 
+def test_a_correcao_que_mantem_a_resposta_conserva_as_regras(
+    app_da_api, pedir, enviar, gravar_artigo, ticket_classificado
+):
+    """Corrigir só a categoria não muda a resposta, então as regras continuam valendo."""
+    artigo = gravar_artigo(titulo="Reembolso", conteudo="Devolvemos em até 7 dias.")
+    ticket = ticket_classificado([artigo])
+
+    resposta = enviar(
+        app_da_api,
+        f"/api/tickets/{ticket.id}/classificacao",
+        json={
+            "categoria": Categoria.CANCELAMENTO.value,
+            "prioridade": Prioridade.ALTA.value,
+            "assunto": "Pedido de reembolso",
+            "resposta_sugerida": "O prazo de reembolso é de 7 dias.",
+        },
+    )
+
+    assert resposta.status_code == 201
+    corpo = resposta.json()["classificacao"]
+    assert corpo["origem"] == OrigemClassificacao.MANUAL
+    assert corpo["categoria"] == Categoria.CANCELAMENTO
+    assert corpo["regras"] == [
+        {
+            "artigo_id": artigo.id,
+            "titulo": "Reembolso",
+            "conteudo": "Devolvemos em até 7 dias.",
+        }
+    ]
+    # E continuam lá quando a tela recarrega o detalhe.
+    assert pedir(app_da_api, f"/api/tickets/{ticket.id}").json()["classificacao"][
+        "regras"
+    ] == corpo["regras"]
+
+
+def test_a_correcao_herda_as_regras_na_ordem_em_que_foram_oferecidas(
+    app_da_api, enviar, gravar_artigo, ticket_classificado
+):
+    primeira = gravar_artigo(titulo="Reembolso", conteudo="Em até 7 dias.")
+    segunda = gravar_artigo(titulo="Cancelamento", conteudo="Vale na renovação.")
+    ticket = ticket_classificado([primeira, segunda])
+
+    corpo = enviar(
+        app_da_api,
+        f"/api/tickets/{ticket.id}/classificacao",
+        json={
+            "categoria": Categoria.CANCELAMENTO.value,
+            "prioridade": Prioridade.MEDIA.value,
+            "assunto": "Pedido de reembolso",
+            "resposta_sugerida": "O prazo de reembolso é de 7 dias.",
+        },
+    ).json()
+
+    assert [regra["titulo"] for regra in corpo["classificacao"]["regras"]] == [
+        "Reembolso",
+        "Cancelamento",
+    ]
+
+
+def test_a_correcao_herdada_guarda_o_texto_da_epoca(
+    app_da_api, enviar, editar, gravar_artigo, ticket_classificado
+):
+    """A cópia atravessa a correção: ela é do que estava gravado, não do artigo de hoje."""
+    artigo = gravar_artigo(titulo="Reembolso", conteudo="Devolvemos em até 7 dias.")
+    ticket = ticket_classificado([artigo])
+    editar(
+        app_da_api,
+        f"/api/artigos/{artigo.id}",
+        json={"titulo": "Reembolso em 15 dias", "conteudo": "O prazo mudou."},
+    )
+
+    corpo = enviar(
+        app_da_api,
+        f"/api/tickets/{ticket.id}/classificacao",
+        json={
+            "categoria": Categoria.FINANCEIRO.value,
+            "prioridade": Prioridade.ALTA.value,
+            "assunto": "Pedido de reembolso",
+            "resposta_sugerida": "O prazo de reembolso é de 7 dias.",
+        },
+    ).json()
+
+    (regra,) = corpo["classificacao"]["regras"]
+    assert regra["titulo"] == "Reembolso"
+    assert regra["conteudo"] == "Devolvemos em até 7 dias."
+
+
+@pytest.mark.parametrize(
+    ("resposta", "motivo"),
+    [
+        ("Outro texto para o cliente.", "reescrita"),
+        (None, "apagada"),
+    ],
+)
+def test_a_correcao_que_muda_a_resposta_nao_herda_as_regras(
+    app_da_api, enviar, gravar_artigo, ticket_classificado, resposta, motivo
+):
+    """Resposta nova não veio daquelas regras, então dizer que veio seria falso."""
+    artigo = gravar_artigo(titulo="Reembolso", conteudo="Devolvemos em até 7 dias.")
+    ticket = ticket_classificado([artigo])
+
+    corpo = enviar(
+        app_da_api,
+        f"/api/tickets/{ticket.id}/classificacao",
+        json={
+            "categoria": Categoria.FINANCEIRO.value,
+            "prioridade": Prioridade.ALTA.value,
+            "assunto": "Pedido de reembolso",
+            "resposta_sugerida": resposta,
+        },
+    ).json()
+
+    assert corpo["classificacao"]["regras"] == [], motivo
+
+
+def test_a_classificacao_manual_do_zero_nao_inventa_regra(
+    app_da_api, enviar, sessao
+):
+    """Ticket sem classificação anterior não tem de onde herdar."""
+    ticket = Ticket(
+        nome="Cliente fictício",
+        email="cliente@example.test",
+        mensagem="Quero reembolso.",
+    )
+    sessao.add(ticket)
+    sessao.flush()
+
+    corpo = enviar(
+        app_da_api,
+        f"/api/tickets/{ticket.id}/classificacao",
+        json={
+            "categoria": Categoria.FINANCEIRO.value,
+            "prioridade": Prioridade.ALTA.value,
+            "assunto": "Pedido de reembolso",
+            "resposta_sugerida": "Vamos conferir.",
+        },
+    ).json()
+
+    assert corpo["classificacao"]["regras"] == []
+
+
+def test_duas_correcoes_seguidas_nao_duplicam_as_regras(
+    app_da_api, enviar, gravar_artigo, ticket_classificado
+):
+    """A segunda correção herda da primeira, que já havia herdado da IA."""
+    artigo = gravar_artigo(titulo="Reembolso", conteudo="Devolvemos em até 7 dias.")
+    ticket = ticket_classificado([artigo])
+    correcao = {
+        "categoria": Categoria.FINANCEIRO.value,
+        "prioridade": Prioridade.ALTA.value,
+        "assunto": "Pedido de reembolso",
+        "resposta_sugerida": "O prazo de reembolso é de 7 dias.",
+    }
+
+    enviar(app_da_api, f"/api/tickets/{ticket.id}/classificacao", json=correcao)
+    corpo = enviar(
+        app_da_api,
+        f"/api/tickets/{ticket.id}/classificacao",
+        json={**correcao, "prioridade": Prioridade.MEDIA.value},
+    ).json()
+
+    assert corpo["classificacao"]["regras"] == [
+        {
+            "artigo_id": artigo.id,
+            "titulo": "Reembolso",
+            "conteudo": "Devolvemos em até 7 dias.",
+        }
+    ]
+
+
 def test_as_regras_vem_na_ordem_em_que_foram_oferecidas(
     app_da_api, pedir, gravar_artigo, ticket_classificado
 ):

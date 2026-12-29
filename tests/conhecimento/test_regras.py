@@ -72,6 +72,36 @@ def test_a_regra_do_telegram_diz_que_o_canal_so_recebe_texto(regras):
         assert formato in texto
 
 
+def test_a_regra_de_reembolso_nao_se_contradiz(regras):
+    """Ela dizia que a assinatura “não é renovada” e, logo depois, que é preciso cancelar.
+
+    Uma regra que se contradiz é pior que regra nenhuma: a IA escolhe uma das
+    duas metades e o cliente recebe a informação errada com cara de oficial.
+    """
+    (reembolso,) = [r for r in regras if r.chave == "reembolso-de-assinatura"]
+
+    assert "não é renovada" not in reembolso.conteudo
+    assert "renova normalmente, a menos que o cliente cancele" in reembolso.conteudo
+    assert "é preciso cancelar também" in reembolso.conteudo
+
+
+def test_nenhuma_regra_oferece_anexo(regras):
+    """Nenhum canal recebe arquivo: nem o Telegram nem o formulário do site.
+
+    A regra do Telegram mandava o cliente ao formulário “quando precisar anexar
+    um arquivo”, um caminho que não existe. A informação é pedida em texto.
+    """
+    (telegram,) = [r for r in regras if r.chave == "telegram-aceita-so-texto"]
+
+    assert "Nenhum canal do atendimento recebe anexo" in telegram.conteudo
+    assert "nunca ofereça enviar print, comprovante ou arquivo" in telegram.conteudo
+    assert "Peça a informação em texto" in telegram.conteudo
+    # As duas construções que ofereciam um caminho de anexo ao cliente.
+    for regra in regras:
+        assert "use o formulário" not in regra.conteudo, regra.chave
+        assert "precisar anexar" not in regra.conteudo, regra.chave
+
+
 def test_a_carga_grava_as_regras_do_arquivo(sessao, regras):
     resultado = carregar_regras(sessao, regras)
     sessao.flush()

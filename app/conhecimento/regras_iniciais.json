@@ -3,7 +3,7 @@
     "chave": "reembolso-de-assinatura",
     "categoria": "financeiro",
     "titulo": "Reembolso da assinatura: 7 dias para devolução integral",
-    "conteudo": "O cliente pode pedir reembolso integral em até 7 dias corridos depois da cobrança, por qualquer motivo, mesmo que já tenha assistido às aulas. Passados os 7 dias não há devolução do mês em andamento: a assinatura continua ativa até o fim do período já pago e não é renovada. No plano anual, o pedido feito depois dos 7 dias devolve os meses ainda não usados, descontado o mês em curso. O estorno sai pelo mesmo meio de pagamento da compra e pode aparecer em até duas faturas do cartão, conforme o banco. Pedir reembolso não cancela a assinatura: é preciso cancelar também, senão a próxima cobrança acontece."
+    "conteudo": "O cliente pode pedir reembolso integral em até 7 dias corridos depois da cobrança, por qualquer motivo, mesmo que já tenha assistido às aulas. Passados os 7 dias não há devolução do mês em andamento: a assinatura segue ativa até o fim do período já pago e renova normalmente, a menos que o cliente cancele. No plano anual, o pedido feito depois dos 7 dias devolve os meses ainda não usados, descontado o mês em curso. O estorno sai pelo mesmo meio de pagamento da compra e pode aparecer em até duas faturas do cartão, conforme o banco. Pedir reembolso não cancela a assinatura: é preciso cancelar também, senão a próxima cobrança acontece."
   },
   {
     "chave": "cobranca-duplicada",
@@ -75,6 +75,6 @@
     "chave": "telegram-aceita-so-texto",
     "categoria": null,
     "titulo": "No Telegram, o atendimento recebe apenas texto",
-    "conteudo": "O bot do Telegram lê somente mensagens de texto. Foto, áudio, vídeo e arquivo não chegam ao atendimento, e o cliente recebe um aviso pedindo que escreva o conteúdo. Quando a mídia vem com legenda, a legenda vale como a mensagem. Print de tela e comprovante não podem ser enviados por esse canal: peça ao cliente que descreva o erro ou o valor em texto, ou que use o formulário do site quando precisar anexar um arquivo. A limitação é do canal, não do atendimento: o caso segue normalmente pelo texto que o cliente escrever."
+    "conteudo": "O bot do Telegram lê somente mensagens de texto. Foto, áudio, vídeo e arquivo não chegam ao atendimento, e o cliente recebe um aviso pedindo que escreva o conteúdo. Quando a mídia vem com legenda, a legenda vale como a mensagem. Nenhum canal do atendimento recebe anexo, nem o Telegram nem o formulário do site, então nunca ofereça enviar print, comprovante ou arquivo. Peça a informação em texto: o valor e a data da cobrança, a mensagem de erro que aparece na tela, o nome da aula. A limitação é do canal, não do atendimento: o caso segue normalmente pelo texto que o cliente escrever."
   }
 ]
