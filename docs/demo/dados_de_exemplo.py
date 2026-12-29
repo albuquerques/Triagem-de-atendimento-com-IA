@@ -14,6 +14,13 @@ Os tickets do Telegram não passam pela rota pública, que é só do formulário
 eles entram direto no banco, no mesmo formato que o processo do Telegram grava,
 com a conversa e o estado de entrega de cada mensagem.
 
+A base de conhecimento entra junto, com as mesmas regras de
+`app/conhecimento/regras_iniciais.json` que uma instalação carrega. As
+classificações marcadas com regras recebem a cópia histórica do título e do
+texto, como o worker grava, para o print do detalhe mostrar o bloco
+"Baseada em". A regra que aparece no print é a do arquivo versionado: nada aqui
+é escrito à mão só para a imagem.
+
 O script não apaga nada e não serve para o banco de produção: use um banco de
 demonstração. As pessoas, os endereços e as mensagens são inventados.
 """
@@ -26,8 +33,17 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from sqlalchemy import select as sa_select
+
+from app.conhecimento.regras import carregar_regras, ler_regras
 from app.db.conexao import criar_engine
-from app.db.modelos import Classificacao, Mensagem, Ticket
+from app.db.modelos import (
+    Artigo,
+    ArtigoDaClassificacao,
+    Classificacao,
+    Mensagem,
+    Ticket,
+)
 from app.formatos import (
     AutorMensagem,
     CanalTicket,
@@ -40,6 +56,10 @@ from app.formatos import (
 
 MODELO_DA_DEMO = "gemini-3.5-flash-lite"
 VERSAO_DO_PROMPT = "2"
+
+# A regra que o script deixa desativada, para o print da base mostrar
+# uma regra fora de circulação ao lado das que a IA ainda recebe.
+REGRA_DESATIVADA = "pausa-da-assinatura"
 
 
 @dataclass(frozen=True)
@@ -58,6 +78,10 @@ class TicketDeExemplo:
     resposta_sugerida: str | None = None
     origem: OrigemClassificacao = OrigemClassificacao.IA
     resolvido: bool = False
+    # Chaves das regras da base que sustentaram a resposta sugerida, na ordem em
+    # que o bloco "Baseada em" as mostra. Vazio quando a sugestão não veio de
+    # regra nenhuma, que é o outro caso que o detalhe precisa saber mostrar.
+    regras: tuple[str, ...] = ()
     # Classificações anteriores do mesmo ticket, para mostrar uma correção
     # humana por cima do que a IA tinha proposto.
     anteriores: tuple[dict, ...] = field(default_factory=tuple)
@@ -91,6 +115,7 @@ class ConversaDeExemplo:
     resposta_sugerida: str | None = None
     status: StatusTicket = StatusTicket.CLASSIFICADO
     resolvido: bool = False
+    regras: tuple[str, ...] = ()
 
 
 EXEMPLOS = (
@@ -105,6 +130,7 @@ EXEMPLOS = (
         categoria=Categoria.FINANCEIRO,
         prioridade=Prioridade.ALTA,
         assunto="Cobrança em duplicidade",
+        regras=("cobranca-duplicada", "comprovante-e-nota-fiscal"),
         resposta_sugerida=(
             "Olá, Marina. Sentimos pelo transtorno. Para conferir as duas "
             "cobranças no seu cadastro, confirme a data e os quatro últimos "
@@ -138,6 +164,7 @@ EXEMPLOS = (
         categoria=Categoria.FINANCEIRO,
         prioridade=Prioridade.BAIXA,
         assunto="Formas de pagamento do plano trimestral",
+        regras=("formas-de-pagamento",),
         resposta_sugerida=(
             "Olá, Sofia. O plano trimestral aceita cartão e Pix. Podemos avisar "
             "você caso o boleto passe a ser aceito."
@@ -189,6 +216,7 @@ EXEMPLOS = (
         categoria=Categoria.CANCELAMENTO,
         prioridade=Prioridade.MEDIA,
         assunto="Cancelamento antes da renovação",
+        regras=("cancelamento-da-assinatura", "reembolso-de-assinatura"),
         resposta_sugerida=(
             "Olá, Henrique. O cancelamento pode ser pedido pelo celular, na área "
             "de assinatura. Confirme a data da sua próxima renovação para "
@@ -224,6 +252,7 @@ EXEMPLOS = (
         categoria=Categoria.PROBLEMA_TECNICO,
         prioridade=Prioridade.ALTA,
         assunto="Aulas não carregam em nenhum aparelho",
+        regras=("problema-tecnico-no-video",),
         resposta_sugerida=(
             "Olá, Bruno. Vamos conferir o player nos dois aparelhos e verificar "
             "se há indisponibilidade em andamento. Informe o modelo do tablet "
@@ -310,6 +339,9 @@ EXEMPLOS = (
         categoria=Categoria.ACESSO_CONTA,
         prioridade=Prioridade.ALTA,
         assunto="Conta bloqueada por tentativas de acesso",
+        # Sem regras de propósito: a correção manual reescreveu a sugestão, e um
+        # texto novo não veio daquelas regras. Só a correção que conserva a
+        # resposta palavra por palavra herda a procedência.
         resposta_sugerida=(
             "Olá, Gustavo. O bloqueio por tentativas é temporário. Confirme o "
             "e-mail do cadastro para verificarmos o estado da conta e "
@@ -372,6 +404,7 @@ CONVERSAS = (
         categoria=Categoria.FINANCEIRO,
         prioridade=Prioridade.ALTA,
         assunto="Cobrança em duplicidade",
+        regras=("cobranca-duplicada", "telegram-aceita-so-texto"),
         resposta_sugerida=(
             "Olá, Mariana. Localizamos duas cobranças da mensalidade deste mês e "
             "vamos pedir o estorno da segunda."
@@ -461,7 +494,34 @@ def _enviar(api: str, exemplo: TicketDeExemplo) -> int:
         ) from erro
 
 
-def _classificar(sessao, ticket_id: int, exemplo: TicketDeExemplo) -> None:
+def _regras_por_chave(sessao) -> dict[str, Artigo]:
+    """As regras iniciais já carregadas, pela chave do arquivo versionado."""
+    return {
+        artigo.chave: artigo
+        for artigo in sessao.scalars(sa_select(Artigo).where(Artigo.chave.is_not(None)))
+    }
+
+
+def _gravar_regras(sessao, classificacao_id: int, chaves, regras) -> None:
+    """Liga as regras à classificação com a cópia do texto, como o worker faz.
+
+    A cópia é do artigo como ele está agora, que é o que a IA teria lido nesta
+    carga. Editar a regra pelo painel depois não muda mais esta linha, e é esse
+    comportamento que o print do detalhe mostra.
+    """
+    for chave in chaves:
+        artigo = regras[chave]
+        sessao.add(
+            ArtigoDaClassificacao(
+                classificacao_id=classificacao_id,
+                artigo_id=artigo.id,
+                titulo=artigo.titulo,
+                conteudo=artigo.conteudo,
+            )
+        )
+
+
+def _classificar(sessao, ticket_id: int, exemplo: TicketDeExemplo, regras) -> None:
     """Grava as classificações do ticket, da mais antiga para a vigente.
 
     A vigente é a de maior id, como a API e o painel leem. Por isso a correção
@@ -483,22 +543,24 @@ def _classificar(sessao, ticket_id: int, exemplo: TicketDeExemplo) -> None:
         return
 
     da_ia = exemplo.origem is OrigemClassificacao.IA
-    sessao.add(
-        Classificacao(
-            ticket_id=ticket_id,
-            origem=exemplo.origem,
-            categoria=exemplo.categoria,
-            prioridade=exemplo.prioridade,
-            assunto=exemplo.assunto,
-            resposta_sugerida=exemplo.resposta_sugerida,
-            modelo=MODELO_DA_DEMO if da_ia else None,
-            versao_prompt=VERSAO_DO_PROMPT if da_ia else None,
-        )
+    vigente = Classificacao(
+        ticket_id=ticket_id,
+        origem=exemplo.origem,
+        categoria=exemplo.categoria,
+        prioridade=exemplo.prioridade,
+        assunto=exemplo.assunto,
+        resposta_sugerida=exemplo.resposta_sugerida,
+        modelo=MODELO_DA_DEMO if da_ia else None,
+        versao_prompt=VERSAO_DO_PROMPT if da_ia else None,
     )
+    sessao.add(vigente)
     sessao.flush()
+    _gravar_regras(sessao, vigente.id, exemplo.regras, regras)
 
 
-def _gravar_conversa(sessao, conversa: ConversaDeExemplo, agora: datetime) -> None:
+def _gravar_conversa(
+    sessao, conversa: ConversaDeExemplo, agora: datetime, regras
+) -> None:
     """Cria o ticket do Telegram e a conversa, como o processo do Telegram faz.
 
     `tickets.mensagem` recebe só as falas do cliente, que é o texto que a IA
@@ -543,21 +605,21 @@ def _gravar_conversa(sessao, conversa: ConversaDeExemplo, agora: datetime) -> No
             )
         )
 
-    sessao.add(
-        Classificacao(
-            ticket_id=ticket.id,
-            origem=OrigemClassificacao.IA,
-            categoria=conversa.categoria,
-            prioridade=conversa.prioridade,
-            assunto=conversa.assunto,
-            resposta_sugerida=conversa.resposta_sugerida,
-            modelo=MODELO_DA_DEMO,
-            versao_prompt=VERSAO_DO_PROMPT,
-        )
+    classificacao = Classificacao(
+        ticket_id=ticket.id,
+        origem=OrigemClassificacao.IA,
+        categoria=conversa.categoria,
+        prioridade=conversa.prioridade,
+        assunto=conversa.assunto,
+        resposta_sugerida=conversa.resposta_sugerida,
+        modelo=MODELO_DA_DEMO,
+        versao_prompt=VERSAO_DO_PROMPT,
     )
+    sessao.add(classificacao)
     if conversa.resolvido:
         ticket.resolvido_em = instante + timedelta(minutes=5)
     sessao.flush()
+    _gravar_regras(sessao, classificacao.id, conversa.regras, regras)
 
 
 def povoar(api: str) -> int:
@@ -569,6 +631,17 @@ def povoar(api: str) -> int:
     try:
         with Session(banco) as sessao, sessao.begin():
             agora = datetime.now(UTC)
+            # As mesmas regras que uma instalação carrega. `carregar_regras` não
+            # mexe no que já existe, então rodar o script de novo sobre um banco
+            # de demonstração não desfaz edição feita pelo painel.
+            carregar_regras(sessao, ler_regras())
+            sessao.flush()
+            regras = _regras_por_chave(sessao)
+            # Uma regra fica desativada para o print da base mostrar os dois
+            # estados. É o que o painel faz quando uma regra sai de circulação:
+            # não existe exclusão, o texto continua na base e as classificações
+            # antigas seguem apontando para ele.
+            regras[REGRA_DESATIVADA].ativo = False
             for exemplo in EXEMPLOS:
                 ticket_id = _enviar(api, exemplo)
                 ticket = sessao.get(Ticket, ticket_id)
@@ -577,12 +650,12 @@ def povoar(api: str) -> int:
                 if exemplo.status is not StatusTicket.PENDENTE:
                     # Fora da fila: nenhuma tentativa pendente para o worker.
                     ticket.tentativas = 1
-                _classificar(sessao, ticket_id, exemplo)
+                _classificar(sessao, ticket_id, exemplo, regras)
                 if exemplo.resolvido:
                     ticket.resolvido_em = ticket.criado_em + timedelta(hours=2)
                 criados += 1
             for conversa in CONVERSAS:
-                _gravar_conversa(sessao, conversa, agora)
+                _gravar_conversa(sessao, conversa, agora, regras)
                 criados += 1
     finally:
         banco.dispose()
