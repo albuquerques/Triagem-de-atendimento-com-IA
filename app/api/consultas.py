@@ -12,16 +12,24 @@ from sqlalchemy import Row, func, select, true
 from sqlalchemy.orm import Session
 
 from app.api.esquemas import (
+    ArtigoDoPainel,
     ClassificacaoVigente,
     ContagensDoPainel,
     EnvioDaMensagem,
     FiltrosDoPainel,
     MensagemDaConversa,
+    RegraUsada,
     Resolucao,
     TicketDaLista,
     TicketDetalhado,
 )
-from app.db.modelos import Classificacao, Mensagem, Ticket
+from app.db.modelos import (
+    Artigo,
+    ArtigoDaClassificacao,
+    Classificacao,
+    Mensagem,
+    Ticket,
+)
 from app.formatos import AutorMensagem, CanalTicket, StatusTicket
 
 # Quanto da mensagem a lista carrega quando o ticket ainda não tem assunto.
@@ -176,6 +184,8 @@ def ticket_detalhado(sessao: Session, ticket_id: int) -> TicketDetalhado | None:
     uma classificação recém-gravada por outra transação.
     """
     vigente = _classificacao_vigente(
+        # O id da classificação é o que liga a ela as regras que ela usou.
+        Classificacao.id.label("classificacao_id"),
         Classificacao.origem,
         Classificacao.categoria,
         Classificacao.prioridade,
@@ -194,6 +204,7 @@ def ticket_detalhado(sessao: Session, ticket_id: int) -> TicketDetalhado | None:
             Ticket.status,
             Ticket.criado_em,
             Ticket.resolvido_em,
+            vigente.c.classificacao_id,
             vigente.c.origem,
             vigente.c.categoria,
             vigente.c.prioridade,
@@ -218,7 +229,7 @@ def ticket_detalhado(sessao: Session, ticket_id: int) -> TicketDetalhado | None:
         status=linha.status,
         criado_em=linha.criado_em,
         resolvido_em=linha.resolvido_em,
-        classificacao=_vigente_da_linha(linha),
+        classificacao=_vigente_da_linha(sessao, linha),
         conversa=conversa_do_ticket(sessao, ticket_id),
     )
 
@@ -260,7 +271,29 @@ def conversa_do_ticket(sessao: Session, ticket_id: int) -> list[MensagemDaConver
     return [mensagem_em_conversa(mensagem) for mensagem in mensagens]
 
 
-def _vigente_da_linha(linha: Row) -> ClassificacaoVigente | None:
+def regras_da_classificacao(
+    sessao: Session, classificacao_id: int
+) -> list[RegraUsada]:
+    """As regras que aquela classificação usou, no texto gravado na época.
+
+    O título e o conteúdo vêm da cópia, não do artigo de hoje: a sugestão nasceu
+    daquela redação, e uma edição posterior não pode reescrever o histórico. Por
+    isso a consulta nem precisa tocar em `artigos`.
+
+    A ordem é a do `id`, que é a ordem em que as regras foram oferecidas à IA.
+    """
+    usadas = sessao.scalars(
+        select(ArtigoDaClassificacao)
+        .where(ArtigoDaClassificacao.classificacao_id == classificacao_id)
+        .order_by(ArtigoDaClassificacao.id)
+    )
+    return [
+        RegraUsada(artigo_id=usada.artigo_id, titulo=usada.titulo, conteudo=usada.conteudo)
+        for usada in usadas
+    ]
+
+
+def _vigente_da_linha(sessao: Session, linha: Row) -> ClassificacaoVigente | None:
     """`origem` nunca é nula na tabela, então um nulo aqui vem do `OUTER JOIN`."""
     if linha.origem is None:
         return None
@@ -272,6 +305,7 @@ def _vigente_da_linha(linha: Row) -> ClassificacaoVigente | None:
         assunto=linha.assunto,
         resposta_sugerida=linha.resposta_sugerida,
         criado_em=linha.classificado_em,
+        regras=regras_da_classificacao(sessao, linha.classificacao_id),
     )
 
 
@@ -292,3 +326,22 @@ def contagens_do_painel(sessao: Session) -> ContagensDoPainel:
     ).select_from(Ticket)
 
     return ContagensDoPainel.model_validate(sessao.execute(consulta).one())
+
+
+def artigos_do_painel(
+    sessao: Session, *, ativo: bool | None = None
+) -> Sequence[ArtigoDoPainel]:
+    """Os artigos da base de conhecimento em ordem alfabética de título.
+
+    Sem o filtro, a lista traz ativos e inativos: a tela precisa dos dois para
+    reativar uma regra que saiu de circulação, já que não existe exclusão. A
+    ordem é a do título, que é como quem atende procura uma regra, e o `id`
+    desempata dois títulos iguais.
+    """
+    consulta = select(Artigo).order_by(Artigo.titulo, Artigo.id)
+    if ativo is not None:
+        consulta = consulta.where(Artigo.ativo.is_(ativo))
+
+    return [
+        ArtigoDoPainel.model_validate(artigo) for artigo in sessao.scalars(consulta)
+    ]

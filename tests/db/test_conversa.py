@@ -77,7 +77,11 @@ def duas_sessoes(banco_teste):
             with banco_teste.begin() as limpeza:
                 limpeza.execute(
                     text(
-                        "TRUNCATE mensagens, tentativas_ia, classificacoes,"
+                        # `classificacao_artigos` aponta para `classificacoes`,
+                        # então entra junto: o PostgreSQL recusa truncar uma
+                        # tabela referenciada sem a que a referencia.
+                        "TRUNCATE mensagens, tentativas_ia,"
+                        " classificacao_artigos, classificacoes,"
                         " tickets RESTART IDENTITY"
                     )
                 )

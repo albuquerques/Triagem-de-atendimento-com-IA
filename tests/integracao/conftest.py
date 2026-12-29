@@ -49,7 +49,17 @@ INTERVALO_DE_CONSULTA_SEGUNDOS = 0.02
 ENCERRAMENTO_SEGUNDOS = 10.0
 
 MENSAGEM_PADRAO = "Minha assinatura foi cobrada duas vezes neste mês."
-TABELAS = ("tickets", "classificacoes", "tentativas_ia", "mensagens")
+# A limpeza entre os testes. `classificacao_artigos` aponta para
+# `classificacoes`, então precisa entrar junto: o PostgreSQL recusa truncar
+# uma tabela referenciada sem a que a referencia. `artigos` fica de fora de
+# propósito, porque a base de conhecimento é carregada uma vez por banco.
+TABELAS = (
+    "tickets",
+    "classificacoes",
+    "classificacao_artigos",
+    "tentativas_ia",
+    "mensagens",
+)
 
 
 def _esperar(condicao: Callable[[], Any], *, mensagem: str, prazo: float) -> Any:

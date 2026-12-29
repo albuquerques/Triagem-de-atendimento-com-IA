@@ -1,0 +1,80 @@
+[
+  {
+    "chave": "reembolso-de-assinatura",
+    "categoria": "financeiro",
+    "titulo": "Reembolso da assinatura: 7 dias para devolução integral",
+    "conteudo": "O cliente pode pedir reembolso integral em até 7 dias corridos depois da cobrança, por qualquer motivo, mesmo que já tenha assistido às aulas. Passados os 7 dias não há devolução do mês em andamento: a assinatura continua ativa até o fim do período já pago e não é renovada. No plano anual, o pedido feito depois dos 7 dias devolve os meses ainda não usados, descontado o mês em curso. O estorno sai pelo mesmo meio de pagamento da compra e pode aparecer em até duas faturas do cartão, conforme o banco. Pedir reembolso não cancela a assinatura: é preciso cancelar também, senão a próxima cobrança acontece."
+  },
+  {
+    "chave": "cobranca-duplicada",
+    "categoria": "financeiro",
+    "titulo": "Cobrança duplicada: conferência antes do estorno",
+    "conteudo": "Quando a mesma mensalidade aparece duas vezes, o atendimento confere no painel de pagamentos se houve mesmo duas capturas. Uma cobrança em duplicidade confirmada é estornada em até 5 dias úteis, sempre a mais recente, e o cliente não precisa fazer nada. Muitas vezes a segunda linha é apenas uma pré-autorização que o banco ainda não liberou: ela some sozinha em até 3 dias úteis e não vira fatura. Para a conferência, peça os quatro últimos dígitos do cartão, a data e o valor das duas cobranças. Não prometa o estorno antes de a duplicidade estar confirmada."
+  },
+  {
+    "chave": "formas-de-pagamento",
+    "categoria": "financeiro",
+    "titulo": "Formas de pagamento aceitas na assinatura",
+    "conteudo": "A assinatura aceita cartão de crédito, Pix e boleto. No cartão, a cobrança é mensal e automática, sempre na mesma data. No Pix e no boleto só existe o plano anual, pago de uma vez, porque esses meios não têm débito automático. O boleto leva até 3 dias úteis para ser compensado e o acesso é liberado depois disso; o Pix libera o acesso em alguns minutos. Não aceitamos cartão de débito, carteira digital nem vale-presente. Trocar a forma de pagamento no meio do plano anual só é possível na renovação."
+  },
+  {
+    "chave": "comprovante-e-nota-fiscal",
+    "categoria": "financeiro",
+    "titulo": "Comprovante de pagamento e nota fiscal",
+    "conteudo": "O recibo de cada cobrança fica em Minha conta, na aba Pagamentos, e pode ser baixado em PDF a qualquer momento. A nota fiscal é emitida até o quinto dia útil do mês seguinte ao da cobrança e vai para o e-mail cadastrado. Para nota fiscal em nome de empresa, o cliente precisa cadastrar o CNPJ em Minha conta antes da próxima cobrança: uma nota já emitida não é alterada. Notas dos últimos cinco anos podem ser pedidas ao atendimento. O comprovante não é enviado por mensagem: o download fica sempre na conta do cliente."
+  },
+  {
+    "chave": "senha-e-bloqueio",
+    "categoria": "acesso_conta",
+    "titulo": "Senha esquecida e conta bloqueada por tentativas",
+    "conteudo": "Para recuperar a senha, o cliente usa “Esqueci minha senha” na tela de entrada e recebe um link válido por 1 hora no e-mail cadastrado. Se o link não chegar, peça para conferir a caixa de spam e confirme qual é o e-mail do cadastro antes de qualquer outra coisa. Depois de 5 tentativas erradas, a conta fica bloqueada por 30 minutos e volta sozinha; o atendimento pode liberar antes a pedido do cliente. O atendimento nunca pede nem informa a senha de ninguém. Cliente sem acesso é prioridade alta, porque ele está pagando e não consegue usar o serviço."
+  },
+  {
+    "chave": "troca-de-email-ou-telefone",
+    "categoria": "acesso_conta",
+    "titulo": "Troca do e-mail ou do telefone cadastrado",
+    "conteudo": "O telefone é alterado pelo próprio cliente em Minha conta, sem confirmação. O e-mail também é alterado ali, e a mudança só vale depois que o cliente confirma pelo link enviado ao endereço novo; o endereço antigo recebe um aviso e continua valendo até essa confirmação. Quando o cliente perdeu o acesso ao e-mail antigo, o atendimento faz a troca depois de confirmar a identidade: data da primeira compra, forma de pagamento e quatro últimos dígitos do cartão. Trocar o e-mail não muda o histórico de pagamentos nem o progresso nos cursos."
+  },
+  {
+    "chave": "cancelamento-da-assinatura",
+    "categoria": "cancelamento",
+    "titulo": "Cancelamento da assinatura e acesso até o fim do período pago",
+    "conteudo": "O cancelamento é feito pelo próprio cliente em Minha conta, em Assinatura, e vale a partir da próxima renovação. O acesso continua até o fim do período já pago e nenhuma cobrança nova acontece depois do cancelamento. Cancelar não apaga a conta nem o progresso: voltando a assinar, o cliente encontra tudo onde parou. O cancelamento não devolve dinheiro por si só; se a cobrança foi nos últimos 7 dias, trate também o reembolso. Enquanto o pedido não é atendido a assinatura segue cobrando, então um pedido de cancelamento não pode ficar parado."
+  },
+  {
+    "chave": "pausa-da-assinatura",
+    "categoria": "cancelamento",
+    "titulo": "Pausa da assinatura por até 3 meses",
+    "conteudo": "Quem está no plano mensal pode pausar a assinatura por 1, 2 ou 3 meses, uma vez a cada 12 meses. Durante a pausa não há cobrança e o acesso às aulas fica suspenso; o progresso e os certificados já emitidos continuam guardados. A pausa começa na data da próxima renovação, não na hora do pedido: o período já pago é usado normalmente. O cliente pode voltar antes do fim da pausa quando quiser, e a cobrança recomeça no dia em que ele voltar. O plano anual não tem pausa. Oferecer a pausa costuma resolver o caso de quem pede cancelamento por falta de tempo."
+  },
+  {
+    "chave": "problema-tecnico-no-video",
+    "categoria": "problema_tecnico",
+    "titulo": "Aula que trava, não carrega ou fica sem som",
+    "conteudo": "Antes de abrir um chamado técnico, peça ao cliente para tentar em outro navegador ou em uma janela anônima: a maior parte dos casos vem de extensão instalada ou de cache antigo. Vale conferir a velocidade da conexão, porque abaixo de 5 Mbps o vídeo em alta definição trava, e a qualidade pode ser reduzida no próprio player. Pergunte sempre o nome da aula, o navegador, o aparelho e se o erro aparece em todas as aulas ou só em uma: sem isso o time técnico não consegue reproduzir o problema. Quando a plataforma inteira está fora do ar, o aviso aparece na página de status e não é preciso abrir um chamado por cliente."
+  },
+  {
+    "chave": "certificado-de-conclusao",
+    "categoria": "outros",
+    "titulo": "Certificado de conclusão: quando sai e como baixar",
+    "conteudo": "O certificado é liberado quando o cliente assiste a 100% das aulas do curso e acerta pelo menos 70% da avaliação final. Ele fica em Meus cursos, em Certificados, e pode ser baixado em PDF quantas vezes o cliente quiser. A emissão é automática e leva até 24 horas depois da avaliação. O nome impresso é o do cadastro: para corrigir, o cliente altera o nome em Minha conta e emite o certificado de novo. Os certificados não têm registro no MEC, porque são cursos livres, e isso precisa ficar claro para quem pergunta antes de assinar."
+  },
+  {
+    "chave": "plano-familia",
+    "categoria": "outros",
+    "titulo": "Plano família: até 4 perfis na mesma assinatura",
+    "conteudo": "O plano família dá até 4 perfis na mesma assinatura, cada um com progresso e certificados próprios, por um valor único mensal. Os perfis precisam ser da mesma casa, e o titular é quem convida por e-mail e pode remover um perfil quando quiser. Cada perfil assiste em um aparelho por vez, somando até 4 aparelhos ao mesmo tempo na assinatura. A troca do plano individual para o família vale na hora, com a diferença cobrada proporcionalmente; a volta para o individual só na renovação, e os perfis extras perdem o acesso, com o progresso guardado por 12 meses."
+  },
+  {
+    "chave": "novos-cursos-e-sugestoes",
+    "categoria": "outros",
+    "titulo": "Cursos novos no catálogo e sugestões de tema",
+    "conteudo": "O catálogo recebe cursos novos todo mês, e eles entram na assinatura sem custo extra: não existe curso avulso nem conteúdo pago à parte. Os lançamentos do mês aparecem na página inicial e no e-mail de novidades, que o cliente pode desligar em Minha conta. Sugestões de tema são bem-vindas e vão para o time de conteúdo, mas não prometa data nem confirme que um curso será feito. Não há como encomendar um curso específico; quando um tema já está em produção, a página do catálogo mostra o aviso de em breve."
+  },
+  {
+    "chave": "telegram-aceita-so-texto",
+    "categoria": null,
+    "titulo": "No Telegram, o atendimento recebe apenas texto",
+    "conteudo": "O bot do Telegram lê somente mensagens de texto. Foto, áudio, vídeo e arquivo não chegam ao atendimento, e o cliente recebe um aviso pedindo que escreva o conteúdo. Quando a mídia vem com legenda, a legenda vale como a mensagem. Print de tela e comprovante não podem ser enviados por esse canal: peça ao cliente que descreva o erro ou o valor em texto, ou que use o formulário do site quando precisar anexar um arquivo. A limitação é do canal, não do atendimento: o caso segue normalmente pelo texto que o cliente escrever."
+  }
+]

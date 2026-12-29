@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.consultas import (
+    artigos_do_painel,
     contagens_do_painel,
     mensagem_em_conversa,
     ticket_detalhado,
@@ -18,6 +19,8 @@ from app.api.consultas import (
 )
 from app.api.dependencias import SessaoDaApi
 from app.api.esquemas import (
+    ArtigoDoPainel,
+    ArtigoEnviado,
     ContagensDoPainel,
     FiltrosDoPainel,
     MensagemDaConversa,
@@ -28,7 +31,7 @@ from app.api.esquemas import (
     TicketDaLista,
     TicketDetalhado,
 )
-from app.db.modelos import Classificacao, Mensagem, Ticket
+from app.db.modelos import Artigo, Classificacao, Mensagem, Ticket
 from app.formatos import (
     AutorMensagem,
     CanalTicket,
@@ -40,6 +43,7 @@ from app.formatos import (
 roteador = APIRouter(prefix="/api")
 
 TICKET_AUSENTE = "Ticket não encontrado."
+ARTIGO_AUSENTE = "Artigo não encontrado."
 MENSAGEM_AUSENTE = "Mensagem não encontrada neste ticket."
 RESOLVER_SO_CLASSIFICADO = "Só um ticket classificado pode ser marcado como resolvido."
 CANAL_SEM_ENVIO = (
@@ -321,3 +325,91 @@ def reenviar_mensagem(
     mensagem.envio_proxima_tentativa_em = _agora(sessao)
     sessao.commit()
     return mensagem_em_conversa(mensagem)
+
+
+def _artigo_para_mudanca(sessao: Session, artigo_id: int) -> Artigo:
+    """Carrega o artigo com trava de linha, para duas edições não se cruzarem."""
+    artigo = sessao.get(Artigo, artigo_id, with_for_update=True)
+    if artigo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, ARTIGO_AUSENTE)
+    return artigo
+
+
+def _mudar_ativacao(sessao: Session, artigo_id: int, ativo: bool) -> ArtigoDoPainel:
+    """Liga ou desliga o artigo, sem mexer no texto nem em `atualizado_em`.
+
+    Repetir a ação não muda nada e devolve o mesmo artigo, para a tela não
+    precisar adivinhar o estado antes de agir.
+    """
+    artigo = _artigo_para_mudanca(sessao, artigo_id)
+    artigo.ativo = ativo
+    sessao.commit()
+    return ArtigoDoPainel.model_validate(artigo)
+
+
+@roteador.get("/artigos")
+def listar_artigos(
+    sessao: SessaoDaApi, ativo: bool | None = None
+) -> Sequence[ArtigoDoPainel]:
+    """A base de conhecimento inteira, ou só os artigos ativos ou só os inativos.
+
+    Sem o filtro, vêm os dois: não existe exclusão, então a tela precisa dos
+    inativos para reativar uma regra que saiu de circulação.
+    """
+    return artigos_do_painel(sessao, ativo=ativo)
+
+
+@roteador.post("/artigos", status_code=status.HTTP_201_CREATED)
+def criar_artigo(dados: ArtigoEnviado, sessao: SessaoDaApi) -> ArtigoDoPainel:
+    """Grava uma regra nova, já ativa.
+
+    A regra criada pelo painel não tem chave: a chave identifica as regras do
+    arquivo versionado, e a carga inicial não deve adotar o que foi escrito aqui.
+    """
+    artigo = Artigo(**dados.model_dump())
+    sessao.add(artigo)
+    sessao.commit()
+    sessao.refresh(artigo)
+    return ArtigoDoPainel.model_validate(artigo)
+
+
+@roteador.get("/artigos/{artigo_id}")
+def obter_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
+    """Um artigo pelo id, para a tela de edição abrir por link direto."""
+    artigo = sessao.get(Artigo, artigo_id)
+    if artigo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, ARTIGO_AUSENTE)
+    return ArtigoDoPainel.model_validate(artigo)
+
+
+@roteador.put("/artigos/{artigo_id}")
+def editar_artigo(
+    artigo_id: int, dados: ArtigoEnviado, sessao: SessaoDaApi
+) -> ArtigoDoPainel:
+    """Reescreve o texto da regra e marca a data da edição.
+
+    A edição não mexe no histórico: as classificações que usaram esta regra
+    guardam uma cópia do texto que a IA leu na época.
+    """
+    artigo = _artigo_para_mudanca(sessao, artigo_id)
+    for campo, valor in dados.model_dump().items():
+        setattr(artigo, campo, valor)
+    artigo.atualizado_em = _agora(sessao)
+    sessao.commit()
+    return ArtigoDoPainel.model_validate(artigo)
+
+
+@roteador.post("/artigos/{artigo_id}/ativacao")
+def ativar_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
+    """Devolve a regra à circulação, para a busca voltar a encontrá-la."""
+    return _mudar_ativacao(sessao, artigo_id, True)
+
+
+@roteador.delete("/artigos/{artigo_id}/ativacao")
+def desativar_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
+    """Tira a regra de circulação. Não existe exclusão: o artigo fica gravado.
+
+    Apagar quebraria as classificações que a usaram, e quem tira uma regra do ar
+    hoje pode querer a redação dela de volta amanhã.
+    """
+    return _mudar_ativacao(sessao, artigo_id, False)

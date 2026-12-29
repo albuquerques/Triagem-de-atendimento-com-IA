@@ -20,7 +20,9 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.formatos import (
+    CONTEUDO_DE_ARTIGO_MAXIMO,
     TEXTO_MAXIMO,
+    TITULO_DE_ARTIGO_MAXIMO,
     AutorMensagem,
     CanalTicket,
     Categoria,
@@ -48,6 +50,10 @@ LIMITES = {
     # O limite do texto da conversa é o do próprio Telegram, em app.formatos.
     "texto": TEXTO_MAXIMO,
 }
+# Os limites do artigo ainda não entram em LIMITES porque a tela da base de
+# conhecimento é da T22: quem a escrever acrescenta `TITULO_DE_ARTIGO_MAXIMO` e
+# `CONTEUDO_DE_ARTIGO_MAXIMO` aqui e em `frontend/src/api/limites.ts`, e o teste
+# de paridade passa a cobrir os dois lados.
 
 CARACTERE_NULO = "caractere_nulo"
 
@@ -216,8 +222,28 @@ class NovaClassificacao(BaseModel):
     ] = None
 
 
+class RegraUsada(BaseModel):
+    """Uma regra da empresa que a classificação usou, no texto da época.
+
+    `titulo` e `conteudo` são a cópia gravada junto da classificação, não a
+    redação de hoje: a resposta sugerida nasceu daquele texto. `artigo_id` liga
+    a regra ao artigo atual, para a tela levar a quem atende até ele.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    artigo_id: int
+    titulo: str
+    conteudo: str
+
+
 class ClassificacaoVigente(BaseModel):
-    """Última classificação gravada para o ticket, seja da IA ou manual."""
+    """Última classificação gravada para o ticket, seja da IA ou manual.
+
+    `regras` fica vazia quando a classificação não usou nenhuma regra da empresa,
+    o que é o caso de toda classificação manual e de toda classificação anterior
+    à base de conhecimento.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -227,6 +253,7 @@ class ClassificacaoVigente(BaseModel):
     assunto: str
     resposta_sugerida: str | None
     criado_em: datetime
+    regras: list[RegraUsada]
 
 
 class EnvioDaMensagem(BaseModel):
@@ -311,3 +338,54 @@ class ContagensDoPainel(BaseModel):
     abertos: int
     revisao_manual: int
     resolvidos: int
+
+
+TituloDeArtigo = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=TITULO_DE_ARTIGO_MAXIMO
+    ),
+    SemCaractereNulo,
+]
+ConteudoDeArtigo = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=CONTEUDO_DE_ARTIGO_MAXIMO
+    ),
+    SemCaractereNulo,
+]
+
+
+class ArtigoEnviado(BaseModel):
+    """Artigo criado ou editado pelo painel.
+
+    A categoria é opcional porque uma regra pode valer para mais de uma: o prazo
+    de reembolso aparece em financeiro e em cancelamento. `ativo` fica de fora
+    porque ativar e desativar são ações próprias, e não uma edição do texto.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    titulo: TituloDeArtigo
+    conteudo: ConteudoDeArtigo
+    categoria: Categoria | None = None
+
+
+class ArtigoDoPainel(BaseModel):
+    """Um artigo como a tela da base de conhecimento o mostra.
+
+    `chave` identifica as regras que vieram do arquivo versionado e fica nula nos
+    artigos escritos pelo painel. Ela aparece aqui para a tela poder avisar que
+    uma regra é das iniciais, que a carga volta a reconhecer.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    chave: str | None
+    titulo: str
+    conteudo: str
+    categoria: Categoria | None
+    ativo: bool
+    criado_em: datetime
+    atualizado_em: datetime
