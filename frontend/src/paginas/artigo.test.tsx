@@ -1,6 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLocation,
+} from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Artigo } from "@/api/artigos"
@@ -69,17 +74,34 @@ function endereco() {
   return screen.getByLabelText("endereço").textContent
 }
 
-function abrir(caminho: string) {
-  render(
-    <MemoryRouter initialEntries={[caminho]}>
-      <Endereco />
-      <Routes>
-        <Route path="/painel/base" element={<p>Lista da base</p>} />
-        <Route path="/painel/base/novo" element={<PaginaDoArtigo />} />
-        <Route path="/painel/base/:id" element={<PaginaDoArtigo />} />
-      </Routes>
-    </MemoryRouter>
+/** Monta as rotas do formulário em um roteador de dados, como o `main.tsx`: o
+ * bloqueio de navegação da tela só existe nesse tipo de roteador. `anteriores`
+ * são as páginas já visitadas, para o teste do "voltar" do navegador ter para
+ * onde voltar. */
+function abrir(caminho: string, anteriores: string[] = []) {
+  const entradas = [...anteriores, caminho]
+  const roteador = createMemoryRouter(
+    [
+      {
+        element: (
+          <>
+            <Endereco />
+            <Outlet />
+          </>
+        ),
+        children: [
+          { path: "/painel", element: <p>Lista de tickets</p> },
+          { path: "/painel/base", element: <p>Lista da base</p> },
+          { path: "/painel/base/novo", element: <PaginaDoArtigo /> },
+          { path: "/painel/base/:id", element: <PaginaDoArtigo /> },
+        ],
+      },
+    ],
+    { initialEntries: entradas, initialIndex: entradas.length - 1 }
   )
+
+  render(<RouterProvider router={roteador} />)
+  return roteador
 }
 
 async function aguardarFormulario() {
@@ -358,5 +380,97 @@ describe("saída com texto não salvo", () => {
     await usuario.click(screen.getByRole("button", { name: "Cancelar" }))
 
     expect(screen.getByText("Lista da base")).toBeInTheDocument()
+  })
+
+  it("o clique no menu lateral pede a mesma confirmação", async () => {
+    const usuario = userEvent.setup()
+    servir()
+    abrir("/painel/base/novo")
+
+    await usuario.type(screen.getByLabelText("Título"), "Regra começada")
+    await usuario.click(screen.getByRole("link", { name: /^Abertos/ }))
+
+    expect(screen.getByText(AVISO_DE_SAIDA)).toBeInTheDocument()
+    expect(endereco()).toBe("/painel/base/novo")
+    expect(screen.getByLabelText("Título")).toHaveValue("Regra começada")
+    expect(
+      screen.getByRole("button", { name: "Continuar editando" })
+    ).toHaveFocus()
+  })
+
+  it("sair sem salvar segue para onde o menu levava", async () => {
+    const usuario = userEvent.setup()
+    servir()
+    abrir("/painel/base/novo")
+
+    await usuario.type(screen.getByLabelText("Título"), "Regra começada")
+    await usuario.click(screen.getByRole("link", { name: /^Abertos/ }))
+    await usuario.click(screen.getByRole("button", { name: "Sair sem salvar" }))
+
+    // A saída confirmada vai ao destino do clique, e não à lista da base.
+    await waitFor(() => expect(endereco()).toBe("/painel"))
+  })
+
+  it("continuar editando cancela a saída pelo menu", async () => {
+    const usuario = userEvent.setup()
+    servir()
+    abrir("/painel/base/novo")
+
+    await usuario.type(screen.getByLabelText("Título"), "Regra começada")
+    await usuario.click(screen.getByRole("link", { name: /^Abertos/ }))
+    await usuario.click(
+      screen.getByRole("button", { name: "Continuar editando" })
+    )
+
+    expect(screen.queryByText(AVISO_DE_SAIDA)).toBeNull()
+    expect(endereco()).toBe("/painel/base/novo")
+    expect(screen.getByLabelText("Título")).toHaveValue("Regra começada")
+  })
+
+  it("o voltar do navegador pede a mesma confirmação", async () => {
+    const usuario = userEvent.setup()
+    servir()
+    const roteador = abrir("/painel/base/novo", ["/painel/base"])
+
+    await usuario.type(screen.getByLabelText("Título"), "Regra começada")
+    await act(async () => {
+      await roteador.navigate(-1)
+    })
+
+    expect(screen.getByText(AVISO_DE_SAIDA)).toBeInTheDocument()
+    expect(endereco()).toBe("/painel/base/novo")
+    expect(screen.getByLabelText("Título")).toHaveValue("Regra começada")
+  })
+
+  it("sair sem salvar completa o voltar do navegador", async () => {
+    const usuario = userEvent.setup()
+    servir()
+    const roteador = abrir("/painel/base/novo", ["/painel/base"])
+
+    await usuario.type(screen.getByLabelText("Título"), "Regra começada")
+    await act(async () => {
+      await roteador.navigate(-1)
+    })
+    await usuario.click(screen.getByRole("button", { name: "Sair sem salvar" }))
+
+    await waitFor(() => expect(endereco()).toBe("/painel/base"))
+  })
+
+  it("salvar não dispara o aviso", async () => {
+    const usuario = userEvent.setup()
+    servir()
+    abrir("/painel/base/novo")
+
+    await usuario.type(screen.getByLabelText("Título"), "Regra nova")
+    await usuario.type(
+      screen.getByLabelText("Texto da regra"),
+      "O texto da regra nova."
+    )
+    await usuario.click(screen.getByRole("button", { name: "Salvar" }))
+
+    await waitFor(() =>
+      expect(screen.getByText("Lista da base")).toBeInTheDocument()
+    )
+    expect(screen.queryByText(AVISO_DE_SAIDA)).toBeNull()
   })
 })

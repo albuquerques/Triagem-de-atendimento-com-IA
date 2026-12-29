@@ -48,6 +48,9 @@ import { chegadaCompleta, formatarChegada } from "@/lib/datas"
 
 const FALHA_NA_LISTA =
   "Não foi possível carregar a base de conhecimento agora. Verifique a conexão com a API."
+/** O subtítulo quando a leitura falha. A contagem de regras não existe nesse
+ * estado, e "Carregando…" ficaria dizendo que a tela ainda está a caminho. */
+export const SUBTITULO_DA_FALHA = "Não foi possível carregar as regras."
 const FALHA_NA_ACAO =
   "Não foi possível mudar a regra agora. Tente novamente em instantes."
 
@@ -440,11 +443,13 @@ export function BaseDeConhecimento() {
             Base de conhecimento
           </h1>
           <p className="mt-1 text-muted-foreground">
-            {visiveis === null
-              ? "Carregando…"
-              : `${visiveis.length} ${
-                  visiveis.length === 1 ? "regra" : "regras"
-                }, ${ativas} ${ativas === 1 ? "ativa" : "ativas"}`}
+            {erro
+              ? SUBTITULO_DA_FALHA
+              : visiveis === null
+                ? "Carregando…"
+                : `${visiveis.length} ${
+                    visiveis.length === 1 ? "regra" : "regras"
+                  }, ${ativas} ${ativas === 1 ? "ativa" : "ativas"}`}
           </p>
         </div>
         <Link to={enderecoDoArtigo("novo", busca)} className={BOTAO_PRINCIPAL}>

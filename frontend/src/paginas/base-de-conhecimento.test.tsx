@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Artigo } from "@/api/artigos"
 import type { Contagens } from "@/api/painel"
 
-import { BaseDeConhecimento, avisoDaDesativacao } from "./base-de-conhecimento"
+import {
+  BaseDeConhecimento,
+  SUBTITULO_DA_FALHA,
+  avisoDaDesativacao,
+} from "./base-de-conhecimento"
 
 const CONTAGENS: Contagens = { abertos: 3, revisao_manual: 1, resolvidos: 2 }
 
@@ -184,6 +188,15 @@ describe("listagem da base de conhecimento", () => {
     expect(
       screen.getByRole("button", { name: "Tentar novamente" })
     ).toBeInTheDocument()
+  })
+
+  it("a falha na lista também aparece no subtítulo", async () => {
+    falharNaLista()
+    abrir()
+
+    expect(await screen.findByText(SUBTITULO_DA_FALHA)).toBeInTheDocument()
+    // O subtítulo não pode ficar preso em "Carregando…" depois da falha.
+    expect(screen.queryByText("Carregando…")).toBeNull()
   })
 })
 

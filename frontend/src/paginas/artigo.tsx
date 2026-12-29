@@ -6,10 +6,11 @@
  *
  * Sair com texto não salvo pede confirmação, porque a regra escrita aqui não
  * fica em rascunho em lugar nenhum: fechar a tela por engano perde o texto. A
- * confirmação cobre as saídas desta tela — Cancelar, o botão de voltar e o
- * fechamento da aba. Um clique no menu lateral não é interceptado: o roteador
- * desta versão não oferece bloqueio de navegação, e trocar o `BrowserRouter`
- * por um roteador de dados só para isso mexeria em todas as telas.
+ * confirmação cobre todas as saídas — Cancelar, o botão de voltar, um clique no
+ * menu lateral, o "voltar" do navegador e o fechamento da aba. As quatro
+ * primeiras são navegações do roteador e passam pelo `useBlocker`, que o
+ * roteador de dados do `App.tsx` oferece; o fechamento da aba só o navegador
+ * pode interceptar, pelo `beforeunload`.
  *
  * Ativar e desativar não ficam aqui: são ações da lista, e desativar pede
  * confirmação própria lá.
@@ -17,7 +18,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowLeft } from "lucide-react"
-import { Link, useLocation, useNavigate, useParams } from "react-router"
+import {
+  Link,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router"
 
 import {
   ENDERECO_DA_BASE,
@@ -171,9 +178,23 @@ export function PaginaDoArtigo() {
   const [erros, setErros] = useState<ErrosDoArtigo>({})
   const [falha, setFalha] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
-  const [confirmandoSaida, setConfirmandoSaida] = useState(false)
 
   const sujo = temMudanca(valores, originais)
+
+  /** Libera a próxima navegação do roteador. Salvar não pode pedir confirmação,
+   * e na hora de navegar o estado ainda não reflete o que acabou de ser
+   * gravado: a saída liberada é uma marca fora do estado, lida no momento em
+   * que o roteador pergunta. */
+  const liberado = useRef(false)
+
+  // Toda saída desta tela passa por aqui: Cancelar e o botão de voltar navegam
+  // como os outros, então a pergunta é a mesma venha de onde vier.
+  const bloqueio = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      sujo &&
+      !liberado.current &&
+      currentLocation.pathname !== nextLocation.pathname
+  )
 
   // Como no painel, o carregamento é deduzido da chave guardada com os dados:
   // enquanto o resultado na mão for de outra regra, a tela está carregando.
@@ -238,14 +259,12 @@ export function PaginaDoArtigo() {
       delete restantes[campo]
       return restantes
     })
-    setConfirmandoSaida(false)
+    // Digitar é continuar editando: o aviso sai da tela e a navegação que ele
+    // segurava é descartada.
+    if (bloqueio.state === "blocked") bloqueio.reset()
   }
 
   function sair() {
-    if (sujo) {
-      setConfirmandoSaida(true)
-      return
-    }
     navegar(volta)
   }
 
@@ -269,6 +288,7 @@ export function PaginaDoArtigo() {
       await (novo ? criarArtigo(valores) : editarArtigo(id, valores))
       // Gravado, não há mais texto a perder: a volta é direta.
       setOriginais(valores)
+      liberado.current = true
       navegar(volta)
     } catch (erro) {
       if (erro instanceof ErroDaApi && erro.status === 422) {
@@ -338,10 +358,10 @@ export function PaginaDoArtigo() {
           </div>
         ) : (
           <form onSubmit={salvar} noValidate className="max-w-[640px]">
-            {confirmandoSaida ? (
+            {bloqueio.state === "blocked" ? (
               <ConfirmarSaida
-                aoSair={() => navegar(volta)}
-                aoFicar={() => setConfirmandoSaida(false)}
+                aoSair={bloqueio.proceed}
+                aoFicar={bloqueio.reset}
               />
             ) : null}
 
