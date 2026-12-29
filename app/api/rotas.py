@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, literal, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,7 +31,13 @@ from app.api.esquemas import (
     TicketDaLista,
     TicketDetalhado,
 )
-from app.db.modelos import Artigo, Classificacao, Mensagem, Ticket
+from app.db.modelos import (
+    Artigo,
+    ArtigoDaClassificacao,
+    Classificacao,
+    Mensagem,
+    Ticket,
+)
 from app.formatos import (
     AutorMensagem,
     CanalTicket,
@@ -182,6 +188,51 @@ def obter_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
     return _detalhe(sessao, ticket_id)
 
 
+def _classificacao_anterior(sessao: Session, ticket_id: int) -> Classificacao | None:
+    """A classificação vigente do ticket, antes de a correção entrar."""
+    return sessao.scalar(
+        select(Classificacao)
+        .where(Classificacao.ticket_id == ticket_id)
+        .order_by(Classificacao.id.desc())
+        .limit(1)
+    )
+
+
+def _mantem_a_resposta(anterior: Classificacao | None, resposta: str | None) -> bool:
+    """Diz se a correção conserva, palavra por palavra, a resposta de antes.
+
+    Só então as regras continuam valendo: foram elas que sustentaram aquele
+    texto. Uma resposta reescrita, ou apagada, já não vem delas.
+    """
+    return (
+        anterior is not None
+        and resposta is not None
+        and anterior.resposta_sugerida == resposta
+    )
+
+
+def _herdar_regras(sessao: Session, anterior_id: int, nova_id: int) -> None:
+    """Copia para a nova classificação as regras que a anterior usou.
+
+    A cópia é do que está gravado, não do artigo de hoje, então o texto da época
+    atravessa a correção intacto. O `ORDER BY` preserva a ordem em que as regras
+    foram oferecidas à IA.
+    """
+    sessao.execute(
+        insert(ArtigoDaClassificacao).from_select(
+            ["classificacao_id", "artigo_id", "titulo", "conteudo"],
+            select(
+                literal(nova_id),
+                ArtigoDaClassificacao.artigo_id,
+                ArtigoDaClassificacao.titulo,
+                ArtigoDaClassificacao.conteudo,
+            )
+            .where(ArtigoDaClassificacao.classificacao_id == anterior_id)
+            .order_by(ArtigoDaClassificacao.id),
+        )
+    )
+
+
 @roteador.post(
     "/tickets/{ticket_id}/classificacao", status_code=status.HTTP_201_CREATED
 )
@@ -192,17 +243,29 @@ def classificar_ticket(
 
     A classificação com origem `manual` e o status `classificado` entram na mesma
     transação: um único commit, para o ticket nunca aparecer classificado sem a
-    classificação correspondente, nem o contrário.
+    classificação correspondente, nem o contrário. As regras herdadas entram no
+    mesmo commit, pelo mesmo motivo.
+
+    Uma correção que conserva a resposta sugerida leva junto as regras da
+    classificação anterior. Corrigir só a categoria não muda o texto que a IA
+    escreveu, e aquele texto continua vindo das mesmas regras: sem isto, o
+    detalhe passaria a dizer que nenhuma regra da empresa foi usada logo depois
+    de uma correção que nem tocou na resposta.
     """
     ticket = _ticket_para_mudanca(sessao, ticket_id)
-    sessao.add(
-        Classificacao(
-            ticket_id=ticket.id,
-            origem=OrigemClassificacao.MANUAL,
-            **dados.model_dump(),
-        )
+    anterior = _classificacao_anterior(sessao, ticket.id)
+    classificacao = Classificacao(
+        ticket_id=ticket.id,
+        origem=OrigemClassificacao.MANUAL,
+        **dados.model_dump(),
     )
+    sessao.add(classificacao)
     ticket.status = StatusTicket.CLASSIFICADO
+    if _mantem_a_resposta(anterior, dados.resposta_sugerida):
+        # O id da nova classificação só existe depois do flush, e a cópia
+        # precisa dele.
+        sessao.flush()
+        _herdar_regras(sessao, anterior.id, classificacao.id)
     sessao.commit()
     return _detalhe(sessao, ticket_id)
 
