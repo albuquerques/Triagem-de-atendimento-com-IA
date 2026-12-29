@@ -8,6 +8,8 @@ Na v0.2, as telas serão implementadas em `frontend/` com React, TypeScript, Vit
 
 A v1.1 acrescenta o canal Telegram e um terceiro processo, `app.iniciar_telegram`, que é o único a conhecer `TELEGRAM_BOT_TOKEN` e a falar com a API do bot. A API nunca chama o Telegram: ela grava a mensagem como pendente de envio. A conversa fica na tabela `mensagens` e `tickets.mensagem` continua sendo o texto que a IA classifica. Use o cliente falso do Telegram em todos os testes e não acrescente dependências.
 
+A v1.2 acrescenta a base de conhecimento: as regras da empresa ficam na tabela `artigos`, o worker busca as que combinam com a mensagem e as entrega à IA em um bloco separado do texto do cliente. Não existe exclusão de artigo, só desativação, e cada classificação guarda uma cópia do título e do texto das regras que usou. A busca usa a busca textual do PostgreSQL, sem extensão e sem dependência nova.
+
 ## Responsabilidades
 
 | Terminal | Agente | Escopo |
@@ -23,6 +25,10 @@ Na T08A, o terminal 2 pode editar `frontend/`, `app/api/` e `tests/api/`. No bac
 Na v1.1, a divisão é esta: T16 com o terminal 1 em `app/formatos.py`, `app/db/`, `app/api/`, `tests/db/` e `tests/api/`; T17 com o terminal 3 em `app/telegram/`, `app/iniciar_telegram.py`, `app/config.py`, `compose.yaml`, `.env.example` e `tests/telegram/`; T18 com o terminal 2 em `frontend/`; e T19 com o terminal 1 em `tests/integracao/`, `compose.yaml`, `.env.example`, `README.md` e `docs/`.
 
 A T16 fica só com o terminal 1. Depois que Ricardo aprovar o merge dela, o terminal 1 coordena a versão pelo Maestri: a T17 e a T18 correm ao mesmo tempo, cada uma em um `git worktree` e em uma branch próprios, criados a partir da `main` já com a T16. O terminal 1 revisa as duas entregas e faz a T19. Mudança em `app/db/` ou em `app/api/` passa pelo terminal 1, que também pode editar todos os caminhos da versão para integrar as entregas.
+
+Na v1.2, a divisão é esta: T20 com o terminal 1 em `app/db/`, `app/conhecimento/`, `app/api/`, `app/formatos.py`, `app/main.py`, `tests/db/`, `tests/api/`, `tests/conhecimento/` e `avaliacao/artigos_esperados.csv`; T21 com o terminal 3 em `app/ia/`, `app/worker/`, `avaliacao/`, `tests/ia/`, `tests/worker/` e `tests/avaliacao/`; T22 com o terminal 2 em `frontend/`; e T23 com o terminal 1 em `tests/integracao/`, `compose.yaml`, `.env.example`, `README.md` e `docs/`.
+
+A T20 fica só com o terminal 1. Depois que Ricardo aprovar o merge dela, o terminal 1 coordena a versão pelo Maestri: a T21 e a T22 correm ao mesmo tempo, cada uma em um `git worktree` e em uma branch próprios, criados a partir da `main` já com a T20. O terminal 1 revisa as duas entregas e faz a T23. Mudança em `app/db/` ou em `app/api/` passa pelo terminal 1, que também pode editar todos os caminhos da versão para integrar as entregas.
 
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 

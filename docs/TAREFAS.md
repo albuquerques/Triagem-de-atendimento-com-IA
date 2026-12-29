@@ -261,10 +261,114 @@ integrar as entregas. Cada tarefa continua com uma branch e um PR.
   ser reenviada e que o mesmo chat não abre dois tickets ao mesmo tempo. As
   decisões da versão ficam registradas em [DECISOES.md](DECISOES.md).
 
-## v1.2 · Base de conhecimento
+## v1.2 · Base de conhecimento (etapa 6)
 
-Planejada para depois da v1.1. Textos de apoio que a IA consulta para sugerir a
-resposta, para a sugestão deixar de sair só da mensagem do cliente.
+Textos de apoio que a IA consulta para sugerir a resposta, para a sugestão
+deixar de sair só da mensagem do cliente. Hoje o prompt descreve a plataforma de
+cursos, mas não conhece o prazo de reembolso nem as formas de pagamento aceitas,
+então a sugestão fala em termos gerais e quem atende reescreve quase tudo. A
+v1.2 guarda essas regras no banco, procura as que combinam com a mensagem e as
+entrega à IA junto do texto do cliente.
+
+As regras ficam na tabela `artigos`, que o atendente mantém pelo painel. Não
+existe exclusão: um artigo sai de circulação sendo desativado, porque as
+classificações que o usaram continuam apontando para ele. Cada classificação
+guarda uma cópia do título e do texto das regras que usou, de modo que editar a
+regra depois não reescreve o que a IA leu na época.
+
+A v1.2 tem quatro tarefas. A T20 fica só com o terminal 1. Depois que Ricardo
+aprovar o merge dela, o terminal 1 coordena a versão pelo Maestri: a T21 vai
+para o terminal 3 e a T22 para o terminal 2, e as duas correm ao mesmo tempo,
+cada uma em um `git worktree` e em uma branch próprios, criados a partir da
+`main` já com a T20. O terminal 1 revisa as duas entregas e faz a T23. Mudança
+em `app/db/` ou em `app/api/` passa pelo terminal 1, que também pode editar
+todos os caminhos da versão para integrar as entregas. Cada tarefa continua com
+uma branch e um PR.
+
+### T20 · Banco, busca, API e regras iniciais
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — v1.1 concluída.
+- **Arquivos** — `app/db/`, `app/conhecimento/`, `app/api/`, `app/formatos.py`,
+  `tests/db/`, `tests/api/`, `tests/conhecimento/` e
+  `avaliacao/artigos_esperados.csv`.
+- **Critério de pronto** — uma migração nova cria a tabela `artigos`, com
+  título de até 120 caracteres, conteúdo de até 2000, categoria opcional, a
+  marca de ativo e as datas de criação e de atualização. Não há exclusão: um
+  artigo sai de circulação sendo desativado. Outra tabela guarda as regras
+  usadas em cada classificação com uma cópia do título e do texto, de modo que
+  editar a regra depois não mude o histórico. A busca fica em um módulo que o
+  worker e a avaliação possam chamar: usa a busca textual do PostgreSQL em
+  português, dá peso maior ao título, une as palavras da mensagem por OU,
+  devolve no máximo 3 resultados, considera só os artigos ativos e se apoia em
+  um índice, sem extensão do PostgreSQL e sem dependência nova. Uma mensagem sem
+  palavra útil, como “oi”, devolve lista vazia. A API lista, cria, edita, ativa
+  e desativa artigos, e o detalhe do ticket traz, na classificação vigente, as
+  regras que ela usou. De 12 a 15 regras fictícias da plataforma de cursos ficam
+  em um arquivo versionado, com um comando para carregá-las; rodar o comando de
+  novo não duplica nem sobrescreve o que foi editado pelo painel. As regras
+  cobrem reembolso, cobrança duplicada, formas de pagamento, comprovante, senha
+  e bloqueio, troca de e-mail ou telefone, cancelamento, pausa, problema
+  técnico, certificado, plano família e novos cursos, e uma delas registra que o
+  Telegram só recebe texto, sem foto, áudio ou arquivo. As regras são escritas
+  sem consultar `avaliacao/mensagens.csv`, para a medição da busca ser honesta.
+  Só depois de prontas as regras, a coluna `artigos_esperados` entra em um
+  arquivo separado, `avaliacao/artigos_esperados.csv`, por id de mensagem e
+  vazia quando nenhuma regra serve, para Ricardo revisar. A medição conta
+  quantas vezes a regra certa aparece entre as 3 primeiras; abaixo de 75%, os
+  erros vão para Ricardo antes de qualquer mudança de técnica. Os testes cobrem
+  a migração, os limites de tamanho, o artigo inativo fora dos resultados, os
+  acentos e o histórico preservado depois de uma edição.
+
+### T21 · IA, worker e avaliação da busca
+
+- **Terminal responsável** — 3 (Codex)
+- **Dependências** — T20 aprovada e integrada na `main`. Corre em paralelo com
+  a T22. Não adicionar dependências.
+- **Arquivos** — `app/ia/`, `app/worker/`, `avaliacao/`, `tests/ia/`,
+  `tests/worker/` e `tests/avaliacao/`.
+- **Critério de pronto** — o worker busca as regras da mensagem e as passa ao
+  cliente de IA. Quando a busca não devolve nada, a classificação segue
+  normalmente, sem regra nenhuma. A IA devolve também os ids das regras que
+  usou; um id que não estava entre os oferecidos é descartado e registrado no
+  log, porque ele não veio da base. A versão 3 do prompt diz que as regras da
+  empresa só podem vir dos textos oferecidos: sem regra aplicável, a sugestão
+  não inventa prazo, valor nem política, e pede ao cliente o que falta. A
+  mensagem do cliente e as regras vão em blocos separados, e uma instrução
+  escrita dentro da mensagem do cliente não muda as regras. A avaliação mede a
+  busca sem gastar chamada de IA e repete a medição de categoria e de
+  prioridade, para comparar o prompt 3 com o 2 nos mesmos exemplos. Os testes
+  usam o cliente falso.
+
+### T22 · Telas da base de conhecimento
+
+- **Terminal responsável** — 2 (Claude Code)
+- **Dependências** — T20 aprovada e integrada na `main`. Corre em paralelo com
+  a T21. O guia visual aprovado continua valendo. Não adicionar dependências.
+  [docs/VISUAL.md](VISUAL.md)
+- **Arquivos** — `frontend/`.
+- **Critério de pronto** — o menu ganha o item “Base de conhecimento”, que
+  lista, cria, edita, ativa e desativa artigos. No detalhe do ticket, a sugestão
+  mostra as regras que a classificação usou, com o texto da época, e um ticket
+  classificado sem regra mostra “Nenhuma regra da empresa foi usada”. Os testes
+  das telas cobrem a listagem, a criação, a edição, a ativação e a desativação,
+  e os dois casos do detalhe.
+
+### T23 · Integração, rodada da avaliação e README
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T20, T21 e T22, com as duas últimas revisadas pelo
+  terminal 1.
+- **Arquivos** — `tests/integracao/`, `compose.yaml`, `.env.example`,
+  `README.md` e `docs/`.
+- **Critério de pronto** — a suíte de integração, com o cliente falso, comprova
+  que um ticket cuja mensagem casa com uma regra chega à IA com ela, que um
+  ticket sem regra aplicável é classificado do mesmo jeito e que as regras
+  usadas aparecem no detalhe com o texto da época mesmo depois de a regra ser
+  editada. A rodada da avaliação compara o prompt 3 com o 2 e mede a busca, e o
+  resultado fica registrado aqui. O README explica o que é a base de
+  conhecimento, como carregar as regras iniciais e como mantê-las pelo painel.
+  As decisões da versão ficam registradas em [DECISOES.md](DECISOES.md).
 
 ## v1.3 · Indicadores
 
