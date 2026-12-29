@@ -407,14 +407,22 @@ uma branch e um PR.
   O número anterior, 37/50 (74%), era a métrica por regra, que o #26 trocou pela
   métrica por mensagem.
 
-  **Pendente: a rodada do prompt 3 no Gemini 3.5 Flash-Lite.** O lado do
-  prompt 2 já está medido — é a rodada de 24 de dezembro de 2026, em
-  `avaliacao/rodadas/2026-12-24.jsonl` —, então falta só o prompt 3 para o
-  comparativo fechar. São cerca de 50 chamadas da cota gratuita da chave de
-  Ricardo, e quem roda é ele: nenhum terminal usa a chave. O 3.8 Flash fica de
-  fora com `--limite gemini-3.8-flash=0`, porque já estourou o prazo em
-  dezembro. Os comandos, pelo Docker, estão no README em "Prompt 3 contra o
-  prompt 2".
+  **Rodada do prompt 3 concluída** por Ricardo em 29 de dezembro de 2026, em
+  `avaliacao/rodadas/2026-12-29.jsonl`. No Gemini 3.5 Flash-Lite: 49 das 50
+  respondidas, categoria 43/49, prioridade 43/49, as duas 40/49, alta 13/13 com
+  1 alarme falso, mediana de 1,4 s, 1.081 tokens por mensagem, 5 falhas em 54
+  chamadas e regra usada certa 34/49. Cerca de US$ 9 por mês com 500 mensagens
+  por dia, contra US$ 5 do prompt 2.
+
+  **Empate com o prompt 2 na classificação**, diferença de uma mensagem em cada
+  medida, dentro do ruído de 50 exemplos. O prompt 3 fica porque responde com as
+  regras da empresa, não porque classifica melhor. Dos 15 erros de regra: em 6 a
+  busca não trouxe a esperada, em 7 trouxe e a IA não usou nenhuma, em 2 a IA
+  usou uma a mais — dois problemas diferentes, um da busca e um do prompt.
+
+  Os números foram reconferidos aqui contra o arquivo da rodada e batem com os
+  que Ricardo apurou por fora. O relatório da ferramenta usa denominador 50, o
+  total de exemplos rotulados; as tabelas do README usam 49, as respondidas.
 
   O README ganhou a seção da base de conhecimento, com o que ela é, o comando
   da carga inicial e a manutenção pelo painel, mais dois prints novos

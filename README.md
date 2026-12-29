@@ -281,6 +281,59 @@ M025, M026, M032, M033, M034, M036, M037, M042, M045 e M049.
 preços de US$ 0,30 por milhão de tokens de entrada e US$ 2,50 por milhão de
 tokens de saída, consultados em 24 de dezembro de 2026.
 
+### Gemini 3.5 Flash-Lite, prompt 3
+
+A rodada de 29 de dezembro de 2026, em
+[`avaliacao/rodadas/2026-12-29.jsonl`](avaliacao/rodadas/2026-12-29.jsonl).
+Mesmas 50 mensagens, mesmo modelo; o que muda é o prompt, que agora recebe as
+regras da empresa. Respondeu 49 das 50.
+
+| Medida | Resultado | Prompt 2 |
+| --- | --- | --- |
+| Categoria certa | 43/49 (88%) | 44/49 (90%) |
+| Prioridade certa | 43/49 (88%) | 44/49 (90%) |
+| As duas certas | 40/49 (82%) | 41/49 (84%) |
+| Prioridade alta encontrada | 13/13, com 1 alarme falso | 14/14, com 1 alarme falso |
+| Tempo por mensagem | 1,4 s de mediana | 1,5 s |
+| Tokens por mensagem | 1.081 | 378 |
+| Chamadas com falha | 5 de 54 | 5 de 54 |
+| Regra usada certa | 34/49 (69%) | — |
+
+As duas rodadas deixaram uma mensagem sem resposta, mas não a mesma: o prompt 2
+não respondeu a M004, de prioridade média, e o prompt 3 não respondeu a M043,
+de prioridade alta. Por isso a linha da prioridade alta tem denominador
+diferente nas duas colunas — nenhuma urgência real passou despercebida em
+nenhuma das duas.
+
+**Empate na classificação.** A diferença é de uma mensagem em cada medida, o
+que está dentro do ruído de 50 exemplos: a base de conhecimento não melhorou
+nem piorou a triagem. **O prompt 3 fica assim mesmo**, porque o que ele entrega
+é outra coisa — a resposta sugerida passa a sair das regras da empresa em vez
+de prazo e política inventados, e isso não aparece em acerto de categoria.
+
+O preço é o tamanho do prompt: 1.081 tokens por mensagem contra 378, quase o
+triplo, porque as regras vão junto.
+
+**Custo estimado:** cerca de US$ 9 por mês para 500 mensagens por dia, contra
+US$ 5 do prompt 2, aos mesmos preços de US$ 0,30 por milhão de tokens de
+entrada e US$ 2,50 por milhão de saída.
+
+#### Os 15 erros de regra
+
+De 49 mensagens respondidas, 34 usaram exatamente as regras esperadas. Os 15
+erros se dividem assim:
+
+| O que aconteceu | Quantas |
+| --- | --- |
+| A busca não trouxe a regra esperada | 6 |
+| A busca trouxe e a IA não usou nenhuma | 7 |
+| A IA usou uma regra a mais, fora do gabarito | 2 |
+
+São dois problemas diferentes, e a divisão diz onde mexer. Os 6 primeiros são
+da busca textual; os 7 do meio são do prompt, que ofereceu a regra certa e não
+foi seguido. Mexer no prompt não resolveria os 6, e ajustar a busca não
+resolveria os 7.
+
 ### Gemini 3.8 Flash
 
 Três chamadas seguidas estouraram o prazo de 60 segundos do script e a rodada
@@ -296,8 +349,11 @@ não entrou nesta rodada.
 ### Busca das regras, sem IA
 
 A busca da base de conhecimento é medida à parte, sem chamar modelo nenhum:
-para cada mensagem, se alguma das regras que Ricardo marcou como esperadas em
+para cada mensagem, se alguma das regras esperadas em
 `avaliacao/artigos_esperados.csv` aparece entre as três que a busca devolve.
+Essas regras esperadas foram **propostas por IA** e ainda não passaram por
+revisão humana registrada — diferente dos rótulos de categoria e prioridade,
+que eu revisei.
 
 | Medida | Resultado |
 | --- | --- |
@@ -310,15 +366,12 @@ pode ser ajustada sem gastar cota.
 
 ### Prompt 3 contra o prompt 2
 
-O prompt 3 é o que entrega as regras da empresa à IA. Comparar os dois nos
-mesmos 50 exemplos é o que diz se a base de conhecimento melhorou ou piorou a
-triagem.
+As duas rodadas estão nas tabelas acima: o prompt 2 em 24 de dezembro de 2026,
+o prompt 3 em 29 de dezembro. **Empate na classificação**, com diferença de uma
+mensagem em cada medida. O prompt 3 fica porque responde com as regras da
+empresa, não porque classifica melhor.
 
-O lado do prompt 2 já está medido: é a rodada de 24 de dezembro de 2026 na
-tabela acima. **Falta a rodada do prompt 3 no Gemini 3.5 Flash-Lite**, que
-gasta cota da chave e ficou para Ricardo rodar.
-
-Com o sistema no Docker, do banco limpo até o comparativo:
+Para refazer a comparação, com o sistema no Docker:
 
 ```bash
 # Tabelas e regras: sem as regras carregadas, a rodada mediria uma base vazia.
@@ -350,10 +403,23 @@ então uma parada no meio não perde o que já foi medido.
 
 ### Limites deste método
 
-São 50 mensagens fictícias e um único revisor dos rótulos. Os números servem
-para escolher o modelo deste projeto; não dá para generalizar a partir deles.
+São 50 mensagens fictícias e um único revisor dos rótulos de categoria e
+prioridade. Os números servem para escolher o modelo deste projeto; não dá para
+generalizar a partir deles.
+
 A medição da busca conta a mensagem que encontrou ao menos uma regra esperada,
 não cada regra: uma mensagem que esperava duas e achou uma conta como acerto.
+
+**A avaliação não mede a qualidade do texto da resposta.** Ela compara
+categoria, prioridade e quais regras foram usadas — nada disso diz se a
+sugestão que chega ao cliente está bem escrita ou é útil. Como é justamente aí
+que o prompt 3 deveria ganhar do 2, o empate nas tabelas acima não é a história
+toda, e também não é prova de que o prompt 3 cumpre o que promete.
+
+**O prompt não foi ajustado nestas mesmas 50 mensagens**, e é por isso que os
+números valem alguma coisa. Em compensação, uma diferença de uma mensagem entre
+dois prompts está dentro do ruído de um conjunto deste tamanho: não leia o
+empate como equivalência comprovada.
 
 ## Como rodar
 
@@ -468,7 +534,7 @@ Nenhum dos três gasta cota. A rodada real, que gasta, está em
 Docker.
 
 `--so-busca` não chama modelo nenhum: compara o que a busca devolve com as
-regras que Ricardo marcou como esperadas em `avaliacao/artigos_esperados.csv`.
+regras esperadas em `avaliacao/artigos_esperados.csv`, propostas por IA.
 É o que permite ajustar a busca sem queimar cota. Ele precisa do banco com as
 regras carregadas:
 
