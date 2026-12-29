@@ -289,7 +289,7 @@ def test_worker_encerra_durante_espera_sem_iniciar_outra_chamada(
     if resposta_invalida:
         assert ticket.status == StatusTicket.PENDENTE
         assert chamadas == [("resposta_invalida", "RespostaInvalida")]
-        assert ticket.proxima_tentativa_em > datetime.now(UTC)
+        assert ticket.proxima_tentativa_em > agora_do_banco(sessoes)
     else:
         assert ticket.status == StatusTicket.CLASSIFICADO
         assert chamadas == [("sucesso", None)]
