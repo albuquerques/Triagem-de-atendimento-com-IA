@@ -25,19 +25,35 @@ def conferir_base_pronta(sessao: Session, esperados: dict[str, set[str]]) -> Non
         )
 
     exigidas = set().union(*esperados.values())
-    presentes = set(
-        sessao.scalars(
-            select(Artigo.chave).where(
-                Artigo.ativo.is_(True), Artigo.chave.in_(exigidas)
-            )
-        )
+    encontradas = dict(
+        sessao.execute(
+            select(Artigo.chave, Artigo.ativo).where(Artigo.chave.in_(exigidas))
+        ).all()
     )
-    faltando = sorted(exigidas - presentes)
-    if faltando:
-        raise ProblemaNoConjunto(
-            f"Faltam {len(faltando)} regra(s) ativa(s) na tabela `artigos`: "
-            f"{', '.join(faltando)}. Execute `python -m app.carregar_regras`."
+    ausentes = sorted(exigidas - encontradas.keys())
+    inativas = sorted(chave for chave, ativa in encontradas.items() if not ativa)
+    pendencias = []
+    if ausentes:
+        descricao = (
+            f"Falta a regra {ausentes[0]}"
+            if len(ausentes) == 1
+            else f"Faltam {len(ausentes)} regras: {', '.join(ausentes)}"
         )
+        pendencias.append(
+            f"{descricao} na tabela `artigos`. Execute `python -m app.carregar_regras`."
+        )
+    if inativas:
+        descricao = (
+            f"A regra {inativas[0]} existe, mas está desativada"
+            if len(inativas) == 1
+            else f"As regras {', '.join(inativas)} existem, mas estão desativadas"
+        )
+        orientacao = "reativá-la" if len(inativas) == 1 else "reativá-las"
+        pendencias.append(
+            f"{descricao}; é preciso {orientacao} na Base de conhecimento do painel."
+        )
+    if pendencias:
+        raise ProblemaNoConjunto(" ".join(pendencias))
 
 
 def carregar_esperados(caminho: Path = CAMINHO_ESPERADOS) -> dict[str, set[str]]:

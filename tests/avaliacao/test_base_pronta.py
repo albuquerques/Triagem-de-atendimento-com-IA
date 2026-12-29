@@ -92,6 +92,33 @@ def test_prompt_3_roda_com_todas_as_regras_esperadas(
     assert len(Registro(resultados).ler()) == 1
 
 
+def test_prompt_3_orienta_reativar_regra_existente_inativa(
+    banco_em_memoria, monkeypatch, capsys, tmp_path
+):
+    chaves = sorted(set().union(*carregar_esperados().values()))
+    preparar_artigos(banco_em_memoria, chaves)
+    with banco_em_memoria.begin() as conexao:
+        conexao.execute(
+            text("UPDATE artigos SET ativo = false WHERE chave = 'cobranca-duplicada'")
+        )
+
+    def executar_indevido(*_args, **_kwargs):
+        raise AssertionError("executar foi chamado com regra esperada inativa")
+
+    monkeypatch.setattr(comando, "executar", executar_indevido)
+
+    codigo, _, erros, resultados = rodar(capsys, tmp_path)
+
+    assert codigo == comando.RECUSA
+    assert "cobranca-duplicada" in erros
+    assert "desativada" in erros
+    assert "reativ" in erros
+    assert "Base de conhecimento" in erros
+    assert "python -m app.carregar_regras" not in erros
+    assert "Nenhuma chamada a modelo foi feita" in erros
+    assert not resultados.exists()
+
+
 def test_prompt_2_roda_sem_tabela_de_artigos(banco_em_memoria, capsys, tmp_path):
     codigo, saida, erros, resultados = rodar(capsys, tmp_path, "2")
 
