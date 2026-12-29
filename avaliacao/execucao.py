@@ -96,6 +96,8 @@ def _chamar(
         erro = f"resposta_invalida: {falha}"
     except APIIndisponivel as falha:
         erro = f"api_indisponivel: {falha}"
+        if falha.codigo_http is not None:
+            erro += f" HTTP {falha.codigo_http} {falha.status_provedor}"
 
     entrada, saida, total = _uso_de_tokens(cliente)
     return Resultado(

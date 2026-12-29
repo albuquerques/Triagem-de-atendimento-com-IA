@@ -105,9 +105,11 @@ def test_ensaio_padrao_nao_altera_resultados_reais(
 ):
     real = tmp_path / "resultados.jsonl"
     ensaio = tmp_path / "resultados-ensaio.jsonl"
+    ensaio_prompt_3 = tmp_path / "resultados-ensaio-prompt-3.jsonl"
     real.write_text('{"registro":"real"}\n', encoding="utf-8")
     monkeypatch.setattr(comando, "REGISTRO_PADRAO", real)
     monkeypatch.setattr(comando, "REGISTRO_ENSAIO", ensaio)
+    monkeypatch.setattr(comando, "REGISTRO_ENSAIO_PROMPT_3", ensaio_prompt_3)
 
     codigo, _, _ = rodar(
         capsys, "--mensagens", str(conjunto_completo), "--cliente", "falso"

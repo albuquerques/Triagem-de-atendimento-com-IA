@@ -472,10 +472,14 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   fora dos três. Os testes cobrem, no mínimo: ticket reaberto e resolvido de
   novo contando uma vez só; período sem ticket nenhum respondendo 200 com
   mediana nula e as listas completas em zero; a virada do dia no fuso
-  `America/Fortaleza`, com um ticket das 22h ficando no dia certo; várias
-  classificações da IA no mesmo ticket, valendo a imediatamente anterior à
-  correção; várias correções no mesmo ticket contando uma vez; e a correção que
-  mudou só a resposta sugerida **não** contando. Índice novo só se o
+  `America/Fortaleza`, com um ticket das 22h ficando no dia certo; o período
+  incluindo hoje; várias classificações da IA no mesmo ticket, valendo a
+  última delas; várias correções no mesmo ticket contando uma vez; a correção
+  que mudou só a resposta sugerida **não** contando; **a IA que falhou e a
+  equipe classificou à mão**, que continua em `nao_classificados_pela_ia` e
+  entra no volume; **a correção desfeita**, em que a equipe mudou e voltou ao
+  que a IA dissera, que **não** conta como corrigida; e **a soma dos três
+  grupos** dando `tickets_no_periodo`. Índice novo só se o
   `EXPLAIN (ANALYZE, BUFFERS)` com volume grande mostrar ganho, e o plano fica
   registrado no PR.
 - **Ajuste a incluir nesta tarefa** — isolar o registro de ensaio do prompt 3
@@ -497,12 +501,17 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   abaixo de "Base de conhecimento", no visual atual do painel. Mostra o tempo
   até resolver com a quantidade de tickets, os dois volumes em **barras
   horizontais simples, sem biblioteca de gráficos**, os corrigidos pela equipe
-  como "9 de 54" e os não classificados pela IA em número separado. O seletor
-  de período oferece 7, 30 e 90 dias e a tela diz em que fuso está contando. O
-  rótulo é **"Corrigidos pela equipe"**, nunca "acerto da IA". Os três estados
-  — carregando, vazio e erro — são distintos entre si, e o vazio não se
-  confunde com falha. Funciona no celular. Leia o guia visual antes de editar
-  `frontend/`: [VISUAL.md](VISUAL.md).
+  como "9 de 54", e os pendentes e os não classificados pela IA em números
+  separados. O seletor de período oferece 7, 30 e 90 dias e a tela diz em que
+  fuso está contando. O rótulo é **"Corrigidos pela equipe"**, nunca "acerto da
+  IA". Os três estados — carregando, vazio e erro — são distintos entre si, e o
+  vazio não se confunde com falha. Funciona no celular.
+
+  Os testes usam uma **API falsa que segue o contrato** de
+  [INDICADORES.md](INDICADORES.md), não a rota de verdade: a T26 corre em
+  paralelo e a tela não pode ficar esperando por ela. Entregue **prints em 1440
+  e em 390 de largura**. Leia o guia visual antes de editar `frontend/`:
+  [VISUAL.md](VISUAL.md).
 
 ### T28 · Integração, README e print
 

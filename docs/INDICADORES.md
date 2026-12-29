@@ -24,6 +24,11 @@ que a IA propôs.
 
 Três opções: **7, 30 ou 90 dias**, contadas no fuso **`America/Fortaleza`**.
 
+**Os dias incluem hoje.** "7 dias" são hoje e os seis anteriores, não os sete
+anteriores a hoje: quem abre a tela quer ver o que aconteceu até agora. Então
+`fim` é a meia-noite de amanhã, exclusivo, e `inicio` é a meia-noite de
+`hoje - (dias - 1)`.
+
 O fuso é explícito porque as datas são gravadas em `timestamptz`: sem fixá-lo,
 o corte do dia sairia em UTC e a tela mostraria um dia enquanto o indicador
 contaria outro. Um ticket que chegou às 22h de Fortaleza é de hoje para quem
@@ -69,18 +74,52 @@ mediana de 4 tickets e uma de 400 não se leem do mesmo jeito.
 Com nenhum ticket resolvido no período, a mediana é `null` e a quantidade é
 `0` — não é zero minuto, é ausência de dado, e a tela precisa distinguir.
 
+### Os três grupos de ticket
+
+Todo ticket criado no período cai em **um só** dos três grupos, nesta ordem:
+
+1. **`classificados_pela_ia`** — tem alguma classificação de origem `ia`.
+2. **`pendentes`** — não tem; está em `status = pendente`.
+3. **`nao_classificados_pela_ia`** — não tem e não está pendente.
+
+A ordem é o que faz a conta ser honesta. O teste é "a IA chegou a classificar
+alguma vez", não "a classificação vigente é da IA": senão, toda correção
+manual tiraria o ticket do total e a taxa de correção se mediria contra um
+denominador que encolhe sozinho.
+
+E o ticket que a IA **não** conseguiu classificar continua contando como falha
+dela depois que a equipe o classifica à mão. Pelo status, ele sairia de
+`nao_classificados_pela_ia` no instante da classificação manual, e a falha
+desapareceria do indicador justamente quando alguém a conserta.
+
+Os três são exclusivos e somam `tickets_no_periodo`:
+
+```
+classificados_pela_ia + pendentes + nao_classificados_pela_ia = tickets_no_periodo
+```
+
+A soma é parte do contrato, e a T26 tem um teste só para ela: é o que impede um
+ticket de sumir da conta ou de ser contado duas vezes quando o status mudar.
+
+**O ticket sem classificação da IA entra no volume** por categoria e por
+prioridade, desde que tenha classificação vigente — a manual conta. Só o ticket
+sem classificação nenhuma fica fora dos dois volumes.
+
 ### Corrigidos pela equipe
 
-Um ticket conta como corrigido quando a equipe mudou **categoria ou
-prioridade** em relação à classificação da **IA imediatamente anterior**.
+Um ticket conta como corrigido quando a **classificação vigente é manual** e
+difere em **categoria ou prioridade** da **última classificação da IA**.
 
 - **Conta uma vez por ticket**, mesmo que tenha havido várias correções.
+- **Se a equipe mudou e voltou atrás, não conta.** A comparação é entre o
+  estado final e o que a IA propôs, não entre passos intermediários: um ticket
+  que terminou igual ao que a IA disse não foi corrigido, por mais idas e
+  vindas que tenha tido no caminho.
 - **Mudar só a resposta sugerida não é correção.** Reescrever o texto é trabalho
   normal de quem atende; o que mede a triagem é a categoria e a prioridade.
-- **O total são os tickets que a IA classificou** no período, não todos os
-  tickets.
+- **O total é `classificados_pela_ia`**, não todos os tickets.
 - Uma classificação manual **sem nenhuma IA antes** não é correção: nesse caso a
-  IA não propôs nada para ser corrigido.
+  IA não propôs nada para ser corrigido, e o ticket nem está no total.
 
 #### Por que não se chama "acerto da IA"
 
@@ -93,21 +132,34 @@ equipe revisar, melhor a IA pareceria.
 
 ### Não classificados pela IA
 
-Número separado: tickets do período em `revisao_manual`, ou ainda pendentes
-depois das tentativas. Fica fora da taxa de correção de propósito — a IA não
-errar a categoria e a IA não conseguir responder são problemas diferentes, e
-somá-los esconderia os dois.
+Os tickets do período sem nenhuma classificação da IA e fora de `pendente` —
+na prática, os que foram para `revisao_manual` ou esgotaram as tentativas,
+tenham sido classificados à mão depois ou não.
+
+Fica fora da taxa de correção de propósito: a IA errar a categoria e a IA não
+conseguir responder são problemas diferentes, e somá-los esconderia os dois.
 
 ### Volume por categoria e por prioridade
 
 Contagem dos tickets criados no período, agrupados pela categoria e pela
-prioridade da classificação vigente. Tickets ainda sem classificação nenhuma
-ficam fora das duas contagens e aparecem em
-[Não classificados pela IA](#não-classificados-pela-ia).
+prioridade da **classificação vigente**, seja ela da IA ou manual. O ticket que
+a IA não conseguiu classificar e a equipe classificou à mão **entra no volume**:
+para saber de que assunto são os tickets, o que vale é a classificação que
+existe, não quem a escreveu.
+
+Fica fora só o ticket **sem classificação nenhuma**, que não tem como ser
+agrupado. Ele continua contado em `tickets_no_periodo` e no grupo a que
+pertence.
 
 Todas as categorias e todas as prioridades aparecem na resposta, inclusive as
 que ficaram em zero: uma categoria ausente da lista seria lida como falha de
 carregamento, e o zero é informação.
+
+As categorias vêm da maior contagem para a menor. **No empate, vale a ordem
+fixa do sistema** — `financeiro`, `acesso_conta`, `cancelamento`,
+`problema_tecnico`, `outros` —, para a lista não dançar entre duas leituras
+seguidas com os mesmos números. As prioridades vêm sempre em `alta`, `media`,
+`baixa`, que é a ordem que importa para quem atende.
 
 ## A rota
 
@@ -126,6 +178,7 @@ como as outras rotas que validam parâmetro.
   "fuso": "America/Fortaleza",
   "inicio": "2026-11-30T00:00:00-03:00",
   "fim": "2026-12-30T00:00:00-03:00",
+  "tickets_no_periodo": 68,
   "tempo_ate_resolver": {
     "mediana_segundos": 7380,
     "tickets": 48
@@ -146,9 +199,12 @@ como as outras rotas que validam parâmetro.
     "tickets": 9,
     "classificados_pela_ia": 54
   },
+  "pendentes": 8,
   "nao_classificados_pela_ia": 6
 }
 ```
+
+Neste exemplo, `54 + 8 + 6 = 68 = tickets_no_periodo`.
 
 ### Campo a campo
 
@@ -156,14 +212,16 @@ como as outras rotas que validam parâmetro.
 | --- | --- | --- |
 | `periodo_dias` | `7 \| 30 \| 90` | o período aplicado, ecoado |
 | `fuso` | `str` | sempre `America/Fortaleza`; a tela mostra, para o número ser auditável |
-| `inicio`, `fim` | `datetime` | o intervalo exato usado, com deslocamento; `fim` é exclusivo |
+| `inicio`, `fim` | `datetime` | o intervalo exato usado, com deslocamento; `inicio` é inclusivo e `fim` exclusivo, e o período inclui hoje |
+| `tickets_no_periodo` | `int` | todos os tickets criados no período; é a soma dos três grupos |
 | `tempo_ate_resolver.mediana_segundos` | `int \| null` | `null` quando nenhum ticket foi resolvido no período |
 | `tempo_ate_resolver.tickets` | `int` | quantos entraram na mediana |
-| `volume_por_categoria[]` | lista | as cinco categorias, sempre todas, da maior para a menor |
+| `volume_por_categoria[]` | lista | as cinco categorias, sempre todas, da maior para a menor; no empate, a ordem fixa do sistema |
 | `volume_por_prioridade[]` | lista | as três prioridades, sempre todas, em `alta`, `media`, `baixa` |
 | `corrigidos_pela_equipe.tickets` | `int` | tickets em que a equipe mudou categoria ou prioridade |
-| `corrigidos_pela_equipe.classificados_pela_ia` | `int` | o total contra o qual o anterior se lê; `0` significa sem base de comparação |
-| `nao_classificados_pela_ia` | `int` | em revisão manual ou ainda pendentes |
+| `corrigidos_pela_equipe.classificados_pela_ia` | `int` | tickets com alguma classificação da IA; é o total contra o qual o anterior se lê, e `0` significa sem base de comparação |
+| `pendentes` | `int` | sem classificação da IA e em `status = pendente`: ainda na fila |
+| `nao_classificados_pela_ia` | `int` | sem classificação da IA e fora de `pendente`: a IA não deu conta, tenha a equipe classificado à mão depois ou não |
 
 A rota **não devolve percentual**. A divisão é da tela, que sabe mostrar "9 de
 54" e sabe o que fazer quando o total é zero; um percentual calculado no
@@ -173,7 +231,8 @@ servidor viraria `null` ou `0` e perderia os dois números.
 
 Um período sem ticket nenhum responde **200**, não 404: a ausência de tickets é
 uma resposta legítima. A mediana vem `null`, as listas vêm completas com zeros
-e as contagens vêm `0`. A tela distingue isso de uma falha de leitura.
+e as contagens vêm `0`, inclusive `tickets_no_periodo`. A tela distingue isso
+de uma falha de leitura.
 
 ## Desempenho
 

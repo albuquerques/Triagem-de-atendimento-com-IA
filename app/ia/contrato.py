@@ -40,6 +40,17 @@ class RespostaInvalida(Exception):
 class APIIndisponivel(Exception):
     """A chamada à API de IA falhou."""
 
+    def __init__(
+        self,
+        mensagem: str = "",
+        *,
+        codigo_http: int | None = None,
+        status_provedor: str | None = None,
+    ) -> None:
+        super().__init__(mensagem)
+        self.codigo_http = codigo_http
+        self.status_provedor = status_provedor
+
 
 class TempoLimiteIA(APIIndisponivel):
     """A chamada à API de IA ultrapassou o tempo disponível."""
