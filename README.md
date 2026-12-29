@@ -326,19 +326,27 @@ docker compose run --rm api python -m alembic upgrade head
 docker compose run --rm api python -m app.carregar_regras
 
 # De graça, sem IA: confere que a busca está encontrando as regras.
-docker compose run --rm api python -m avaliacao --so-busca
+docker compose run --build --rm -v "$PWD/avaliacao:/projeto/avaliacao" \
+  worker python -m avaliacao --so-busca
 
 # A rodada. O 3.8 Flash fica de fora: ele já estourou o prazo em dezembro.
-docker compose run --rm api python -m avaliacao \
-  --versao-prompt 3 --limite gemini-3.8-flash=0
+docker compose run --build --rm -v "$PWD/avaliacao:/projeto/avaliacao" \
+  worker python -m avaliacao --versao-prompt 3 --limite gemini-3.8-flash=0
 
 # O comparativo, relendo o que foi gravado.
-docker compose run --rm api python -m avaliacao --so-relatorio
+docker compose run --build --rm -v "$PWD/avaliacao:/projeto/avaliacao" \
+  worker python -m avaliacao --so-relatorio
 ```
 
-A rodada precisa de `IA_CLIENTE=gemini` e da `GEMINI_API_KEY` no `.env`. Ela
-grava cada resultado assim que chega e retoma de onde parou, então uma parada
-no meio não perde o que já foi medido.
+Os três comandos da avaliação pedem o `worker`, e não o `api`, por dois
+motivos: só o `worker` recebe a `GEMINI_API_KEY`, e a imagem não copia
+`avaliacao/`, que por isso entra montada do diretório do projeto. A montagem
+também é o que faz os resultados ficarem gravados na sua máquina quando o
+contêiner termina. A rodada ainda precisa de `IA_CLIENTE=gemini` e da
+`GEMINI_API_KEY` no `.env`.
+
+A avaliação grava cada resultado assim que ele chega e retoma de onde parou,
+então uma parada no meio não perde o que já foi medido.
 
 ### Limites deste método
 
