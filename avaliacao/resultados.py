@@ -37,13 +37,17 @@ class Resultado:
     versao_prompt: str = "2"
     artigos_oferecidos: tuple[str, ...] = ()
     artigos_usados: tuple[str, ...] = ()
+    pergunta: str | None = None
+    regras_oferecidas: tuple[dict[str, str], ...] = ()
+    regras_usadas: tuple[dict[str, str], ...] = ()
+    resposta_sugerida: str | None = None
 
     @property
     def classificou(self) -> bool:
         return self.erro is None
 
     def em_json(self) -> dict[str, object]:
-        return {
+        dados = {
             "modelo": self.modelo,
             "exemplo": self.exemplo,
             "momento": self.momento.isoformat(),
@@ -58,6 +62,14 @@ class Resultado:
             "artigos_oferecidos": self.artigos_oferecidos,
             "artigos_usados": self.artigos_usados,
         }
+        if self.pergunta is not None:
+            dados.update(
+                pergunta=self.pergunta,
+                regras_oferecidas=self.regras_oferecidas,
+                regras_usadas=self.regras_usadas,
+                resposta_sugerida=self.resposta_sugerida,
+            )
+        return dados
 
 
 class RegistroCorrompido(Exception):
@@ -82,6 +94,14 @@ def _de_json(dados: dict[str, object]) -> Resultado:
         versao_prompt=str(dados.get("versao_prompt", "2")),
         artigos_oferecidos=tuple(dados.get("artigos_oferecidos") or ()),
         artigos_usados=tuple(dados.get("artigos_usados") or ()),
+        pergunta=str(dados["pergunta"]) if dados.get("pergunta") is not None else None,
+        regras_oferecidas=tuple(dados.get("regras_oferecidas") or ()),
+        regras_usadas=tuple(dados.get("regras_usadas") or ()),
+        resposta_sugerida=(
+            str(dados["resposta_sugerida"])
+            if dados.get("resposta_sugerida") is not None
+            else None
+        ),
     )
 
 

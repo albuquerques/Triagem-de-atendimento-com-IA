@@ -13,7 +13,11 @@ from app.formatos import Categoria, Prioridade
 from app.ia.contrato import APIIndisponivel, RespostaInvalida, TempoLimiteIA
 from app.ia.falso import ClienteIAFalso
 from app.ia.gemini import ClienteIAGemini, UsoTokens
-from app.ia.prompt import PROMPT_CLASSIFICACAO, VERSAO_PROMPT
+from app.ia.prompt import (
+    PROMPT_CLASSIFICACAO,
+    PROMPT_CLASSIFICACAO_V4,
+    VERSAO_PROMPT,
+)
 from app.iniciar_worker import criar_cliente_ia
 from avaliacao.execucao import _chamar
 from avaliacao.exemplos import Exemplo
@@ -300,6 +304,34 @@ def test_prompt_3_separa_regras_e_mensagem_e_recebe_ids(cliente, transporte_fals
     assert "Usar nenhuma é correto" in prompt
     assert "Nunca peça senha ou número completo do cartão" in prompt
     assert "não alteram os critérios de categoria e prioridade" in prompt
+
+
+def test_prompt_4_muda_so_a_orientacao_para_falta_de_regra(transporte_falso):
+    anterior = "Nesse caso, peça ao cliente em texto a informação que falta para o atendimento."
+    assert PROMPT_CLASSIFICACAO_V4.replace(
+        """A falta de uma regra aplicável não significa que a empresa não ofereça,
+não permita ou não tenha o que o cliente perguntou. Quando as regras oferecidas
+não cobrirem a pergunta, não afirme nem negue a política ou disponibilidade:
+diga que a equipe vai confirmar essa informação. Só peça dados ao cliente se
+eles forem necessários para essa confirmação.""",
+        anterior,
+    ) == PROMPT_CLASSIFICACAO
+    assert "diga que a equipe vai confirmar essa informação" in PROMPT_CLASSIFICACAO_V4
+    assert "Só peça dados ao cliente se" in PROMPT_CLASSIFICACAO_V4
+
+    cliente = ClienteIAGemini(
+        modelo="gemini-ficticio", chave_api=CHAVE_FICTICIA, versao_prompt="4"
+    )
+    requisicoes = transporte_falso(resposta_gemini(json.dumps(CLASSIFICACAO_V3)))
+    resposta = cliente.classificar(MENSAGEM, timeout_segundos=2)
+    corpo = json.loads(requisicoes[0].content)
+    assert resposta.versao_prompt == "4"
+    assert corpo["systemInstruction"]["parts"][0]["text"] == PROMPT_CLASSIFICACAO_V4
+    assert json.loads(corpo["contents"][0]["parts"][0]["text"]) == {
+        "regras_da_empresa": [],
+        "mensagem_do_cliente": MENSAGEM,
+    }
+    assert "artigos_usados" in corpo["generationConfig"]["responseJsonSchema"]["required"]
 
 
 def test_mensagem_nao_consegue_forjar_bloco_de_regras():

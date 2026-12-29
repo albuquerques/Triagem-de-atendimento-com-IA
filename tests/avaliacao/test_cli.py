@@ -106,10 +106,23 @@ def test_ensaio_padrao_nao_altera_resultados_reais(
     real = tmp_path / "resultados.jsonl"
     ensaio = tmp_path / "resultados-ensaio.jsonl"
     ensaio_prompt_3 = tmp_path / "resultados-ensaio-prompt-3.jsonl"
+    ensaio_prompt_4 = tmp_path / "resultados-ensaio-prompt-4.jsonl"
     real.write_text('{"registro":"real"}\n', encoding="utf-8")
     monkeypatch.setattr(comando, "REGISTRO_PADRAO", real)
     monkeypatch.setattr(comando, "REGISTRO_ENSAIO", ensaio)
     monkeypatch.setattr(comando, "REGISTRO_ENSAIO_PROMPT_3", ensaio_prompt_3)
+    monkeypatch.setattr(comando, "REGISTRO_ENSAIO_PROMPT_4", ensaio_prompt_4)
+    monkeypatch.setattr(
+        comando,
+        "REGISTROS_SEM_REGRA",
+        {
+            "falso": {
+                versao: tmp_path / f"sem-regra-{versao}.jsonl"
+                for versao in ("2", "3", "4")
+            },
+            "real": comando.REGISTROS_SEM_REGRA["real"],
+        },
+    )
 
     codigo, _, _ = rodar(
         capsys, "--mensagens", str(conjunto_completo), "--cliente", "falso"
@@ -268,6 +281,20 @@ def test_cli_soma_cota_do_outro_arquivo_no_mesmo_dia(
         )
     monkeypatch.setattr(comando, "REGISTRO_ENSAIO", atual)
     monkeypatch.setattr(comando, "REGISTRO_ENSAIO_PROMPT_3", outro.caminho)
+    monkeypatch.setattr(
+        comando, "REGISTRO_ENSAIO_PROMPT_4", tmp_path / "prompt4.jsonl"
+    )
+    monkeypatch.setattr(
+        comando,
+        "REGISTROS_SEM_REGRA",
+        {
+            "falso": {
+                versao: tmp_path / f"sem-regra-{versao}.jsonl"
+                for versao in ("2", "3", "4")
+            },
+            "real": comando.REGISTROS_SEM_REGRA["real"],
+        },
+    )
     codigo, saida, _ = rodar(
         capsys, "--mensagens", str(conjunto_completo), "--cliente", "falso"
     )
