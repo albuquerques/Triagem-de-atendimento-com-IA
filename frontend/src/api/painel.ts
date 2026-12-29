@@ -8,6 +8,7 @@
  */
 
 import { pedirJson } from "@/api/cliente"
+import { normalizarBusca } from "@/lib/texto"
 
 export const VISOES = ["abertos", "revisao_manual", "resolvidos"] as const
 export const STATUS = ["pendente", "classificado", "revisao_manual"] as const
@@ -185,27 +186,20 @@ export function tituloDoTicket(ticket: TicketDaLista): string {
 
 /** Aplica a busca sobre a lista já carregada, por assunto, resumo ou cliente.
  *
- * Compara sem acento e sem caixa, porque quem digita "duplicidade" espera achar
- * "Duplicidade" e quem digita "Julia" espera achar "Júlia".
+ * A comparação ignora acento e caixa, como a da base de conhecimento.
  */
 export function filtrarPorBusca(
   tickets: TicketDaLista[],
   busca: string
 ): TicketDaLista[] {
-  const procurado = normalizar(busca)
+  const procurado = normalizarBusca(busca)
   if (!procurado) return tickets
 
   return tickets.filter((ticket) =>
-    normalizar(`${tituloDoTicket(ticket)} ${ticket.nome}`).includes(procurado)
+    normalizarBusca(`${tituloDoTicket(ticket)} ${ticket.nome}`).includes(
+      procurado
+    )
   )
-}
-
-function normalizar(texto: string): string {
-  return texto
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim()
 }
 
 export async function listarTickets(

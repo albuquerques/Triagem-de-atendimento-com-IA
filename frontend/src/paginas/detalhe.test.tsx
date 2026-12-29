@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { MensagemDaConversa, TicketDetalhado } from "@/api/detalhe"
 import type { Contagens } from "@/api/painel"
 import { AVISO_DE_ENTREGA_INCERTA } from "@/componentes/conversa"
+import { SEM_REGRA } from "@/componentes/regras-da-sugestao"
 import { formatarChegada, formatarHora } from "@/lib/datas"
 import { INTERVALO_DE_ATUALIZACAO } from "@/paginas/painel"
 
@@ -47,6 +48,7 @@ function ticket(mudancas: Partial<TicketDetalhado> = {}): TicketDetalhado {
       assunto: "Cobrança em duplicidade",
       resposta_sugerida: SUGESTAO,
       criado_em: "2026-12-01T12:05:00Z",
+      regras: [],
     },
     ...mudancas,
   }
@@ -112,6 +114,12 @@ function servir(...respostas: TicketDetalhado[]) {
     "fetch",
     vi.fn<typeof fetch>(async (entrada, init) => {
       const url = String(entrada)
+      // A procedência da sugestão busca o artigo atual de cada regra usada.
+      // Sem base respondendo, o bloco só deixa de avisar que a regra mudou:
+      // o texto que ele mostra é sempre o da época, guardado no ticket.
+      if (url.startsWith("/api/artigos")) {
+        return new Response("{}", { status: 404 })
+      }
       if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
       if (url.startsWith("/api/tickets?")) return Response.json([])
 
@@ -167,6 +175,12 @@ function servirVarios({ detalhes, lista = detalhes }: Cenario) {
     "fetch",
     vi.fn<typeof fetch>(async (entrada, init) => {
       const url = String(entrada)
+      // A procedência da sugestão busca o artigo atual de cada regra usada.
+      // Sem base respondendo, o bloco só deixa de avisar que a regra mudou:
+      // o texto que ele mostra é sempre o da época, guardado no ticket.
+      if (url.startsWith("/api/artigos")) {
+        return new Response("{}", { status: 404 })
+      }
       if (url.startsWith("/api/contagens")) {
         contagens.push(url)
         return Response.json(CONTAGENS)
@@ -219,6 +233,12 @@ function servirTelegram(...iniciais: TicketDetalhado[]) {
     "fetch",
     vi.fn<typeof fetch>(async (entrada, init) => {
       const url = String(entrada)
+      // A procedência da sugestão busca o artigo atual de cada regra usada.
+      // Sem base respondendo, o bloco só deixa de avisar que a regra mudou:
+      // o texto que ele mostra é sempre o da época, guardado no ticket.
+      if (url.startsWith("/api/artigos")) {
+        return new Response("{}", { status: 404 })
+      }
       if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
       if (url.startsWith("/api/tickets?")) {
         return Response.json(servico.tickets.map(comoLinha))
@@ -273,6 +293,12 @@ function falhar(status: number, detalhe = "Erro") {
     "fetch",
     vi.fn<typeof fetch>(async (entrada) => {
       const url = String(entrada)
+      // A procedência da sugestão busca o artigo atual de cada regra usada.
+      // Sem base respondendo, o bloco só deixa de avisar que a regra mudou:
+      // o texto que ele mostra é sempre o da época, guardado no ticket.
+      if (url.startsWith("/api/artigos")) {
+        return new Response("{}", { status: 404 })
+      }
       if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
       if (url.startsWith("/api/tickets?")) return Response.json([])
       return new Response(JSON.stringify({ detail: detalhe }), { status })
@@ -292,6 +318,12 @@ function falharNaAcao(
     "fetch",
     vi.fn<typeof fetch>(async (entrada) => {
       const url = String(entrada)
+      // A procedência da sugestão busca o artigo atual de cada regra usada.
+      // Sem base respondendo, o bloco só deixa de avisar que a regra mudou:
+      // o texto que ele mostra é sempre o da época, guardado no ticket.
+      if (url.startsWith("/api/artigos")) {
+        return new Response("{}", { status: 404 })
+      }
       if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
       if (url.startsWith("/api/tickets?")) return Response.json([])
 
@@ -447,6 +479,77 @@ describe("detalhe do ticket", () => {
     expect(screen.getByLabelText("endereço")).toHaveTextContent(
       "/painel?visao=resolvidos&prioridade=alta"
     )
+  })
+})
+
+describe("procedência da sugestão", () => {
+  const REGRA = {
+    artigo_id: 4,
+    titulo: "Prazo de reembolso",
+    conteudo: "O reembolso integral vale por sete dias.",
+  }
+
+  it("mostra as regras da empresa que a classificação usou", async () => {
+    servir(
+      ticket({
+        classificacao: { ...ticket().classificacao!, regras: [REGRA] },
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.getByText("Baseada em")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /Prazo de reembolso/ })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(SEM_REGRA)).toBeNull()
+  })
+
+  it("a regra abre e mostra o texto da época", async () => {
+    const usuario = userEvent.setup()
+    servir(
+      ticket({
+        classificacao: { ...ticket().classificacao!, regras: [REGRA] },
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    await usuario.click(screen.getByRole("button", { name: /Prazo/ }))
+
+    expect(screen.getByText(REGRA.conteudo)).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Ver a regra na base" })
+    ).toHaveAttribute("href", "/painel/base/4")
+  })
+
+  it("a sugestão da IA sem regra diz que nenhuma foi usada", async () => {
+    servir(ticket())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.getByText(SEM_REGRA)).toBeInTheDocument()
+    expect(screen.queryByText("Baseada em")).toBeNull()
+  })
+
+  it("a classificação manual não fala em regra da empresa", async () => {
+    servir(
+      ticket({
+        classificacao: { ...ticket().classificacao!, origem: "manual" },
+      })
+    )
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.queryByText(SEM_REGRA)).toBeNull()
+  })
+
+  it("o ticket pendente não fala em regra: ainda não há sugestão", async () => {
+    servir(pendente())
+    abrir()
+    await aguardarDetalhe()
+
+    expect(screen.queryByText(SEM_REGRA)).toBeNull()
   })
 })
 
@@ -611,6 +714,7 @@ describe("classificação manual e correção", () => {
         assunto: "Pedido de cancelamento",
         resposta_sugerida: null,
         criado_em: "2026-12-01T13:00:00Z",
+        regras: [],
       },
     })
     const chamadas = servir(ticket(), corrigido)
@@ -721,6 +825,12 @@ describe("classificação manual e correção", () => {
       "fetch",
       vi.fn<typeof fetch>(async (entrada) => {
         const url = String(entrada)
+        // A procedência da sugestão busca o artigo atual de cada regra usada.
+        // Sem base respondendo, o bloco só deixa de avisar que a regra mudou:
+        // o texto que ele mostra é sempre o da época, guardado no ticket.
+        if (url.startsWith("/api/artigos")) {
+          return new Response("{}", { status: 404 })
+        }
         if (url.startsWith("/api/contagens")) return Response.json(CONTAGENS)
         if (url.startsWith("/api/tickets?")) return Response.json([])
         if (primeira) {

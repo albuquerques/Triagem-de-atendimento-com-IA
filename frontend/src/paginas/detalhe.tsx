@@ -72,6 +72,7 @@ import {
 import { Avatar } from "@/componentes/avatar"
 import { IconeDoCanal } from "@/componentes/canal"
 import { Conversa } from "@/componentes/conversa"
+import { RegrasDaSugestao } from "@/componentes/regras-da-sugestao"
 import { Moldura, useContagens } from "@/componentes/moldura"
 import { SEM_VALOR, TextoDePrioridade } from "@/componentes/prioridade"
 import { SeloDeStatus, estadoDoTicket } from "@/componentes/status"
@@ -187,7 +188,7 @@ function CaixaDeResposta({
   }
 
   return (
-    <div className="mx-2.5 mb-3.5 overflow-hidden rounded-[14px] border border-border shadow-[0_1px_2px_oklch(0.2_0.02_264/0.05)] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 menu:mx-4 menu:mb-4">
+    <div className="overflow-hidden rounded-[14px] border border-border shadow-[0_1px_2px_oklch(0.2_0.02_264/0.05)] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
       {/* Sem sugestão, a faixa não aparece: a caixa é só um lugar de escrever. */}
       {comSugestao ? (
         <p className="flex items-center gap-[7px] bg-primary-soft px-3.5 py-2.5 text-[13px] font-[550] text-primary-strong">
@@ -1057,18 +1058,23 @@ export function Detalhe() {
             </div>
           )}
 
-          <CaixaDeResposta
-            ticket={ticket}
-            resposta={resposta}
-            comSugestao={base.sugestao !== ""}
-            aoEscrever={(texto) => {
-              setResposta(texto)
-              if (envio.erro) setEnvio({ erro: null, enviando: false })
-            }}
-            aoEnviar={() => enviar(ticket)}
-            enviando={envio.enviando}
-            erro={envio.erro}
-          />
+          {/* A caixa e a procedência da sugestão andam juntas: a margem é
+              deste bloco, para as duas ficarem alinhadas. */}
+          <div className="px-2.5 pb-3.5 menu:px-4 menu:pb-4">
+            <CaixaDeResposta
+              ticket={ticket}
+              resposta={resposta}
+              comSugestao={base.sugestao !== ""}
+              aoEscrever={(texto) => {
+                setResposta(texto)
+                if (envio.erro) setEnvio({ erro: null, enviando: false })
+              }}
+              aoEnviar={() => enviar(ticket)}
+              enviando={envio.enviando}
+              erro={envio.erro}
+            />
+            <RegrasDaSugestao classificacao={ticket.classificacao} />
+          </div>
         </div>
 
         <aside className="border-t border-line p-[18px] menu:overflow-auto menu:border-t-0 menu:border-l">

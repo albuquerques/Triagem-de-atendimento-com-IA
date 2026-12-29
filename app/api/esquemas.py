@@ -49,11 +49,14 @@ LIMITES = {
     "resposta_sugerida": RESPOSTA_MAXIMA,
     # O limite do texto da conversa é o do próprio Telegram, em app.formatos.
     "texto": TEXTO_MAXIMO,
+    # Campos do artigo da base de conhecimento.
+    "titulo": TITULO_DE_ARTIGO_MAXIMO,
+    "conteudo": CONTEUDO_DE_ARTIGO_MAXIMO,
 }
-# Os limites do artigo ainda não entram em LIMITES porque a tela da base de
-# conhecimento é da T22: quem a escrever acrescenta `TITULO_DE_ARTIGO_MAXIMO` e
-# `CONTEUDO_DE_ARTIGO_MAXIMO` aqui e em `frontend/src/api/limites.ts`, e o teste
-# de paridade passa a cobrir os dois lados.
+# Todo limite daqui tem um gêmeo em `frontend/src/api/limites.ts`, e
+# `tests/api/test_limites.py` compara os dois lados pelo mapa `NOMES`: um campo
+# novo entra nos três lugares de uma vez, ou o teste de paridade falha. A tela
+# avisa antes do envio e a API é quem decide, então os números têm de bater.
 
 CARACTERE_NULO = "caractere_nulo"
 
