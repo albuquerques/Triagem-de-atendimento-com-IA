@@ -18,6 +18,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -26,6 +27,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  LoaderCircle,
   Mail,
   Pencil,
   RotateCcw,
@@ -93,6 +95,10 @@ const FALHA_NO_ENVIO =
   " a mesma resposta não vira duas mensagens para o cliente."
 const RESOLVIDO_SEM_ENVIO =
   "Este ticket está resolvido. Reabra o ticket para responder pelo Telegram."
+const CAIXA_TRAVADA =
+  "Enviando pelo Telegram. A caixa fica travada até a resposta chegar."
+/** Liga o aviso ao campo, para quem usa leitor de tela ouvir os dois juntos. */
+const AVISO_DO_ENVIO = "aviso-do-envio"
 
 const BOTAO_BASE =
   "inline-flex h-9 items-center justify-center gap-[7px] rounded-[9px] border border-border bg-card font-[550] whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
@@ -185,13 +191,33 @@ function CaixaDeResposta({
           <span className="ml-auto font-normal">Revise antes de enviar</span>
         </p>
       ) : null}
+      {/* Travada, e não desabilitada: o texto continua legível e selecionável,
+          e o leitor de tela anuncia o campo do mesmo jeito. O aviso abaixo diz
+          por que ela não aceita texto. */}
       <textarea
         aria-label="Resposta ao cliente"
         placeholder={sugestaoUsada ? ESCREVA_A_RESPOSTA : SEM_SUGESTAO}
         value={resposta}
+        readOnly={enviando}
+        aria-describedby={enviando ? AVISO_DO_ENVIO : undefined}
         onChange={(evento) => aoEscrever(evento.target.value)}
-        className="block [field-sizing:content] max-h-80 min-h-28 w-full resize-none border-0 px-3.5 py-3 leading-relaxed outline-none"
+        className={`block [field-sizing:content] max-h-80 min-h-28 w-full resize-none border-0 px-3.5 py-3 leading-relaxed outline-none ${
+          enviando ? "bg-muted text-muted-foreground" : ""
+        }`}
       />
+      {enviando ? (
+        <p
+          id={AVISO_DO_ENVIO}
+          aria-live="polite"
+          className="flex items-center gap-1.5 px-3.5 pb-2 text-[13px] text-muted-foreground"
+        >
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-3.5 animate-spin motion-reduce:animate-none"
+          />
+          {CAIXA_TRAVADA}
+        </p>
+      ) : null}
       {erro ? (
         <p role="alert" className="px-3.5 pb-2 text-[13px] text-destructive">
           {erro}
@@ -524,6 +550,28 @@ function mudaSozinho(ticket: TicketDetalhado): boolean {
   )
 }
 
+/** Coloca no detalhe a mensagem que a API devolveu.
+ *
+ * A chave repetida devolve a mensagem que já estava gravada, e o reenvio devolve
+ * a mesma mensagem com outro estado: nos dois casos ela é trocada no lugar,
+ * nunca acrescentada de novo.
+ */
+function comMensagem(
+  vigente: TicketDetalhado,
+  mensagem: MensagemDaConversa
+): TicketDetalhado {
+  const conhecida = vigente.conversa.some((item) => item.id === mensagem.id)
+
+  return {
+    ...vigente,
+    conversa: conhecida
+      ? vigente.conversa.map((item) =>
+          item.id === mensagem.id ? mensagem : item
+        )
+      : [...vigente.conversa, mensagem],
+  }
+}
+
 /** Com que texto a caixa de resposta começa neste ticket.
  *
  * A sugestão só preenche a caixa antes da primeira resposta do atendente: a
@@ -613,18 +661,41 @@ function useTicket(id: string) {
     }
   }, [atualiza, chave, id])
 
-  // As ações devolvem o detalhe já atualizado, então a tela troca os dados sem
-  // uma segunda viagem até a API.
-  const trocar = useCallback(
-    (ticket: TicketDetalhado) => setResultado({ chave, ticket, erro: null }),
-    [chave]
+  /** Aplica na tela o que uma ação devolveu.
+   *
+   * Uma ação começa em um ticket e pode terminar depois de a pessoa ter trocado
+   * de ticket, sobretudo com a API lenta. Dois cuidados, por isso, valem para
+   * qualquer ação — enviar, reenviar, resolver, reabrir ou corrigir — e ficam
+   * aqui, e não em cada uma delas:
+   *
+   * O resultado que chega tarde é descartado em silêncio, porque a tela já é de
+   * outro ticket. Antes, ele entrava com a chave do ciclo em que a ação começou,
+   * e a tela, que esperava a chave do ticket novo, voltava ao esqueleto e não
+   * saía mais.
+   *
+   * E a mudança é aplicada sobre o estado vigente, não sobre o ticket que a ação
+   * levou na mão: a atualização automática pode ter trazido uma fala nova do
+   * cliente enquanto o pedido estava em voo, e ela não pode sumir da tela.
+   */
+  const aplicar = useCallback(
+    (
+      ticketId: number,
+      mudanca: (vigente: TicketDetalhado) => TicketDetalhado
+    ) => {
+      setResultado((atual) =>
+        atual?.ticket && atual.ticket.id === ticketId
+          ? { ...atual, ticket: mudanca(atual.ticket), erro: null }
+          : atual
+      )
+    },
+    []
   )
 
   return {
     ticket: doTicket?.ticket ?? null,
     erro: doTicket?.erro ?? null,
     carregando: doTicket === null,
-    trocar,
+    aplicar,
     tentar: () => setTentativa((anterior) => anterior + 1),
   }
 }
@@ -637,7 +708,7 @@ export function Detalhe() {
   const busca = urlDosFiltros(filtros).toString()
   const voltar = busca ? `/painel?${busca}` : "/painel"
 
-  const { ticket, erro, carregando, trocar, tentar } = useTicket(id)
+  const { ticket, erro, carregando, aplicar, tentar } = useTicket(id)
   // A lista da esquerda é a mesma do painel, com a mesma atualização
   // automática. Ela nunca toca na caixa de resposta, que é estado local.
   const { tickets, carregamentos, recarregar } = useTickets(filtros)
@@ -670,6 +741,23 @@ export function Detalhe() {
   }>({ erro: null, enviando: false })
   const [reenviando, setReenviando] = useState<number | null>(null)
 
+  // Qual ticket está na tela agora. Quem começa uma ação guarda o ticket daquele
+  // momento na closure, e o rascunho, o aviso de envio e o estado da ação são de
+  // quem está aberto: um resultado que chega depois da troca não pode mexer
+  // neles. `aplicar` cuida da mesma regra para os dados do ticket.
+  //
+  // A marca é anotada depois da pintura, e não durante: quando uma ação termina,
+  // a troca de ticket que veio antes dela já está na tela.
+  const naTela = useRef<number | null>(null)
+  const idNaTela = ticket?.id ?? null
+  useEffect(() => {
+    naTela.current = idNaTela
+  }, [idNaTela])
+
+  function aindaAberto(ticketId: number): boolean {
+    return naTela.current === ticketId
+  }
+
   /** Põe um texto na caixa como ponto de partida e zera o que era do anterior.
    *
    * A chave vale para o texto que saiu da tela: com outro texto na caixa, ela
@@ -700,17 +788,22 @@ export function Detalhe() {
   if (ticket) {
     if (ticket.id !== base.id) {
       semear(ticket.id, sugestaoDaCaixa)
-      // O formulário de correção é do ticket anterior: fecha junto.
+      // O formulário de correção, o aviso de erro e o botão ocupado são do
+      // ticket anterior: fecham junto.
       setEditando(false)
+      setAcao({ erro: null, ocupado: false })
+      setReenviando(null)
     } else if (sugestaoDaCaixa !== base.sugestao && intocada) {
       semear(ticket.id, sugestaoDaCaixa)
     }
   }
 
   function trocarTicket(atualizado: TicketDetalhado) {
-    trocar(atualizado)
+    aplicar(atualizado.id, () => atualizado)
     // Resolver, reabrir ou corrigir muda a lista e os números do menu: a lista
-    // é buscada de novo, e as contagens vão junto, pelo contador de cargas.
+    // é buscada de novo, e as contagens vão junto, pelo contador de cargas. Isso
+    // vale mesmo se a pessoa já tiver trocado de ticket, porque a lista é a
+    // mesma.
     recarregar()
   }
 
@@ -721,36 +814,16 @@ export function Detalhe() {
     setAcao({ erro: null, ocupado: true })
     try {
       trocarTicket(await acaoNaApi(String(ticketAtual.id)))
+      if (!aindaAberto(ticketAtual.id)) return
       setAcao({ erro: null, ocupado: false })
     } catch (falha) {
+      // O aviso é do ticket onde a ação começou: com outro na tela, ele cairia
+      // em cima de quem não pediu nada.
+      if (!aindaAberto(ticketAtual.id)) return
       setAcao({
         erro: falha instanceof ErroDaApi ? falha.message : FALHA_NA_ACAO,
         ocupado: false,
       })
-    }
-  }
-
-  /** Coloca no detalhe a mensagem que a API devolveu.
-   *
-   * A chave repetida devolve a mensagem que já estava gravada, e o reenvio
-   * devolve a mesma mensagem com outro estado: nos dois casos ela é trocada no
-   * lugar, nunca acrescentada de novo.
-   */
-  function comMensagem(
-    ticketAtual: TicketDetalhado,
-    mensagem: MensagemDaConversa
-  ): TicketDetalhado {
-    const conhecida = ticketAtual.conversa.some(
-      (item) => item.id === mensagem.id
-    )
-
-    return {
-      ...ticketAtual,
-      conversa: conhecida
-        ? ticketAtual.conversa.map((item) =>
-            item.id === mensagem.id ? mensagem : item
-          )
-        : [...ticketAtual.conversa, mensagem],
     }
   }
 
@@ -774,13 +847,19 @@ export function Detalhe() {
         texto,
         daVez.valor
       )
-      trocarTicket(comMensagem(ticketAtual, mensagem))
+      // A mensagem entra na conversa vigente, que pode ter andado enquanto o
+      // pedido estava em voo.
+      aplicar(ticketAtual.id, (vigente) => comMensagem(vigente, mensagem))
+      recarregar()
+      if (!aindaAberto(ticketAtual.id)) return
       // Enviada, a caixa fica vazia e a chave sai de cena: a próxima resposta é
-      // outra mensagem, com outra chave.
+      // outra mensagem, com outra chave. A caixa esteve travada desde o clique,
+      // então nada se perde aqui.
       setResposta("")
       setChave(null)
       setEnvio({ erro: null, enviando: false })
     } catch (falha) {
+      if (!aindaAberto(ticketAtual.id)) return
       // O texto continua na caixa, com a mesma chave, para tentar de novo.
       setEnvio({
         erro: falha instanceof ErroDaApi ? falha.message : FALHA_NO_ENVIO,
@@ -802,15 +881,17 @@ export function Detalhe() {
       )
       // Só a mensagem muda: o ticket continua onde estava na lista e nas
       // contagens, então aqui não há recarga a pedir.
-      trocar(comMensagem(ticketAtual, atualizada))
+      aplicar(ticketAtual.id, (vigente) => comMensagem(vigente, atualizada))
+      if (!aindaAberto(ticketAtual.id)) return
       setAcao({ erro: null, ocupado: false })
     } catch (falha) {
+      if (!aindaAberto(ticketAtual.id)) return
       setAcao({
         erro: falha instanceof ErroDaApi ? falha.message : FALHA_NA_ACAO,
         ocupado: false,
       })
     } finally {
-      setReenviando(null)
+      if (aindaAberto(ticketAtual.id)) setReenviando(null)
     }
   }
 
@@ -989,6 +1070,7 @@ export function Detalhe() {
             aoEditar={() => setEditando(true)}
             aoGravar={(atualizado) => {
               trocarTicket(atualizado)
+              if (!aindaAberto(atualizado.id)) return
               // Quem salvou a correção acabou de escrever a sugestão: ela entra
               // na caixa mesmo que houvesse rascunho, porque é a ação de uma
               // pessoa, e não a atualização automática mexendo sozinha.

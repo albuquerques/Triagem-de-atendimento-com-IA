@@ -89,6 +89,8 @@ Cantos: 16px no cartão, 9px em botões e campos, 7px em selos. Inter em tudo, c
 - No mesmo ticket, a sugestão só entra na caixa se ninguém tiver digitado nela: o ticket do Telegram nasce pendente e a triagem termina segundos depois, com a tela aberta, e a sugestão que chega pela atualização automática não pode apagar a resposta que está sendo escrita. Salvar a correção é ação de uma pessoa e reinicia a caixa mesmo com rascunho.
 - O rascunho e a chave de envio pertencem ao id do ticket. Tentar de novo o mesmo texto usa a mesma chave, e a API devolve a mensagem já gravada em vez de mandar outra; texto alterado gera outra chave.
 - O detalhe aberto se atualiza a cada dez segundos enquanto o ticket pode mudar sozinho. Mensagem nova não apaga o que está sendo escrito e só puxa a rolagem de quem já estava no fim da conversa.
+- Enquanto o envio está em voo, a caixa fica travada, com fundo cinza e um aviso: "Enviando pelo Telegram. A caixa fica travada até a resposta chegar." Travada e não desabilitada, para o texto continuar legível e o leitor de tela anunciar o campo do mesmo jeito.
+- O resultado de qualquer ação — enviar, reenviar, resolver, reabrir ou corrigir — só mexe na tela se o ticket aberto ainda for aquele, e entra sobre o estado vigente: com a API lenta, a pessoa troca de ticket antes da resposta chegar, e a conversa pode ter recebido fala nova nesse meio-tempo.
 
 ### Formulário público (`/`)
 - Duas metades: azul com marca, frase e símbolo ampliado; branca com os campos. No celular, a parte azul vira um cabeçalho.
