@@ -10,7 +10,7 @@ import {
 } from "@/api/limites"
 import type { Contagens } from "@/api/painel"
 
-import { AVISO_DE_SAIDA, PaginaDoArtigo } from "./artigo"
+import { AVISO_DE_SAIDA, PaginaDoArtigo, REGRA_AUSENTE } from "./artigo"
 
 const CONTAGENS: Contagens = { abertos: 3, revisao_manual: 1, resolvidos: 2 }
 
@@ -225,16 +225,35 @@ describe("edição de uma regra", () => {
     expect(endereco()).toBe("/painel/base")
   })
 
-  it("a regra que não existe explica o que houve", async () => {
-    servir(null, 404)
-    abrir("/painel/base/99")
+  it.each([
+    ["a regra que não existe", "/painel/base/99", 404],
+    // A rota da API recebe `int`, então um id que nem é número para no 422:
+    // o endereço é que está errado, e não a conexão.
+    ["o endereço que não é um id", "/painel/base/abc", 422],
+  ])(
+    "%s explica que o problema é o endereço",
+    async (_nome, caminho, status) => {
+      servir(null, status)
+      abrir(caminho)
+
+      expect(
+        await screen.findByText("Não foi possível abrir a regra")
+      ).toBeInTheDocument()
+      expect(screen.getByText(REGRA_AUSENTE)).toBeInTheDocument()
+      expect(
+        screen.getByRole("link", { name: "Voltar à base de conhecimento" })
+      ).toBeInTheDocument()
+    }
+  )
+
+  it("a falha da API ainda manda conferir a conexão", async () => {
+    servir(null, 500)
+    abrir("/painel/base/7")
 
     expect(
-      await screen.findByText("Não foi possível abrir a regra")
+      await screen.findByText(/Verifique a conexão com a API/)
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole("link", { name: "Voltar à base de conhecimento" })
-    ).toBeInTheDocument()
+    expect(screen.queryByText(REGRA_AUSENTE)).toBeNull()
   })
 
   it("a falha ao salvar mantém o texto na tela", async () => {

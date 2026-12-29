@@ -54,7 +54,17 @@ const FALHA_NA_LEITURA =
   "Não foi possível carregar esta regra agora. Verifique a conexão com a API."
 const FALHA_AO_SALVAR =
   "Não foi possível salvar a regra agora. O texto continua aqui; tente novamente."
-const REGRA_AUSENTE = "Esta regra não existe ou foi removida do endereço."
+export const REGRA_AUSENTE =
+  "Não há regra neste endereço. Ele pode estar errado ou vir de um link antigo."
+
+/** Erros que falam do endereço, e não da API.
+ *
+ * O 404 é a regra que não existe. O 422 é o id que nem chega a ser um número:
+ * a rota da API recebe `int`, então `/painel/base/abc` para nela. Nos dois casos
+ * o problema está no endereço, e mandar conferir a conexão só mandaria quem
+ * atende procurar no lugar errado.
+ */
+const ENDERECO_INVALIDO = new Set([404, 422])
 
 const VAZIO: EnvioDeArtigo = { titulo: "", conteudo: "", categoria: null }
 
@@ -193,7 +203,7 @@ export function PaginaDoArtigo() {
           chave,
           artigo: null,
           erro:
-            erro instanceof ErroDaApi && erro.status === 404
+            erro instanceof ErroDaApi && ENDERECO_INVALIDO.has(erro.status)
               ? REGRA_AUSENTE
               : FALHA_NA_LEITURA,
         })
