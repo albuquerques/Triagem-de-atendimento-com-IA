@@ -1,10 +1,12 @@
 """Adaptador do Gemini para a interface síncrona do worker."""
 
 import asyncio
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from json import JSONDecodeError
 from math import ceil
+from re import fullmatch
 
 import httpx
 from google import genai
@@ -26,6 +28,8 @@ from app.ia.prompt import (
     VERSAO_PROMPT,
     montar_entrada,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -68,9 +72,29 @@ class ClienteIAGemini:
         except (TimeoutError, httpx.TimeoutException):
             raise TempoLimiteIA("A chamada ao Gemini excedeu o prazo.") from None
         except errors.APIError as erro:
+            codigo = (
+                erro.code
+                if type(erro.code) is int and 100 <= erro.code <= 599
+                else None
+            )
+            status = (
+                erro.status
+                if isinstance(erro.status, str)
+                and fullmatch(r"[A-Z][A-Z0-9_]{0,63}", erro.status)
+                else "UNKNOWN"
+            )
+            logger.warning("Gemini HTTP %s %s", codigo or "?", status)
             if erro.code in (408, 504) or erro.status == "DEADLINE_EXCEEDED":
-                raise TempoLimiteIA("A chamada ao Gemini excedeu o prazo.") from None
-            raise APIIndisponivel("O Gemini não pôde processar a chamada.") from None
+                raise TempoLimiteIA(
+                    "A chamada ao Gemini excedeu o prazo.",
+                    codigo_http=codigo,
+                    status_provedor=status,
+                ) from None
+            raise APIIndisponivel(
+                "O Gemini não pôde processar a chamada.",
+                codigo_http=codigo,
+                status_provedor=status,
+            ) from None
         except httpx.TransportError:
             raise APIIndisponivel("Falha de transporte ao chamar o Gemini.") from None
         except (JSONDecodeError, ValidationError):

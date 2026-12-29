@@ -1,17 +1,24 @@
 import asyncio
 import json
+import logging
 import traceback
+from datetime import UTC, datetime
 
 import httpx
 import pytest
 from google import genai
 
 from app.config import Configuracao, ler_configuracao
+from app.formatos import Categoria, Prioridade
 from app.ia.contrato import APIIndisponivel, RespostaInvalida, TempoLimiteIA
 from app.ia.falso import ClienteIAFalso
 from app.ia.gemini import ClienteIAGemini, UsoTokens
 from app.ia.prompt import PROMPT_CLASSIFICACAO, VERSAO_PROMPT
 from app.iniciar_worker import criar_cliente_ia
+from avaliacao.execucao import _chamar
+from avaliacao.exemplos import Exemplo
+from avaliacao.modelos import ModeloAvaliado
+from avaliacao.resultados import Registro
 
 CHAVE_FICTICIA = "chave-ficticia-t11"
 MENSAGEM = "Minha assinatura foi cobrada duas vezes."
@@ -198,6 +205,46 @@ def test_mapeia_erro_http_sem_repetir_ou_expor_detalhes(
     assert CHAVE_FICTICIA not in "".join(traceback.format_exception(falha.value))
     assert len(requisicoes) == 2
     assert cliente.ultimo_uso_tokens is None
+
+
+@pytest.mark.parametrize(
+    ("codigo", "status"),
+    [(429, "RESOURCE_EXHAUSTED"), (401, "UNAUTHENTICATED")],
+)
+def test_falha_http_registra_codigo_e_status_sem_dados_sensiveis(
+    transporte_falso, caplog, tmp_path, codigo, status
+):
+    mensagem_privada = "mensagem-cliente-secreta"
+    corpo_privado = "corpo-erro-secreto"
+    transporte_falso(
+        httpx.Response(
+            codigo,
+            json={
+                "error": {
+                    "code": codigo,
+                    "status": status,
+                    "message": f"{corpo_privado} {CHAVE_FICTICIA}",
+                }
+            },
+        )
+    )
+    cliente = ClienteIAGemini(modelo="gemini-ficticio", chave_api=CHAVE_FICTICIA)
+    exemplo = Exemplo("M001", mensagem_privada, Categoria.FINANCEIRO, Prioridade.ALTA)
+    modelo = ModeloAvaliado("Gemini fictício", "gemini-ficticio", "gemini", 1, 0)
+
+    with caplog.at_level(logging.WARNING, logger="app.ia.gemini"):
+        resultado = _chamar(
+            cliente, exemplo, modelo, 2, agora=lambda: datetime.now(UTC)
+        )
+    registro = Registro(tmp_path / "resultados.jsonl")
+    registro.anotar(resultado)
+    conteudo = registro.caminho.read_text(encoding="utf-8")
+
+    assert f"HTTP {codigo} {status}" in caplog.text
+    assert f"HTTP {codigo} {status}" in conteudo
+    for segredo in (mensagem_privada, CHAVE_FICTICIA, corpo_privado):
+        assert segredo not in caplog.text
+        assert segredo not in conteudo
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -41,7 +41,7 @@ def tickets_gravados(sessao) -> list[Ticket]:
 
 
 def test_envio_valido_grava_o_ticket_como_pendente(app_da_api, enviar, sessao):
-    antes = datetime.now(UTC)
+    antes = sessao.scalar(select(func.now()))
 
     resposta = enviar(app_da_api, "/api/tickets", json=ENVIO)
 
@@ -50,6 +50,9 @@ def test_envio_valido_grava_o_ticket_como_pendente(app_da_api, enviar, sessao):
     assert corpo["status"] == StatusTicket.PENDENTE
     assert isinstance(corpo["id"], int)
     assert datetime.fromisoformat(corpo["criado_em"]) >= antes
+    assert datetime.fromisoformat(corpo["criado_em"]) <= sessao.scalar(
+        select(func.clock_timestamp())
+    )
 
     (ticket,) = tickets_gravados(sessao)
     assert ticket.id == corpo["id"]
@@ -81,7 +84,7 @@ def test_o_ticket_fica_elegivel_para_a_fila_do_worker(app_da_api, enviar, sessao
     enviar(app_da_api, "/api/tickets", json=ENVIO)
 
     (ticket,) = tickets_gravados(sessao)
-    assert ticket.proxima_tentativa_em <= datetime.now(UTC)
+    assert ticket.proxima_tentativa_em <= sessao.scalar(select(func.clock_timestamp()))
 
 
 def test_espaco_em_volta_dos_campos_e_descartado(app_da_api, enviar, sessao):
