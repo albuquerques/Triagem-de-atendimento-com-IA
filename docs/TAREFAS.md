@@ -376,7 +376,7 @@ uma branch e um PR.
   em `frontend/src/api/limites.ts`, com o teste de paridade cobrindo os dois
   lados.
 
-### T23 · Integração, rodada da avaliação e README
+### T23 · Integração, rodada da avaliação e README (em revisão)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T20, T21 e T22, com as duas últimas revisadas pelo
@@ -391,6 +391,31 @@ uma branch e um PR.
   resultado fica registrado aqui. O README explica o que é a base de
   conhecimento, como carregar as regras iniciais e como mantê-las pelo painel.
   As decisões da versão ficam registradas em [DECISOES.md](DECISOES.md).
+- **Estado** — suíte de integração, README e decisões entregues; a rodada da
+  avaliação na IA real está pendente com Ricardo.
+
+  Sete testes de ponta a ponta em `tests/integracao/test_base_de_conhecimento.py`,
+  sobre as 13 regras do arquivo versionado, com API, worker e Telegram em
+  processos separados. Cada um confere o que o worker levou à IA e o que a API
+  mostra no detalhe: a regra que chega e aparece, a desativada que não é
+  oferecida e continua na base, a reativação, a edição que não mexe no ticket
+  antigo, a mensagem sem regra, a correção manual que conserva a sugestão e o
+  caminho pelo Telegram.
+
+  Medição da busca, que não gasta cota: **mensagens com regra esperada entre as
+  3, 36/42 (86%)**, com 8 mensagens sem regra aplicável, no código do PR #26.
+  O número anterior, 37/50 (74%), era a métrica por regra, que o #26 trocou pela
+  métrica por mensagem.
+
+  A rodada do prompt 3 contra o prompt 2 na IA real **ficou para Ricardo**: são
+  cerca de 100 chamadas da cota gratuita da chave dele. O comando está no README
+  e é `python -m avaliacao --versao-prompt 2`, depois `--versao-prompt 3`, e
+  `--so-relatorio` para o comparativo.
+
+  O README ganhou a seção da base de conhecimento, com o que ela é, o comando
+  da carga inicial e a manutenção pelo painel, mais dois prints novos
+  (`docs/demo/base-de-conhecimento.png` e `docs/demo/detalhe-regras.png`),
+  gerados pelos dados de exemplo.
 
 ## v1.3 · Indicadores
 

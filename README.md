@@ -41,6 +41,56 @@ No Telegram o caminho é o mesmo, com um processo a mais nas duas pontas: ele
 recebe as mensagens por long polling e entrega as respostas que o atendente
 deixou na fila. A API nunca fala com o Telegram.
 
+## A base de conhecimento
+
+A IA sozinha sabe escrever bem, mas não sabe o prazo de reembolso desta
+empresa. Sem isso, a sugestão inventa um número plausível, que chega ao cliente
+com a cara de política oficial e só é descoberto depois de enviado.
+
+As regras da empresa ficam na tabela `artigos`. Antes de chamar a IA, o worker
+procura na mensagem do cliente as regras que combinam e as entrega em um bloco
+separado do texto dele. O prompt diz que prazo, valor e política só podem vir
+desses textos: sem regra aplicável, a sugestão pede ao cliente o que falta em
+vez de inventar. A separação dos blocos também é o que impede uma instrução
+escrita dentro da mensagem do cliente de passar por regra da empresa.
+
+A busca é a busca textual do próprio PostgreSQL, na configuração `portuguese`,
+com peso maior no título, no máximo três regras por mensagem e só entre as
+ativas. Sem extensão e sem dependência nova. Uma mensagem que a base não cobre
+é classificada do mesmo jeito: a triagem é o trabalho principal e não para por
+falta de regra.
+
+Cada classificação guarda uma cópia do título e do texto das regras que usou. A
+resposta nasceu daquela redação, então mostrar o texto de hoje ao lado de uma
+sugestão de ontem contaria uma história falsa de por que a IA respondeu aquilo.
+A cópia também sobrevive à desativação da regra.
+
+### Carregar as regras iniciais
+
+O sistema sobe com a base vazia. As regras de exemplo — treze, de uma
+plataforma fictícia de cursos — ficam em
+[`app/conhecimento/regras_iniciais.json`](app/conhecimento/regras_iniciais.json)
+e entram com um comando:
+
+```bash
+docker compose run --rm api python -m app.carregar_regras
+```
+
+O comando só insere a chave que ainda não existe. Rodar de novo não duplica
+nada e não desfaz o que foi editado pelo painel, que é quem manda depois da
+primeira carga.
+
+### Manter as regras pelo painel
+
+Em **Base de conhecimento**, no menu do painel, dá para criar, editar, ativar e
+desativar regras. Não existe apagar: desativar tira a regra de circulação sem
+quebrar as classificações que a usaram, e a redação de hoje pode ser útil de
+novo amanhã. Sair do formulário com texto não salvo pede confirmação, porque a
+regra escrita ali não fica em rascunho em lugar nenhum.
+
+Editar uma regra muda o que a IA recebe **da próxima vez**. As classificações
+já feitas continuam mostrando o texto da época.
+
 ## As telas
 
 **Formulário público** — nome, e-mail e mensagem. É tudo o que o cliente vê.
@@ -63,6 +113,20 @@ automáticos no meio. Cada resposta enviada traz a hora e o estado da entrega, e
 a que falhou tem o botão de reenviar.
 
 ![Conversa de um ticket vindo do Telegram](docs/demo/conversa-telegram.png)
+
+**Base de conhecimento** — as regras da empresa que a IA pode usar. A lista
+mostra categoria, estado e quando cada regra mudou, com busca e filtros. Uma
+regra sai de circulação sendo desativada, nunca apagada: o texto continua ali e
+as classificações que a usaram continuam apontando para ele.
+
+![Base de conhecimento com as regras da empresa](docs/demo/base-de-conhecimento.png)
+
+**As regras por trás de uma sugestão** — no detalhe, "Baseada em" lista as
+regras que sustentaram a resposta. Cada uma abre com o texto que estava
+valendo na hora da classificação, não o de hoje, e leva à regra atual na base.
+Um ticket classificado sem regra nenhuma diz isso com todas as letras.
+
+![Detalhe mostrando as regras que sustentaram a sugestão](docs/demo/detalhe-regras.png)
 
 Os prints usam dados fictícios criados por
 [`docs/demo/dados_de_exemplo.py`](docs/demo/dados_de_exemplo.py). As
@@ -120,7 +184,7 @@ depois é descartada. Quem corrigiu não vê o próprio trabalho desaparecer.
 
 ## O que os testes provam
 
-São 387 testes de Python e 210 das telas, com um cliente de IA falso e
+São 513 testes de Python e 288 das telas, com um cliente de IA falso e
 determinístico e um servidor local no lugar da API do Telegram: a suíte roda sem
 chave, sem rede e sem custo.
 
@@ -161,6 +225,25 @@ No canal Telegram:
 - derrubado com `SIGKILL` antes de confirmar o recebimento, o processo
   reencontra a mesma mensagem ao voltar e não a grava duas vezes;
 - o mesmo chat não abre dois tickets ao mesmo tempo.
+
+Na base de conhecimento, cada teste confere os dois lados da mesma entrega: o
+que o worker **levou à IA** e o que a API mostra depois. Sem o primeiro, a
+suíte não distinguiria a regra que chegou ao modelo da que só aparece na tela.
+
+- a mensagem que casa com uma regra chega à IA com ela, e a regra aparece no
+  detalhe;
+- a mensagem sem regra aplicável é classificada do mesmo jeito, e o detalhe diz
+  que nenhuma regra foi usada;
+- a regra desativada não é oferecida à IA e continua na base, com as
+  classificações antigas intactas;
+- reativada, ela volta a ser oferecida;
+- a regra editada depois da classificação não muda o ticket antigo: o detalhe
+  continua mostrando o texto da época, e a classificação seguinte já recebe o
+  texto novo;
+- a correção manual que conserva a resposta palavra por palavra herda as regras
+  da sugestão;
+- o ticket que entra pelo Telegram passa pelo mesmo caminho e mostra as regras
+  no detalhe.
 
 ## Avaliação dos modelos
 
@@ -210,10 +293,39 @@ Como nenhuma chamada chegou a responder, ele não tem nota de acerto.
 Ficou para depois: o cliente dele ainda não foi implementado, então esse modelo
 não entrou nesta rodada.
 
+### Busca das regras, sem IA
+
+A busca da base de conhecimento é medida à parte, sem chamar modelo nenhum:
+para cada mensagem, se alguma das regras que Ricardo marcou como esperadas em
+`avaliacao/artigos_esperados.csv` aparece entre as três que a busca devolve.
+
+| Medida | Resultado |
+| --- | --- |
+| Mensagens com regra esperada entre as 3 | 36/42 (86%) |
+| Mensagens sem regra aplicável | 8 |
+
+As 8 sem regra aplicável são de propósito: a base não cobre tudo, e elas
+provam que a triagem segue sem regra. Medir assim é de graça, então a busca
+pode ser ajustada sem gastar cota.
+
+### Prompt 3 contra o prompt 2
+
+Pendente. O prompt 3 é o que entrega as regras da empresa à IA, e comparar os
+dois nos mesmos 50 exemplos é o que diz se a base melhorou ou piorou a triagem.
+A rodada gasta cota da chave do Gemini e ficou para Ricardo rodar:
+
+```bash
+python -m avaliacao --versao-prompt 2
+python -m avaliacao --versao-prompt 3
+python -m avaliacao --so-relatorio
+```
+
 ### Limites deste método
 
 São 50 mensagens fictícias e um único revisor dos rótulos. Os números servem
 para escolher o modelo deste projeto; não dá para generalizar a partir deles.
+A medição da busca conta a mensagem que encontrou ao menos uma regra esperada,
+não cada regra: uma mensagem que esperava duas e achou uma conta como acerto.
 
 ## Como rodar
 
@@ -229,6 +341,9 @@ docker compose --profile worker up -d --build
 
 # Cria as tabelas.
 docker compose run --rm api python -m alembic upgrade head
+
+# Carrega as regras iniciais da base de conhecimento.
+docker compose run --rm api python -m app.carregar_regras
 ```
 
 Abra <http://localhost:8000>, envie uma mensagem pelo formulário e veja o
@@ -318,6 +433,18 @@ percorre o fluxo inteiro sem rede e sem chave:
 python -m avaliacao --cliente falso   # ensaio, sem chamar modelo nenhum
 python -m avaliacao                   # rodada real, dentro das cotas do dia
 python -m avaliacao --so-relatorio    # só relê o que já foi gravado
+python -m avaliacao --so-busca        # mede a busca das regras, sem IA
+python -m avaliacao --versao-prompt 2 # repete os exemplos no prompt anterior
+```
+
+`--so-busca` não chama modelo nenhum: compara o que a busca devolve com as
+regras que Ricardo marcou como esperadas em `avaliacao/artigos_esperados.csv`.
+É o que permite ajustar a busca sem queimar cota. Ele precisa do banco com as
+regras carregadas:
+
+```bash
+DATABASE_URL="$DATABASE_TEST_URL" python -m app.carregar_regras
+DATABASE_URL="$DATABASE_TEST_URL" python -m avaliacao --so-busca
 ```
 
 ## Limitações
