@@ -31,11 +31,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.db.conexao import criar_engine
-from app.db.modelos import Classificacao, TentativaIA, Ticket
-from app.formatos import OrigemClassificacao, StatusTicket
+from app.db.modelos import Classificacao, Mensagem, TentativaIA, Ticket
+from app.formatos import AutorMensagem, OrigemClassificacao, StatusTicket
+from tests.integracao.telegram_falso import TelegramFalso
 
 RAIZ = Path(__file__).resolve().parents[2]
 WORKER_DE_TESTE = Path(__file__).resolve().parent / "worker_de_teste.py"
+TELEGRAM_DE_TESTE = Path(__file__).resolve().parent / "telegram_de_teste.py"
+# A mesma chave de app/iniciar_telegram.py: só um processo do Telegram por banco.
+TRAVA_DO_TELEGRAM = 81721317
 
 # Prazo de uma condição que depende só dos dois processos já no ar.
 PRAZO_PADRAO_SEGUNDOS = 15.0
@@ -367,3 +371,130 @@ def worker(ambiente, tmp_path):
     finally:
         for worker_iniciado in iniciados:
             worker_iniciado.encerrar()
+
+
+@pytest.fixture
+def telegram_falso():
+    """O servidor local que imita a API do bot, um por teste."""
+    falso = TelegramFalso()
+    try:
+        yield falso
+    finally:
+        falso.encerrar()
+
+
+def _trava_do_telegram_livre(banco) -> bool:
+    """O advisory lock é do banco inteiro, não do esquema do teste.
+
+    Depois de uma queda, o PostgreSQL só solta a trava quando percebe que o
+    cliente sumiu. Tomar e devolver a trava aqui é a forma de esperar por isso
+    sem pausa fixa, antes de subir o processo seguinte.
+    """
+    with banco.connect() as conexao:
+        tomada = conexao.scalar(
+            text("SELECT pg_try_advisory_lock(:chave)"), {"chave": TRAVA_DO_TELEGRAM}
+        )
+        if tomada:
+            conexao.execute(
+                text("SELECT pg_advisory_unlock(:chave)"), {"chave": TRAVA_DO_TELEGRAM}
+            )
+        return bool(tomada)
+
+
+@dataclass
+class TelegramDeTeste:
+    """O processo do Telegram, em processo separado, como no Compose."""
+
+    processo: Popen
+
+    def esta_ativo(self) -> bool:
+        return self.processo.poll() is None
+
+    def matar(self) -> None:
+        """Derruba sem encerramento limpo, como uma queda."""
+        self.processo.kill()
+        self.processo.wait(timeout=ENCERRAMENTO_SEGUNDOS)
+
+    def encerrar(self) -> int:
+        return _encerrar(self.processo)
+
+
+@pytest.fixture
+def telegram(ambiente, banco, telegram_falso, esperar):
+    """Sobe o processo do Telegram apontado para o servidor falso."""
+    iniciados: list[TelegramDeTeste] = []
+
+    def iniciar() -> TelegramDeTeste:
+        esperar(
+            lambda: _trava_do_telegram_livre(banco),
+            mensagem="A trava do processo do Telegram não foi liberada",
+        )
+        processo = Popen(
+            [executable, str(TELEGRAM_DE_TESTE)],
+            cwd=RAIZ,
+            env={**ambiente, "T19_TELEGRAM_URL": telegram_falso.endereco},
+        )
+        iniciado = TelegramDeTeste(processo)
+        iniciados.append(iniciado)
+        return iniciado
+
+    try:
+        yield iniciar
+    finally:
+        for iniciado in iniciados:
+            iniciado.encerrar()
+
+
+@pytest.fixture
+def conversa(cliente, esperar):
+    """Lê a conversa de um ticket pela API, como a tela faz."""
+
+    def ler(ticket_id: int) -> list[dict]:
+        return cliente.get(f"/api/tickets/{ticket_id}").json()["conversa"]
+
+    return ler
+
+
+@pytest.fixture
+def esperar_ticket_do_chat(banco, esperar):
+    """Espera o processo do Telegram gravar o ticket aberto daquele chat."""
+
+    sessoes = sessionmaker(banco)
+
+    def aguardar(chat: int, **extras) -> int:
+        def procurar() -> int | None:
+            with sessoes() as sessao:
+                return sessao.scalar(
+                    select(Ticket.id).where(
+                        Ticket.telegram_chat_id == chat,
+                        Ticket.resolvido_em.is_(None),
+                    )
+                )
+
+        return esperar(
+            procurar, mensagem=f"Nenhum ticket aberto para o chat {chat}", **extras
+        )
+
+    return aguardar
+
+
+@pytest.fixture
+def falas_do_cliente(banco):
+    """Os textos que o cliente mandou, na ordem, lidos direto do banco."""
+
+    sessoes = sessionmaker(banco)
+
+    def ler(ticket_id: int) -> list[str]:
+        with sessoes() as sessao:
+            return list(
+                sessao.scalars(
+                    select(Mensagem.texto)
+                    .where(
+                        Mensagem.ticket_id == ticket_id,
+                        Mensagem.autor == AutorMensagem.CLIENTE,
+                    )
+                    .order_by(Mensagem.id)
+                )
+            )
+
+    return ler

@@ -168,6 +168,7 @@ integrar as entregas. Cada tarefa continua com uma branch e um PR.
 ### T16 · Conversa no banco e na API
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Estado** — entregue no PR #16 e integrada na `main`. A revisão pediu que a marca de espera ignorasse as mensagens de `sistema` e os tickets resolvidos.
 - **Dependências** — v1.0 concluída.
 - **Arquivos** — `app/formatos.py`, `app/db/`, `app/api/`, `tests/db/`, `tests/api/`.
 - **Critério de pronto** — uma migração nova acrescenta `canal` (`formulario` ou
@@ -193,6 +194,7 @@ integrar as entregas. Cada tarefa continua com uma branch e um PR.
 ### T17 · Processo do Telegram
 
 - **Terminal responsável** — 3 (Codex)
+- **Estado** — entregue nos PRs #17 e #19 e integrada na `main`. A revisão encontrou um `/start` com resposta falha que travava a entrada inteira, e o teste de Ricardo com rede lenta encontrou um timeout de leitura que entregava a mesma resposta três vezes.
 - **Dependências** — T16 aprovada e integrada na `main`. Corre em paralelo com a T18.
 - **Arquivos** — `app/iniciar_telegram.py`, `app/telegram/`, `app/config.py`,
   `tests/telegram/`, `compose.yaml`, `.env.example`.
@@ -223,6 +225,7 @@ integrar as entregas. Cada tarefa continua com uma branch e um PR.
 ### T18 · Telas da conversa
 
 - **Terminal responsável** — 2 (Claude Code)
+- **Estado** — entregue nos PRs #18 e #19 e integrada na `main`. A revisão encontrou a triagem que apagava o rascunho do atendente, e o teste de Ricardo encontrou a ação lenta que prendia a tela do ticket seguinte.
 - **Dependências** — T16 aprovada e integrada na `main`. Corre em paralelo com a
   T17. O guia visual aprovado continua valendo. Não adicionar dependências.
   [docs/VISUAL.md](VISUAL.md)
@@ -233,13 +236,15 @@ integrar as entregas. Cada tarefa continua com uma branch e um PR.
   API com uma chave UUID gerada na tela, de modo que um clique repetido não gera
   mensagem duplicada. O estado do envio aparece em cada mensagem e uma mensagem
   que falhou tem a ação de reenviar. Um ticket do formulário mantém a tela de
-  hoje, com “Responder por e-mail”, e um ticket do Telegram sem e-mail não
-  oferece essa ação. Os testes das telas cobrem o envio, a repetição da chave, o
+  hoje, com “Responder por e-mail”; no Telegram essa ação dá lugar a “Enviar
+  pelo Telegram”, porque a resposta sai pelo próprio canal e o cliente do bot
+  não informa endereço. Os testes das telas cobrem o envio, a repetição da chave, o
   reenvio e os dois canais.
 
 ### T19 · Integração e documentação da v1.1
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Estado** — suíte de ponta a ponta com os três processos e um servidor local que imita a API do bot, por um ponto de entrada de teste que só troca o endereço. Quinze testes de integração, sete deles do canal. README com o Telegram na abertura, no diagrama, nas decisões, no passo a passo do bot e no print da conversa.
 - **Dependências** — T16, T17 e T18, com as duas últimas revisadas pelo terminal 1.
 - **Arquivos** — `tests/integracao/`, `compose.yaml`, `.env.example`,
   `README.md`, `docs/`.
