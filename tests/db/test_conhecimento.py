@@ -7,7 +7,7 @@ muda.
 """
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from app.db.modelos import Artigo, ArtigoDaClassificacao, Classificacao, Ticket
@@ -29,6 +29,19 @@ def _artigo(**campos) -> Artigo:
             **campos,
         }
     )
+
+
+@pytest.fixture(autouse=True)
+def base_vazia(sessao):
+    """Cada teste começa sem artigo nenhum, dentro da própria transação.
+
+    O banco de teste pode ter as regras iniciais carregadas por quem estiver
+    medindo a busca, e as contagens e listagens daqui não podem depender disso.
+    A limpeza é desfeita junto com o teste.
+    """
+    sessao.execute(delete(ArtigoDaClassificacao))
+    sessao.execute(delete(Artigo))
+    sessao.flush()
 
 
 @pytest.fixture
