@@ -285,7 +285,7 @@ em `app/db/` ou em `app/api/` passa pelo terminal 1, que também pode editar
 todos os caminhos da versão para integrar as entregas. Cada tarefa continua com
 uma branch e um PR.
 
-### T20 · Banco, busca, API e regras iniciais
+### T20 · Banco, busca, API e regras iniciais (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — v1.1 concluída.
@@ -319,8 +319,17 @@ uma branch e um PR.
   erros vão para Ricardo antes de qualquer mudança de técnica. Os testes cobrem
   a migração, os limites de tamanho, o artigo inativo fora dos resultados, os
   acentos e o histórico preservado depois de uma edição.
+- **Estado** — entregue nos PRs #22 e #23 e integrada na `main`. A tabela
+  `artigos` e a cópia histórica em `classificacao_artigos` vieram na migração
+  nova. A busca textual em português está em `app/conhecimento/`, com peso maior
+  no título e no máximo 3 resultados. As 13 regras ficam em
+  `app/conhecimento/regras_iniciais.json`, carregadas por
+  `python -m app.carregar_regras`. O PR #23 corrigiu a contradição da regra do
+  reembolso, tirou da regra do Telegram o anexo que nenhum canal aceita e fez a
+  correção manual que conserva a sugestão herdar as regras da classificação
+  anterior.
 
-### T21 · IA, worker e avaliação da busca
+### T21 · IA, worker e avaliação da busca (concluída)
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T20 aprovada e integrada na `main`. Corre em paralelo com
@@ -339,8 +348,14 @@ uma branch e um PR.
   busca sem gastar chamada de IA e repete a medição de categoria e de
   prioridade, para comparar o prompt 3 com o 2 nos mesmos exemplos. Os testes
   usam o cliente falso.
+- **Estado** — entregue no PR #24 e integrada na `main`. O worker busca até três
+  regras, passa os textos à IA e grava só as usadas, com cópia do título e do
+  texto, na transação da classificação. O prompt 3 separa o bloco das regras do
+  texto do cliente e proíbe prazo, valor ou política fora das regras oferecidas.
+  A avaliação mede a busca sem gastar chamada de IA e separa os resultados do
+  prompt 2 e do 3. A rodada do prompt 3 fica na T23.
 
-### T22 · Telas da base de conhecimento
+### T22 · Telas da base de conhecimento (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T20 aprovada e integrada na `main`. Corre em paralelo com
@@ -353,6 +368,13 @@ uma branch e um PR.
   classificado sem regra mostra “Nenhuma regra da empresa foi usada”. Os testes
   das telas cobrem a listagem, a criação, a edição, a ativação e a desativação,
   e os dois casos do detalhe.
+- **Estado** — entregue no PR #25 e integrada na `main`. O menu tem “Base de
+  conhecimento”, com lista, busca, filtros de categoria e de estado, criação,
+  edição, ativação e desativação com confirmação. No detalhe, o bloco “Baseada
+  em” mostra as regras da classificação com o texto da época e avisa quando a
+  regra foi editada depois. Os limites do artigo entraram no `LIMITES` da API e
+  em `frontend/src/api/limites.ts`, com o teste de paridade cobrindo os dois
+  lados.
 
 ### T23 · Integração, rodada da avaliação e README
 
