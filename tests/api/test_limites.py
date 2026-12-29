@@ -1,9 +1,9 @@
 """As telas repetem os limites da API para avisar antes do envio.
 
-Vale para o formulário público e para a classificação manual do detalhe. Os dois
-lados precisam dos mesmos números: um limite só na tela deixaria passar envios
-que a API recusa, e um limite maior na tela só mostraria o erro depois da viagem
-até o servidor.
+Vale para o formulário público, para a classificação manual do detalhe e para o
+artigo da base de conhecimento. Os dois lados precisam dos mesmos números: um
+limite só na tela deixaria passar envios que a API recusa, e um limite maior na
+tela só mostraria o erro depois da viagem até o servidor.
 """
 
 import re
@@ -26,6 +26,8 @@ NOMES = {
     "assunto": "ASSUNTO_MAXIMO",
     "resposta_sugerida": "RESPOSTA_MAXIMA",
     "texto": "TEXTO_MAXIMO",
+    "titulo": "TITULO_DE_ARTIGO_MAXIMO",
+    "conteudo": "CONTEUDO_DE_ARTIGO_MAXIMO",
 }
 
 
