@@ -4,16 +4,40 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.conhecimento.busca import ArtigoEncontrado, buscar_artigos
 from app.db.modelos import Artigo
-from avaliacao.exemplos import Exemplo
+from avaliacao.exemplos import Exemplo, ProblemaNoConjunto
 from avaliacao.metricas import Acerto
 from avaliacao.resultados import Resultado, vigentes
 
 CAMINHO_ESPERADOS = Path(__file__).with_name("artigos_esperados.csv")
+
+
+def conferir_base_pronta(sessao: Session, esperados: dict[str, set[str]]) -> None:
+    """Impede uma rodada do prompt 3 sem as regras ativas do gabarito."""
+    if not inspect(sessao.connection()).has_table("artigos"):
+        raise ProblemaNoConjunto(
+            "A tabela `artigos` não existe. Aplique as migrações e execute "
+            "`python -m app.carregar_regras`."
+        )
+
+    exigidas = set().union(*esperados.values())
+    presentes = set(
+        sessao.scalars(
+            select(Artigo.chave).where(
+                Artigo.ativo.is_(True), Artigo.chave.in_(exigidas)
+            )
+        )
+    )
+    faltando = sorted(exigidas - presentes)
+    if faltando:
+        raise ProblemaNoConjunto(
+            f"Faltam {len(faltando)} regra(s) ativa(s) na tabela `artigos`: "
+            f"{', '.join(faltando)}. Execute `python -m app.carregar_regras`."
+        )
 
 
 def carregar_esperados(caminho: Path = CAMINHO_ESPERADOS) -> dict[str, set[str]]:
