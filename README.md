@@ -310,15 +310,35 @@ pode ser ajustada sem gastar cota.
 
 ### Prompt 3 contra o prompt 2
 
-Pendente. O prompt 3 é o que entrega as regras da empresa à IA, e comparar os
-dois nos mesmos 50 exemplos é o que diz se a base melhorou ou piorou a triagem.
-A rodada gasta cota da chave do Gemini e ficou para Ricardo rodar:
+O prompt 3 é o que entrega as regras da empresa à IA. Comparar os dois nos
+mesmos 50 exemplos é o que diz se a base de conhecimento melhorou ou piorou a
+triagem.
+
+O lado do prompt 2 já está medido: é a rodada de 24 de dezembro de 2026 na
+tabela acima. **Falta a rodada do prompt 3 no Gemini 3.5 Flash-Lite**, que
+gasta cota da chave e ficou para Ricardo rodar.
+
+Com o sistema no Docker, do banco limpo até o comparativo:
 
 ```bash
-python -m avaliacao --versao-prompt 2
-python -m avaliacao --versao-prompt 3
-python -m avaliacao --so-relatorio
+# Tabelas e regras: sem as regras carregadas, a rodada mediria uma base vazia.
+docker compose run --rm api python -m alembic upgrade head
+docker compose run --rm api python -m app.carregar_regras
+
+# De graça, sem IA: confere que a busca está encontrando as regras.
+docker compose run --rm api python -m avaliacao --so-busca
+
+# A rodada. O 3.8 Flash fica de fora: ele já estourou o prazo em dezembro.
+docker compose run --rm api python -m avaliacao \
+  --versao-prompt 3 --limite gemini-3.8-flash=0
+
+# O comparativo, relendo o que foi gravado.
+docker compose run --rm api python -m avaliacao --so-relatorio
 ```
+
+A rodada precisa de `IA_CLIENTE=gemini` e da `GEMINI_API_KEY` no `.env`. Ela
+grava cada resultado assim que chega e retoma de onde parou, então uma parada
+no meio não perde o que já foi medido.
 
 ### Limites deste método
 
@@ -431,11 +451,13 @@ percorre o fluxo inteiro sem rede e sem chave:
 
 ```bash
 python -m avaliacao --cliente falso   # ensaio, sem chamar modelo nenhum
-python -m avaliacao                   # rodada real, dentro das cotas do dia
 python -m avaliacao --so-relatorio    # só relê o que já foi gravado
 python -m avaliacao --so-busca        # mede a busca das regras, sem IA
-python -m avaliacao --versao-prompt 2 # repete os exemplos no prompt anterior
 ```
+
+Nenhum dos três gasta cota. A rodada real, que gasta, está em
+[Prompt 3 contra o prompt 2](#prompt-3-contra-o-prompt-2), com os comandos pelo
+Docker.
 
 `--so-busca` não chama modelo nenhum: compara o que a busca devolve com as
 regras que Ricardo marcou como esperadas em `avaliacao/artigos_esperados.csv`.

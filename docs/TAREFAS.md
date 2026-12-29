@@ -376,7 +376,7 @@ uma branch e um PR.
   em `frontend/src/api/limites.ts`, com o teste de paridade cobrindo os dois
   lados.
 
-### T23 · Integração, rodada da avaliação e README (em revisão)
+### T23 · Integração, rodada da avaliação e README (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T20, T21 e T22, com as duas últimas revisadas pelo
@@ -391,8 +391,8 @@ uma branch e um PR.
   resultado fica registrado aqui. O README explica o que é a base de
   conhecimento, como carregar as regras iniciais e como mantê-las pelo painel.
   As decisões da versão ficam registradas em [DECISOES.md](DECISOES.md).
-- **Estado** — suíte de integração, README e decisões entregues; a rodada da
-  avaliação na IA real está pendente com Ricardo.
+- **Estado** — entregue no PR #28 e mesclada na `main` em `67755f7`, junto com
+  os PRs #26 e #27. A rodada do prompt 3 na IA real segue pendente com Ricardo.
 
   Sete testes de ponta a ponta em `tests/integracao/test_base_de_conhecimento.py`,
   sobre as 13 regras do arquivo versionado, com API, worker e Telegram em
@@ -407,10 +407,14 @@ uma branch e um PR.
   O número anterior, 37/50 (74%), era a métrica por regra, que o #26 trocou pela
   métrica por mensagem.
 
-  A rodada do prompt 3 contra o prompt 2 na IA real **ficou para Ricardo**: são
-  cerca de 100 chamadas da cota gratuita da chave dele. O comando está no README
-  e é `python -m avaliacao --versao-prompt 2`, depois `--versao-prompt 3`, e
-  `--so-relatorio` para o comparativo.
+  **Pendente: a rodada do prompt 3 no Gemini 3.5 Flash-Lite.** O lado do
+  prompt 2 já está medido — é a rodada de 24 de dezembro de 2026, em
+  `avaliacao/rodadas/2026-12-24.jsonl` —, então falta só o prompt 3 para o
+  comparativo fechar. São cerca de 50 chamadas da cota gratuita da chave de
+  Ricardo, e quem roda é ele: nenhum terminal usa a chave. O 3.8 Flash fica de
+  fora com `--limite gemini-3.8-flash=0`, porque já estourou o prazo em
+  dezembro. Os comandos, pelo Docker, estão no README em "Prompt 3 contra o
+  prompt 2".
 
   O README ganhou a seção da base de conhecimento, com o que ela é, o comando
   da carga inicial e a manutenção pelo painel, mais dois prints novos
