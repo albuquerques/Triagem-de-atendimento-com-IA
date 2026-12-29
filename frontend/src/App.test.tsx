@@ -1,8 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react"
-import { MemoryRouter } from "react-router"
+import { RouterProvider, createMemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import App from "./App"
+import { ROTAS } from "./App"
 
 const TICKET = {
   id: 42,
@@ -45,11 +45,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** As rotas de verdade, no mesmo tipo de roteador do `main.tsx`: só o roteador
+ * de dados oferece o bloqueio de navegação do formulário da regra. */
 function abrir(caminho: string) {
   render(
-    <MemoryRouter initialEntries={[caminho]}>
-      <App />
-    </MemoryRouter>
+    <RouterProvider
+      router={createMemoryRouter(ROTAS, { initialEntries: [caminho] })}
+    />
   )
 }
 
