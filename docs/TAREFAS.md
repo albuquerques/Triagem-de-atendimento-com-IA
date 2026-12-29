@@ -142,7 +142,7 @@ A v0.2 e a v0.3 podem avançar em paralelo após a aprovação da v0.1.
 - **Terminal responsável** — 1 (Codex ou Claude Code). O vídeo fica com Ricardo.
 - **Dependências** — T13 e T14.
 - **Arquivos** — imagens e vídeo em `docs/demo/`, links em `README.md`.
-- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 15 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual e dois resolvidos. As classificações e as respostas dos prints são de exemplo e seguem as regras de prioridade do briefing e do prompt. Falta só o vídeo, que fica com Ricardo e foi remarcado para a v1.5.
+- **Estado** — prints do formulário, do painel e do detalhe entregues em `docs/demo/`, a 1440×900, e ligados ao README. Os 18 tickets fictícios dos prints saem de `docs/demo/dados_de_exemplo.py`, que cobre as cinco categorias, as três prioridades, um pendente, dois em revisão manual, três resolvidos e três conversas do Telegram, refeitos na v1.1 para incluírem o canal. As classificações e as respostas dos prints são de exemplo e seguem as regras de prioridade do briefing e do prompt. Falta só o vídeo, que fica com Ricardo e foi remarcado para a v1.5.
 - **Critério de pronto** — prints mostram o formulário, o painel e o detalhe do ticket. O vídeo curto mostra o envio, a classificação pelo worker e uma correção manual. Os exemplos usam dados fictícios e os links do README abrem os artefatos.
 
 ## v1.1 · Canal Telegram (etapa 5, concluída)

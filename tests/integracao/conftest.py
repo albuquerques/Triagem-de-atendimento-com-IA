@@ -13,7 +13,7 @@ do que uma pausa curta que às vezes não basta.
 from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
-from os import environ, getenv
+from os import environ, getenv, pathsep
 from pathlib import Path
 from subprocess import Popen, TimeoutExpired
 from sys import executable
@@ -115,6 +115,13 @@ def banco(url_do_esquema):
         engine.dispose()
 
 
+def _com_a_raiz(atual: str | None) -> str:
+    """Põe a raiz do projeto na frente do `PYTHONPATH` que já existir."""
+    if not atual:
+        return str(RAIZ)
+    return pathsep.join([str(RAIZ), atual])
+
+
 @pytest.fixture(scope="session")
 def ambiente(url_do_esquema) -> dict[str, str]:
     """Ambiente dos dois processos: o esquema do teste e sempre o cliente falso.
@@ -125,6 +132,11 @@ def ambiente(url_do_esquema) -> dict[str, str]:
     variaveis = {
         **environ,
         "DATABASE_URL": url_do_esquema.render_as_string(hide_password=False),
+        # Os três processos são scripts chamados por caminho, então o Python
+        # coloca a pasta do script em `sys.path`, não a raiz do projeto: sem
+        # isto, eles importariam o `app` instalado no ambiente em vez do desta
+        # pasta, e uma instalação antiga passaria a ser o que a suíte testa.
+        "PYTHONPATH": _com_a_raiz(environ.get("PYTHONPATH")),
         "IA_CLIENTE": "falso",
         # Mínimo aceito pela configuração: o worker reconsulta a fila a cada
         # segundo, então um ticket criado com ele no ar entra logo em seguida.

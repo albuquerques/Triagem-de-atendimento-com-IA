@@ -4,11 +4,15 @@ Rode com a API no ar e o banco migrado:
 
     python docs/demo/dados_de_exemplo.py --api http://127.0.0.1:8000
 
-Cada ticket nasce pela rota pública `POST /api/tickets`, como se tivesse vindo
-do formulário. A classificação e o status entram depois, direto no banco, com o
-mesmo formato que o worker grava: é o que deixa os prints mostrarem todas as
-categorias, todas as prioridades e os estados da triagem sem depender de uma
-rodada real da IA.
+Cada ticket do formulário nasce pela rota pública `POST /api/tickets`, como se
+tivesse vindo da tela. A classificação e o status entram depois, direto no
+banco, com o mesmo formato que o worker grava: é o que deixa os prints mostrarem
+todas as categorias, todas as prioridades e os estados da triagem sem depender
+de uma rodada real da IA.
+
+Os tickets do Telegram não passam pela rota pública, que é só do formulário:
+eles entram direto no banco, no mesmo formato que o processo do Telegram grava,
+com a conversa e o estado de entrega de cada mensagem.
 
 O script não apaga nada e não serve para o banco de produção: use um banco de
 demonstração. As pessoas, os endereços e as mensagens são inventados.
@@ -20,10 +24,19 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 from app.db.conexao import criar_engine
-from app.db.modelos import Classificacao, Ticket
-from app.formatos import Categoria, OrigemClassificacao, Prioridade, StatusTicket
+from app.db.modelos import Classificacao, Mensagem, Ticket
+from app.formatos import (
+    AutorMensagem,
+    CanalTicket,
+    Categoria,
+    EstadoDeEnvio,
+    OrigemClassificacao,
+    Prioridade,
+    StatusTicket,
+)
 
 MODELO_DA_DEMO = "gemini-3.5-flash-lite"
 VERSAO_DO_PROMPT = "2"
@@ -48,6 +61,36 @@ class TicketDeExemplo:
     # Classificações anteriores do mesmo ticket, para mostrar uma correção
     # humana por cima do que a IA tinha proposto.
     anteriores: tuple[dict, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class FalaDeExemplo:
+    """Uma mensagem da conversa, com quantos minutos depois da anterior ela veio."""
+
+    autor: AutorMensagem
+    texto: str
+    # A primeira fala usa zero: é ela que cria o ticket, na hora da chegada.
+    minutos: float = 2
+
+
+@dataclass(frozen=True)
+class ConversaDeExemplo:
+    """Um ticket que chegou pelo Telegram, com a conversa inteira.
+
+    Todas as mensagens que saem aparecem como entregues: os prints mostram o
+    caminho comum, não o estado de exceção.
+    """
+
+    nome: str
+    chat_id: int
+    horas_atras: float
+    falas: tuple[FalaDeExemplo, ...]
+    categoria: Categoria
+    prioridade: Prioridade
+    assunto: str
+    resposta_sugerida: str | None = None
+    status: StatusTicket = StatusTicket.CLASSIFICADO
+    resolvido: bool = False
 
 
 EXEMPLOS = (
@@ -299,6 +342,101 @@ EXEMPLOS = (
 )
 
 
+CONVERSAS = (
+    ConversaDeExemplo(
+        nome="Mariana Lopes",
+        chat_id=81720114,
+        horas_atras=0.6,
+        falas=(
+            FalaDeExemplo(
+                AutorMensagem.CLIENTE,
+                "Fui cobrada duas vezes da mensalidade deste mês.",
+                minutos=0,
+            ),
+            FalaDeExemplo(
+                AutorMensagem.SISTEMA,
+                "Recebemos sua mensagem. Nossa equipe vai acompanhar seu "
+                "atendimento.",
+                minutos=0,
+            ),
+            FalaDeExemplo(
+                AutorMensagem.ATENDENTE,
+                "Olá, Mariana! Já localizamos a segunda cobrança e pedimos o "
+                "estorno. O valor volta ao cartão em até cinco dias úteis.",
+                minutos=6,
+            ),
+            FalaDeExemplo(
+                AutorMensagem.CLIENTE, "Obrigada! Vou acompanhar por aqui.", minutos=3
+            ),
+        ),
+        categoria=Categoria.FINANCEIRO,
+        prioridade=Prioridade.ALTA,
+        assunto="Cobrança em duplicidade",
+        resposta_sugerida=(
+            "Olá, Mariana. Localizamos duas cobranças da mensalidade deste mês e "
+            "vamos pedir o estorno da segunda."
+        ),
+    ),
+    ConversaDeExemplo(
+        nome="Otávio Brandão",
+        chat_id=81720388,
+        horas_atras=2.2,
+        falas=(
+            FalaDeExemplo(
+                AutorMensagem.CLIENTE,
+                "o app trava toda vez que abro a aula 4, ja tentei desinstalar",
+                minutos=0,
+            ),
+            FalaDeExemplo(
+                AutorMensagem.SISTEMA,
+                "Recebemos sua mensagem. Nossa equipe vai acompanhar seu "
+                "atendimento.",
+                minutos=0,
+            ),
+        ),
+        categoria=Categoria.PROBLEMA_TECNICO,
+        prioridade=Prioridade.MEDIA,
+        assunto="App trava na aula 4",
+        resposta_sugerida=(
+            "Olá, Otávio. Vamos reproduzir a aula 4 no mesmo aparelho que você "
+            "usa. Enquanto isso, ela também abre pelo navegador."
+        ),
+    ),
+    ConversaDeExemplo(
+        nome="Rita Camargo",
+        chat_id=81720502,
+        horas_atras=5.5,
+        falas=(
+            FalaDeExemplo(
+                AutorMensagem.CLIENTE,
+                "Quero cancelar a assinatura deste mês.",
+                minutos=0,
+            ),
+            FalaDeExemplo(
+                AutorMensagem.SISTEMA,
+                "Recebemos sua mensagem. Nossa equipe vai acompanhar seu "
+                "atendimento.",
+                minutos=0,
+            ),
+            FalaDeExemplo(
+                AutorMensagem.ATENDENTE,
+                "Olá, Rita. O cancelamento está registrado e não haverá nova "
+                "cobrança. Seu acesso continua até o fim do período já pago.",
+                minutos=9,
+            ),
+        ),
+        categoria=Categoria.CANCELAMENTO,
+        prioridade=Prioridade.MEDIA,
+        assunto="Pedido de cancelamento",
+        resposta_sugerida=(
+            "Olá, Rita. Registramos o cancelamento e o acesso continua até o fim "
+            "do período já pago."
+        ),
+        resolvido=True,
+    ),
+)
+
+
 def _enviar(api: str, exemplo: TicketDeExemplo) -> int:
     """Cria o ticket pela rota pública e devolve o id que a API confirmou."""
     corpo = json.dumps(
@@ -360,6 +498,68 @@ def _classificar(sessao, ticket_id: int, exemplo: TicketDeExemplo) -> None:
     sessao.flush()
 
 
+def _gravar_conversa(sessao, conversa: ConversaDeExemplo, agora: datetime) -> None:
+    """Cria o ticket do Telegram e a conversa, como o processo do Telegram faz.
+
+    `tickets.mensagem` recebe só as falas do cliente, que é o texto que a IA
+    classifica. Os avisos e as respostas ficam apenas na conversa.
+    """
+    chegada = agora - timedelta(hours=conversa.horas_atras)
+    do_cliente = [
+        fala.texto for fala in conversa.falas if fala.autor is AutorMensagem.CLIENTE
+    ]
+    ticket = Ticket(
+        nome=conversa.nome,
+        email=None,
+        mensagem="\n".join(do_cliente),
+        canal=CanalTicket.TELEGRAM,
+        telegram_chat_id=conversa.chat_id,
+        status=conversa.status,
+        criado_em=chegada,
+        proxima_tentativa_em=chegada,
+        tentativas=0 if conversa.status is StatusTicket.PENDENTE else 1,
+    )
+    sessao.add(ticket)
+    sessao.flush()
+
+    instante = chegada
+    mensagem_no_telegram = conversa.chat_id % 1000
+    for fala in conversa.falas:
+        instante += timedelta(minutes=fala.minutos)
+        mensagem_no_telegram += 1
+        do_cliente_agora = fala.autor is AutorMensagem.CLIENTE
+        sessao.add(
+            Mensagem(
+                ticket_id=ticket.id,
+                autor=fala.autor,
+                texto=fala.texto,
+                criado_em=instante,
+                telegram_chat_id=conversa.chat_id,
+                telegram_message_id=mensagem_no_telegram,
+                # O que chegou de fora não tem entrega a acompanhar; o que saiu
+                # aparece entregue, que é o caminho comum.
+                chave_envio=None if do_cliente_agora else uuid4(),
+                envio_estado=None if do_cliente_agora else EstadoDeEnvio.ENVIADO,
+            )
+        )
+
+    sessao.add(
+        Classificacao(
+            ticket_id=ticket.id,
+            origem=OrigemClassificacao.IA,
+            categoria=conversa.categoria,
+            prioridade=conversa.prioridade,
+            assunto=conversa.assunto,
+            resposta_sugerida=conversa.resposta_sugerida,
+            modelo=MODELO_DA_DEMO,
+            versao_prompt=VERSAO_DO_PROMPT,
+        )
+    )
+    if conversa.resolvido:
+        ticket.resolvido_em = instante + timedelta(minutes=5)
+    sessao.flush()
+
+
 def povoar(api: str) -> int:
     """Envia os exemplos e deixa cada um no estado que o print mostra."""
     from sqlalchemy.orm import Session
@@ -380,6 +580,9 @@ def povoar(api: str) -> int:
                 _classificar(sessao, ticket_id, exemplo)
                 if exemplo.resolvido:
                     ticket.resolvido_em = ticket.criado_em + timedelta(hours=2)
+                criados += 1
+            for conversa in CONVERSAS:
+                _gravar_conversa(sessao, conversa, agora)
                 criados += 1
     finally:
         banco.dispose()
