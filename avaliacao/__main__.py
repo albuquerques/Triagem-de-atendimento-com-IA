@@ -19,6 +19,7 @@ from app.db.conexao import criar_engine
 from avaliacao.busca import (
     CAMINHO_ESPERADOS,
     buscar_com_chaves,
+    conferir_base_pronta,
     conferir_esperados,
     medir_busca,
     medir_busca_registrada,
@@ -218,6 +219,17 @@ def principal(argv: Sequence[str] | None = None) -> int:
                     return buscar_com_chaves(sessao, mensagem)
 
             try:
+                if engine is not None:
+                    try:
+                        esperados = conferir_esperados(
+                            exemplos, opcoes.artigos_esperados
+                        )
+                    except (FileNotFoundError, ValueError) as erro:
+                        raise ProblemaNoConjunto(
+                            f"Confira o arquivo de regras esperadas: {erro}"
+                        ) from erro
+                    with Session(engine) as sessao:
+                        conferir_base_pronta(sessao, esperados)
                 resumo = executar(
                     exemplos,
                     modelos,
@@ -229,6 +241,8 @@ def principal(argv: Sequence[str] | None = None) -> int:
                     historico_cota=historico_cota,
                     **espera,
                 )
+            except ProblemaNoConjunto as erro:
+                return _relatar_recusa(erro, erros)
             finally:
                 if engine is not None:
                     engine.dispose()
