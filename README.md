@@ -1,9 +1,10 @@
 # Encaminha
 
 Encaminha é um sistema de triagem de atendimento: o cliente escreve por um
-formulário e cada mensagem vira um ticket classificado por IA em categoria e
-prioridade, com um assunto e uma resposta sugerida. O atendente abre o painel
-já com a fila organizada, corrige o que a IA errou e responde.
+formulário ou pelo Telegram, e cada mensagem vira um ticket classificado por IA
+em categoria e prioridade, com um assunto e uma resposta sugerida. O atendente
+abre o painel já com a fila organizada, corrige o que a IA errou e responde —
+pelo próprio painel, quando a conversa veio do Telegram.
 
 ![Painel do Encaminha com a fila de tickets abertos](docs/demo/painel.png)
 
@@ -19,17 +20,26 @@ O ticket segue sempre o mesmo caminho:
 ```mermaid
 flowchart LR
   C[Cliente] -->|formulário| API[API]
-  API -->|salva como pendente| DB[("PostgreSQL<br/>banco e fila")]
+  C -->|Telegram| T[Processo do Telegram]
+  T -->|grava a mensagem| DB[("PostgreSQL<br/>banco e fila")]
+  API -->|salva como pendente| DB
   DB -->|reserva o próximo| W[Worker]
   W <-->|classifica| IA[Modelo de IA]
   W -->|classificado, ou revisão manual| DB
   DB --> P[Painel do atendente]
   P -->|correção manual| DB
+  P -->|resposta na fila de envio| DB
+  DB -->|entrega a pendente| T
+  T -->|resposta| C
 ```
 
 A API responde ao cliente assim que grava o ticket. A classificação acontece
 depois, no worker, e nada do que acontece com a IA muda a confirmação que o
 cliente já recebeu.
+
+No Telegram o caminho é o mesmo, com um processo a mais nas duas pontas: ele
+recebe as mensagens por long polling e entrega as respostas que o atendente
+deixou na fila. A API nunca fala com o Telegram.
 
 ## As telas
 
@@ -46,6 +56,13 @@ começo da mensagem no lugar do assunto.
 pela IA, que o atendente copia, corrige ou envia por e-mail.
 
 ![Detalhe de um ticket com a sugestão da IA](docs/demo/detalhe.png)
+
+**Conversa do Telegram** — quando o ticket veio do bot, o detalhe mostra a
+conversa inteira: o cliente à esquerda, o atendimento à direita e os avisos
+automáticos no meio. Cada resposta enviada traz a hora e o estado da entrega, e
+a que falhou tem o botão de reenviar.
+
+![Conversa de um ticket vindo do Telegram](docs/demo/conversa-telegram.png)
 
 Os prints usam dados fictícios criados por
 [`docs/demo/dados_de_exemplo.py`](docs/demo/dados_de_exemplo.py). As
@@ -70,6 +87,20 @@ classificação pode levar segundos e esperar o limite por minuto da camada
 gratuita. Separados, uma chamada lenta à IA nunca segura uma requisição do
 cliente, e dá para derrubar ou reiniciar o worker sem derrubar o site.
 
+**O Telegram é um terceiro processo.** Só ele conhece `TELEGRAM_BOT_TOKEN` e só
+ele fala com a API do bot, por long polling curto — nada do sistema fica exposto
+à internet. A API grava a resposta do atendente como pendente de envio e nunca
+chama o Telegram: a tela recebe a confirmação na hora, e uma indisponibilidade
+do bot não faz a resposta se perder.
+
+**Na dúvida, não repetir.** O recebimento só é confirmado ao Telegram depois do
+commit, então uma queda no meio faz a mensagem chegar de novo em vez de sumir, e
+o par de chat e id da mensagem barra a duplicata. No sentido inverso vale o
+contrário: se o pedido saiu e a resposta se perdeu, a mensagem pode ter sido
+entregue, então ela fica como falha e quem decide reenviar é o atendente. Entre
+perder e repetir uma resposta para o cliente, o sistema escolhe o erro que uma
+pessoa consegue corrigir.
+
 **Revisão manual em vez de insistir.** Duas respostas fora do formato na mesma
 reserva, ou uma falha da API na terceira tentativa, encerram a triagem
 automática e mandam o ticket para revisão manual. É melhor um humano decidir do
@@ -83,12 +114,15 @@ depois é descartada. Quem corrigiu não vê o próprio trabalho desaparecer.
 
 ## O que os testes provam
 
-São 306 testes de Python e 171 das telas, todos com um cliente de IA falso e
-determinístico: a suíte roda sem chave, sem rede e sem custo.
+São 387 testes de Python e 210 das telas, com um cliente de IA falso e
+determinístico e um servidor local no lugar da API do Telegram: a suíte roda sem
+chave, sem rede e sem custo.
 
-Os testes de ponta a ponta sobem a API e os workers como processos separados do
-sistema operacional, no mesmo PostgreSQL, e conversam com a API por HTTP. Cada
-caso abaixo é um teste:
+Os testes de ponta a ponta sobem a API, os workers e o processo do Telegram como
+processos separados do sistema operacional, no mesmo PostgreSQL, e conversam com
+a API por HTTP. O processo do Telegram fala com um servidor local que imita a
+API do bot, então nem ele precisa de rede ou de token. Cada caso abaixo é um
+teste:
 
 - o ticket enviado pelo formulário é salvo, classificado pelo worker e aparece
   no painel e no detalhe;
@@ -104,6 +138,23 @@ caso abaixo é um teste:
   worker conclui;
 - a correção manual gravada durante a chamada é preservada quando a IA
   responde depois.
+
+No canal Telegram:
+
+- a mensagem recebida vira um ticket com o canal de origem, sem e-mail e com o
+  nome que o cliente usa no Telegram;
+- a resposta escrita no painel chega ao cliente, e com o processo do Telegram
+  fora do ar ela fica na fila em vez de se perder — é a prova de que a API não
+  fala com o bot;
+- um envio sem resposta do Telegram fica registrado como falha que pode ter
+  sido entregue, e o atendente pode reenviá-lo;
+- esse mesmo envio não é repetido sozinho: voltas depois, o servidor continua
+  tendo recebido a resposta uma única vez;
+- duas mensagens seguidas do cliente entram no mesmo ticket e geram uma
+  classificação só;
+- derrubado com `SIGKILL` antes de confirmar o recebimento, o processo
+  reencontra a mesma mensagem ao voltar e não a grava duas vezes;
+- o mesmo chat não abre dois tickets ao mesmo tempo.
 
 ## Avaliação dos modelos
 
@@ -199,7 +250,42 @@ A chave fica só no `.env` do backend: ela não entra no build do React, nos log
 nem na API. O `.env.example` tem todas as variáveis, inclusive as portas, que
 podem ser trocadas quando 8000 ou 5432 já estiverem ocupadas.
 
-Para parar tudo: `docker compose --profile worker down`.
+### Ligar o canal Telegram
+
+O canal é opcional: sem ele, o sistema roda só com o formulário. Para ligar,
+crie um bot e suba o terceiro processo.
+
+1. No Telegram, converse com o [@BotFather](https://t.me/BotFather), mande
+   `/newbot` e escolha um nome e um usuário terminado em `bot`. Ele devolve um
+   token parecido com `1234567890:AAE...`.
+2. Escreva o token no `.env` local:
+
+   ```bash
+   TELEGRAM_BOT_TOKEN=1234567890:AAE...
+   ```
+
+3. Suba o processo, que tem um profile próprio:
+
+   ```bash
+   docker compose --profile telegram up -d telegram
+   ```
+
+O token vai só para esse processo: ele é o único que fala com a API do bot, e a
+API do Encaminha nunca a chama. Sem token, o processo encerra dizendo o que
+falta; com um token recusado, encerra avisando que ele é inválido.
+
+Para acompanhar uma conversa de ponta a ponta: procure o seu bot no Telegram e
+mande `/start`, que responde com as boas-vindas sem abrir ticket. Mande em
+seguida uma mensagem de verdade — ela vira um ticket com o canal Telegram, o
+cliente recebe a confirmação de recebimento e, em alguns segundos, o worker
+classifica. Abra o ticket em <http://localhost:8000/painel>, escreva no campo de
+resposta e clique em **Enviar pelo Telegram**: a resposta sai da fila e chega à
+conversa. Se o envio falhar, a mensagem mostra o motivo e o botão de reenviar.
+
+A integração usa long polling: nada precisa estar publicado na internet, e não
+há webhook para configurar.
+
+Para parar tudo: `docker compose --profile worker --profile telegram down`.
 
 ## Testes, Ruff e avaliação
 
@@ -236,14 +322,14 @@ python -m avaliacao --so-relatorio    # só relê o que já foi gravado
   e não foi preparado para a internet.
 - **Dados fictícios.** As mensagens, as pessoas e os endereços deste repositório
   são inventados. Nada aqui é dado real de cliente.
+- **Um processo do Telegram por vez.** Uma trava no PostgreSQL garante que só
+  uma instância receba as mensagens, então o canal não escala para vários
+  processos ao mesmo tempo. Para o uso local, é o que se quer.
+- **Só texto no Telegram.** Foto, áudio e arquivo não são lidos: a legenda vale
+  como texto e, sem legenda, o bot pede que o cliente escreva.
 
 ## Próximas versões
 
-- **v1.1 — Telegram.** O cliente escreve ao bot e o ticket nasce com o canal de
-  origem. O atendente lê a conversa no detalhe, revisa a resposta e envia pelo
-  painel, com registro do envio e nova tentativa quando falha. Um terceiro
-  processo cuida do canal por long polling e é o único a conhecer a chave do
-  bot; a API nunca chama o Telegram.
 - **v1.2 — base de conhecimento.** Textos de apoio que a IA consulta para
   sugerir a resposta, em vez de escrever só a partir da mensagem do cliente.
 - **v1.3 — indicadores.** Volume por categoria e prioridade, tempo até a
