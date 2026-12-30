@@ -118,6 +118,7 @@ def _chamar(
         )
         if classificacao
         else (),
+        resposta_sugerida=classificacao.resposta_sugerida if classificacao else None,
     )
 
 

@@ -1,5 +1,6 @@
 """Registro JSONL: grava na hora, retoma de onde parou e conta a cota do dia."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -166,3 +167,49 @@ def test_prompt_2_legado_nao_pula_prompt_3(registro):
     registro.anotar(novo)
     assert classificados(registro.ler(), antigo.modelo, "3") == {"M001"}
     assert len(list(vigentes(registro.ler()))) == 2
+
+
+def test_linha_antiga_sem_resposta_sugerida_continua_legivel(registro):
+    """As rodadas de dezembro foram gravadas antes do campo existir.
+
+    Elas são o comparativo dos prompts 2 e 3: se deixassem de ser lidas, o
+    relatório perderia a única base de comparação que já foi paga em cota.
+    """
+    antiga = {
+        "modelo": "gemini-3.5-flash-lite",
+        "exemplo": "M001",
+        "momento": HOJE.isoformat(),
+        "segundos": 1.5,
+        "categoria": "financeiro",
+        "prioridade": "alta",
+        "erro": None,
+        "tokens_entrada": 900,
+        "tokens_saida": 100,
+        "tokens_total": 1000,
+        "versao_prompt": "3",
+        "artigos_oferecidos": ["reembolso-de-assinatura"],
+        "artigos_usados": ["reembolso-de-assinatura"],
+    }
+    registro.caminho.parent.mkdir(parents=True, exist_ok=True)
+    registro.caminho.write_text(
+        json.dumps(antiga, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+    (lido,) = registro.ler()
+
+    assert lido.resposta_sugerida is None
+    assert lido.versao_prompt == "3"
+    assert lido.artigos_usados == ("reembolso-de-assinatura",)
+    assert lido.classificou
+
+
+def test_resposta_sugerida_sobrevive_a_ida_e_volta(registro):
+    texto = "A nossa equipe vai confirmar essa informação e retorna em breve."
+    registro.anotar(
+        Resultado(**{**resultado("M002").__dict__, "resposta_sugerida": texto})
+    )
+
+    (lido,) = registro.ler()
+
+    assert lido.resposta_sugerida == texto
+    assert json.loads(registro.caminho.read_text("utf-8"))["resposta_sugerida"] == texto

@@ -2,6 +2,10 @@ name: Testes e Ruff
 
 on:
   pull_request:
+  # Também em push na `main`: o merge de um PR verde pode somar com outro
+  # merge e quebrar o conjunto, e até aqui nada rodava sobre o resultado.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
