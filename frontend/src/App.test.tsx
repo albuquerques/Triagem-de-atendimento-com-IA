@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { RouterProvider, createMemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { servirApiFalsa } from "@/testes/sessao-falsa"
+import { ARTIGO_FALSO, servirApiFalsa } from "@/testes/sessao-falsa"
 
 import { ROTAS } from "./App"
 
@@ -99,18 +99,32 @@ describe("rotas das telas", () => {
     ).toBeInTheDocument()
   })
 
-  it("abre o formulário da regra nova e o da regra existente", async () => {
+  // Os dois formulários da regra ficam em testes separados, e não em um só com
+  // `cleanup()` no meio: cada montagem agora espera a sessão antes de desenhar
+  // a tela, e duas montagens no mesmo teste deixavam a primeira com chamada em
+  // voo enquanto a segunda era conferida.
+  it("abre o formulário da regra nova", async () => {
     servirApi()
     abrir("/painel/base/novo")
+
     expect(
       await screen.findByRole("heading", { name: "Nova regra", level: 1 })
     ).toBeInTheDocument()
+  })
 
-    cleanup()
-
+  it("abre o formulário da regra existente, com os dados dela", async () => {
+    servirApi()
     abrir("/painel/base/4")
+
     expect(
       await screen.findByRole("heading", { name: "Editar regra", level: 1 })
+    ).toBeInTheDocument()
+    // Conferir o conteúdo, e não só o título da tela: o formulário se desenha
+    // antes de a regra chegar, então um corpo que ele não saiba ler o derruba
+    // depois da primeira conferência — e a queda vira teste intermitente em
+    // vez de falha.
+    expect(
+      await screen.findByDisplayValue(ARTIGO_FALSO.titulo)
     ).toBeInTheDocument()
   })
 

@@ -64,6 +64,25 @@ export type OpcoesDaApiFalsa = {
 
 const CONTAGENS = { abertos: 0, revisao_manual: 0, resolvidos: 0 }
 
+/** Uma regra inteira, para `GET /api/artigos/{id}`.
+ *
+ * A lista vazia serve para quase toda rota do painel, mas não para esta: a tela
+ * da regra lê título e conteúdo assim que a resposta chega, e um corpo sem eles
+ * a derruba. Antes da v1.4 isso passava despercebido porque a tela se desenhava
+ * antes de a resposta chegar; agora ela só aparece depois da sessão, e a
+ * resposta ruim passou a alcançá-la.
+ */
+export const ARTIGO_FALSO = {
+  id: 4,
+  chave: null,
+  titulo: "Reembolso de compra duplicada",
+  conteudo: "A cobrança repetida é estornada em até cinco dias úteis.",
+  categoria: "financeiro",
+  ativo: true,
+  criado_em: "2026-12-01T12:00:00Z",
+  atualizado_em: "2026-12-01T12:00:00Z",
+}
+
 /** O 401 de quem não tem sessão, com o `Cache-Control` que o contrato exige nas
  * rotas do painel. */
 function semSessao(): Response {
@@ -138,6 +157,9 @@ export function servirApiFalsa(opcoes: OpcoesDaApiFalsa = {}): ApiFalsa {
     if (url.startsWith("/api/indicadores")) {
       return Response.json(INDICADORES_DO_CONTRATO)
     }
+    // Uma regra pelo id, e não a lista: são rotas diferentes e corpos
+    // diferentes.
+    if (/^\/api\/artigos\/[^/?]+/.test(url)) return Response.json(ARTIGO_FALSO)
     return Response.json([])
   }
 
