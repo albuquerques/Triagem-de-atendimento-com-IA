@@ -53,7 +53,7 @@ def test_recuperacao_apos_queda_do_worker(
 
 
 def test_correcao_manual_e_preservada(
-    ticket_pendente, cliente, worker, esperar, registros
+    ticket_pendente, cliente_do_painel, worker, esperar, registros
 ):
     """A classificação da IA não sobrescreve a correção gravada durante a chamada."""
     em_chamada = worker("esperar")
@@ -62,7 +62,7 @@ def test_correcao_manual_e_preservada(
         mensagem="O worker não chegou a chamar a IA",
     )
 
-    resposta = cliente.post(
+    resposta = cliente_do_painel.post(
         f"/api/tickets/{ticket_pendente}/classificacao", json=CORRECAO
     )
     assert resposta.status_code == HTTPStatus.CREATED
@@ -73,7 +73,7 @@ def test_correcao_manual_e_preservada(
     assert em_chamada.encerrar() == 0
     assert registros.resultados(ticket_pendente) == ["sucesso"]
 
-    detalhe = cliente.get(f"/api/tickets/{ticket_pendente}").json()
+    detalhe = cliente_do_painel.get(f"/api/tickets/{ticket_pendente}").json()
     assert detalhe["status"] == StatusTicket.CLASSIFICADO
     assert detalhe["classificacao"]["origem"] == OrigemClassificacao.MANUAL
     assert detalhe["classificacao"]["categoria"] == CORRECAO["categoria"]

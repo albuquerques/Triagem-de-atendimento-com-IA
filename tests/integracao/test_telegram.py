@@ -16,14 +16,14 @@ RESPOSTA = "Já localizamos a segunda cobrança e pedimos o estorno."
 
 
 def test_mensagem_recebida_vira_ticket_do_telegram(
-    telegram, telegram_falso, esperar_ticket_do_chat, cliente, falas_do_cliente
+    telegram, telegram_falso, esperar_ticket_do_chat, cliente_do_painel, falas_do_cliente
 ):
     telegram_falso.receber_do_cliente(PERGUNTA, chat=CHAT)
     telegram()
 
     ticket_id = esperar_ticket_do_chat(CHAT)
 
-    detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+    detalhe = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()
     assert detalhe["canal"] == "telegram"
     assert detalhe["email"] is None
     assert detalhe["nome"] == "Mariana Lopes"
@@ -31,7 +31,7 @@ def test_mensagem_recebida_vira_ticket_do_telegram(
 
 
 def test_a_resposta_do_painel_chega_ao_cliente(
-    telegram, telegram_falso, esperar_ticket_do_chat, cliente, esperar
+    telegram, telegram_falso, esperar_ticket_do_chat, cliente_do_painel, esperar
 ):
     """A API enfileira e o processo do Telegram entrega.
 
@@ -44,7 +44,7 @@ def test_a_resposta_do_painel_chega_ao_cliente(
     ticket_id = esperar_ticket_do_chat(CHAT)
     processo.encerrar()
 
-    envio = cliente.post(
+    envio = cliente_do_painel.post(
         f"/api/tickets/{ticket_id}/mensagens",
         json={"texto": RESPOSTA, "chave": str(uuid4())},
     )
@@ -59,45 +59,45 @@ def test_a_resposta_do_painel_chega_ao_cliente(
         mensagem="A resposta do painel não chegou ao cliente",
     )
     esperar(
-        lambda: _estado_da_resposta(cliente, ticket_id, RESPOSTA) == "enviado",
+        lambda: _estado_da_resposta(cliente_do_painel, ticket_id, RESPOSTA) == "enviado",
         mensagem="O envio da resposta não ficou registrado como entregue",
     )
 
 
 def test_a_falha_de_envio_fica_registrada_e_pode_ser_reenviada(
-    telegram, telegram_falso, esperar_ticket_do_chat, cliente, esperar
+    telegram, telegram_falso, esperar_ticket_do_chat, cliente_do_painel, esperar
 ):
     telegram_falso.receber_do_cliente(PERGUNTA, chat=CHAT)
     telegram()
     ticket_id = esperar_ticket_do_chat(CHAT)
     telegram_falso.perder_resposta = True
 
-    enviada = cliente.post(
+    enviada = cliente_do_painel.post(
         f"/api/tickets/{ticket_id}/mensagens",
         json={"texto": RESPOSTA, "chave": str(uuid4())},
     ).json()
 
     esperar(
-        lambda: _estado_da_resposta(cliente, ticket_id, RESPOSTA) == "falhou",
+        lambda: _estado_da_resposta(cliente_do_painel, ticket_id, RESPOSTA) == "falhou",
         mensagem="A falha do envio não ficou registrada",
     )
-    falhada = _fala(cliente, ticket_id, RESPOSTA)
+    falhada = _fala(cliente_do_painel, ticket_id, RESPOSTA)
     assert "pode ter sido entregue" in falhada["envio"]["erro"]
 
     telegram_falso.perder_resposta = False
-    reenvio = cliente.post(
+    reenvio = cliente_do_painel.post(
         f"/api/tickets/{ticket_id}/mensagens/{enviada['id']}/reenvio"
     )
     assert reenvio.status_code == HTTPStatus.OK
 
     esperar(
-        lambda: _estado_da_resposta(cliente, ticket_id, RESPOSTA) == "enviado",
+        lambda: _estado_da_resposta(cliente_do_painel, ticket_id, RESPOSTA) == "enviado",
         mensagem="O reenvio não chegou ao cliente",
     )
 
 
 def test_a_resposta_perdida_nao_duplica_a_mensagem_para_o_cliente(
-    telegram, telegram_falso, esperar_ticket_do_chat, cliente, esperar
+    telegram, telegram_falso, esperar_ticket_do_chat, cliente_do_painel, esperar
 ):
     """Sem resposta do Telegram, o envio pode ter saído: não se tenta de novo."""
     telegram_falso.receber_do_cliente(PERGUNTA, chat=CHAT)
@@ -105,12 +105,12 @@ def test_a_resposta_perdida_nao_duplica_a_mensagem_para_o_cliente(
     ticket_id = esperar_ticket_do_chat(CHAT)
     telegram_falso.perder_resposta = True
 
-    cliente.post(
+    cliente_do_painel.post(
         f"/api/tickets/{ticket_id}/mensagens",
         json={"texto": RESPOSTA, "chave": str(uuid4())},
     )
     esperar(
-        lambda: _estado_da_resposta(cliente, ticket_id, RESPOSTA) == "falhou",
+        lambda: _estado_da_resposta(cliente_do_painel, ticket_id, RESPOSTA) == "falhou",
         mensagem="A falha do envio não ficou registrada",
     )
 
@@ -121,7 +121,7 @@ def test_a_resposta_perdida_nao_duplica_a_mensagem_para_o_cliente(
         mensagem="O ciclo não completou voltas suficientes para a conferência",
     )
     assert telegram_falso.textos_enviados().count(RESPOSTA) == 1
-    assert _fala(cliente, ticket_id, RESPOSTA)["envio"]["tentativas"] == 1
+    assert _fala(cliente_do_painel, ticket_id, RESPOSTA)["envio"]["tentativas"] == 1
 
 
 def test_duas_mensagens_seguidas_viram_uma_classificacao(
@@ -132,7 +132,7 @@ def test_duas_mensagens_seguidas_viram_uma_classificacao(
     registros,
     esperar_status,
     falas_do_cliente,
-    cliente,
+    cliente_do_painel,
 ):
     segunda = "Preciso do estorno ainda este mês, por favor."
     telegram_falso.receber_do_cliente(PERGUNTA, chat=CHAT)
@@ -154,7 +154,7 @@ def test_duas_mensagens_seguidas_viram_uma_classificacao(
     assert registros.tentativas(ticket_id) == 1
     assert falas_do_cliente(ticket_id) == [PERGUNTA, segunda]
     # As duas falas foram classificadas juntas, em uma chamada só.
-    mensagem_da_ia = cliente.get(f"/api/tickets/{ticket_id}").json()["mensagem"]
+    mensagem_da_ia = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()["mensagem"]
     assert PERGUNTA in mensagem_da_ia
     assert segunda in mensagem_da_ia
 
@@ -201,16 +201,16 @@ def test_o_mesmo_chat_nao_abre_dois_tickets_ao_mesmo_tempo(
 # Auxiliares de leitura, para os testes dizerem o que conferem.
 
 
-def _fala(cliente, ticket_id: int, texto: str) -> dict | None:
-    conversa = cliente.get(f"/api/tickets/{ticket_id}").json()["conversa"]
+def _fala(cliente_do_painel, ticket_id: int, texto: str) -> dict | None:
+    conversa = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()["conversa"]
     for mensagem in conversa:
         if mensagem["texto"] == texto:
             return mensagem
     return None
 
 
-def _estado_da_resposta(cliente, ticket_id: int, texto: str) -> str | None:
-    mensagem = _fala(cliente, ticket_id, texto)
+def _estado_da_resposta(cliente_do_painel, ticket_id: int, texto: str) -> str | None:
+    mensagem = _fala(cliente_do_painel, ticket_id, texto)
     return mensagem["envio"]["estado"] if mensagem and mensagem["envio"] else None
 
 

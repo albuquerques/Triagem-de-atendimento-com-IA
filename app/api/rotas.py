@@ -1,4 +1,10 @@
-"""Rotas JSON da API. Todas ficam sob o prefixo /api."""
+"""Rotas JSON da API. Todas ficam sob o prefixo /api.
+
+Cada rota é declarada em um dos dois roteadores de `app/api/roteadores.py`: o
+`aberto`, das três que vivem sem sessão, e o `painel`, que carrega o portão. A
+escolha do grupo é a própria declaração — não há como declarar uma rota do
+painel sem ela ficar protegida.
+"""
 
 from collections.abc import Sequence
 from datetime import datetime
@@ -6,11 +12,12 @@ from enum import IntEnum
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import HTTPException, Query, Request, Response, status
 from sqlalchemy import func, insert, literal, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.acesso import ConfiguracaoDaApi, endereco_do_pedido
 from app.api.consultas import (
     artigos_do_painel,
     contagens_do_painel,
@@ -34,6 +41,8 @@ from app.api.esquemas import (
     TicketDetalhado,
 )
 from app.api.indicadores import calcular_indicadores
+from app.api.roteadores import aberto, painel
+from app.autenticacao.limites import Bloqueio, reservar_tentativa_de_formulario
 from app.db.modelos import (
     Artigo,
     ArtigoDaClassificacao,
@@ -49,8 +58,6 @@ from app.formatos import (
     StatusTicket,
 )
 
-roteador = APIRouter(prefix="/api")
-
 
 class PeriodoIndicadores(IntEnum):
     SEMANA = 7
@@ -59,6 +66,10 @@ class PeriodoIndicadores(IntEnum):
 
 
 TICKET_AUSENTE = "Ticket não encontrado."
+TICKETS_DEMAIS = (
+    "Muitas mensagens enviadas deste endereço."
+    " Aguarde um pouco antes de mandar outra."
+)
 ARTIGO_AUSENTE = "Artigo não encontrado."
 MENSAGEM_AUSENTE = "Mensagem não encontrada neste ticket."
 RESOLVER_SO_CLASSIFICADO = "Só um ticket classificado pode ser marcado como resolvido."
@@ -139,18 +150,41 @@ def _mensagem_ja_gravada(
     return mensagem_em_conversa(gravada)
 
 
-@roteador.get("/saude")
+@aberto.get("/saude")
 def verificar_api() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@roteador.post("/tickets", status_code=status.HTTP_201_CREATED)
-def criar_ticket(dados: NovoTicket, sessao: SessaoDaApi) -> TicketCriado:
+@aberto.post("/tickets", status_code=status.HTTP_201_CREATED)
+def criar_ticket(
+    dados: NovoTicket,
+    pedido: Request,
+    sessao: SessaoDaApi,
+    configuracao: ConfiguracaoDaApi,
+) -> TicketCriado:
     """Grava o ticket como pendente e confirma o envio.
 
     A classificação fica a cargo do worker, que lê a fila depois. Por isso a
     confirmação não chama a IA e não muda se ela estiver indisponível.
+
+    O canal é público e por isso tem **limite por IP**: o contador é o mesmo do
+    login, com o endereço em hash. Ele é conferido antes de gravar — um ticket
+    recusado não é ticket —, e **o ticket continua sendo salvo antes de qualquer
+    chamada à IA**, que é a garantia da v1.
     """
+    reserva = reservar_tentativa_de_formulario(
+        sessao,
+        endereco=endereco_do_pedido(pedido, configuracao),
+        teto=configuracao.formulario_tickets_por_ip,
+        janela_minutos=configuracao.formulario_janela_minutos,
+    )
+    if isinstance(reserva, Bloqueio):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            TICKETS_DEMAIS,
+            headers={"Retry-After": str(reserva.espera_segundos)},
+        )
+
     ticket = Ticket(nome=dados.nome, email=dados.email, mensagem=dados.mensagem)
     sessao.add(ticket)
     sessao.flush()
@@ -170,7 +204,7 @@ def criar_ticket(dados: NovoTicket, sessao: SessaoDaApi) -> TicketCriado:
     return TicketCriado.model_validate(ticket)
 
 
-@roteador.get("/tickets")
+@painel.get("/tickets")
 def listar_tickets(
     filtros: Annotated[FiltrosDoPainel, Query()], sessao: SessaoDaApi
 ) -> Sequence[TicketDaLista]:
@@ -182,7 +216,7 @@ def listar_tickets(
     return tickets_do_painel(sessao, filtros)
 
 
-@roteador.get("/contagens")
+@painel.get("/contagens")
 def contar_tickets(sessao: SessaoDaApi) -> ContagensDoPainel:
     """Quantos tickets há em cada visão do menu.
 
@@ -192,7 +226,7 @@ def contar_tickets(sessao: SessaoDaApi) -> ContagensDoPainel:
     return contagens_do_painel(sessao)
 
 
-@roteador.get("/indicadores")
+@painel.get("/indicadores")
 def obter_indicadores(
     sessao: SessaoDaApi,
     periodo: Annotated[PeriodoIndicadores, Query()] = PeriodoIndicadores.MES,
@@ -201,7 +235,7 @@ def obter_indicadores(
     return calcular_indicadores(sessao, periodo.value)
 
 
-@roteador.get("/tickets/{ticket_id}")
+@painel.get("/tickets/{ticket_id}")
 def obter_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
     """Detalhe do ticket, com a mensagem inteira e a classificação vigente."""
     return _detalhe(sessao, ticket_id)
@@ -252,7 +286,7 @@ def _herdar_regras(sessao: Session, anterior_id: int, nova_id: int) -> None:
     )
 
 
-@roteador.post(
+@painel.post(
     "/tickets/{ticket_id}/classificacao", status_code=status.HTTP_201_CREATED
 )
 def classificar_ticket(
@@ -289,7 +323,7 @@ def classificar_ticket(
     return _detalhe(sessao, ticket_id)
 
 
-@roteador.post("/tickets/{ticket_id}/resolucao")
+@painel.post("/tickets/{ticket_id}/resolucao")
 def resolver_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
     """Marca o ticket como resolvido preenchendo `resolvido_em`.
 
@@ -307,7 +341,7 @@ def resolver_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
     return _detalhe(sessao, ticket_id)
 
 
-@roteador.delete("/tickets/{ticket_id}/resolucao")
+@painel.delete("/tickets/{ticket_id}/resolucao")
 def reabrir_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
     """Reabre o ticket deixando `resolvido_em` nulo e mantendo o status da triagem.
 
@@ -334,7 +368,7 @@ def reabrir_ticket(ticket_id: int, sessao: SessaoDaApi) -> TicketDetalhado:
     return _detalhe(sessao, ticket_id)
 
 
-@roteador.post("/tickets/{ticket_id}/mensagens", status_code=status.HTTP_201_CREATED)
+@painel.post("/tickets/{ticket_id}/mensagens", status_code=status.HTTP_201_CREATED)
 def enviar_mensagem(
     ticket_id: int, dados: NovaMensagem, resposta: Response, sessao: SessaoDaApi
 ) -> MensagemDaConversa:
@@ -385,7 +419,7 @@ def enviar_mensagem(
     return mensagem_em_conversa(mensagem)
 
 
-@roteador.post("/tickets/{ticket_id}/mensagens/{mensagem_id}/reenvio")
+@painel.post("/tickets/{ticket_id}/mensagens/{mensagem_id}/reenvio")
 def reenviar_mensagem(
     ticket_id: int, mensagem_id: int, sessao: SessaoDaApi
 ) -> MensagemDaConversa:
@@ -429,7 +463,7 @@ def _mudar_ativacao(sessao: Session, artigo_id: int, ativo: bool) -> ArtigoDoPai
     return ArtigoDoPainel.model_validate(artigo)
 
 
-@roteador.get("/artigos")
+@painel.get("/artigos")
 def listar_artigos(
     sessao: SessaoDaApi, ativo: bool | None = None
 ) -> Sequence[ArtigoDoPainel]:
@@ -441,7 +475,7 @@ def listar_artigos(
     return artigos_do_painel(sessao, ativo=ativo)
 
 
-@roteador.post("/artigos", status_code=status.HTTP_201_CREATED)
+@painel.post("/artigos", status_code=status.HTTP_201_CREATED)
 def criar_artigo(dados: ArtigoEnviado, sessao: SessaoDaApi) -> ArtigoDoPainel:
     """Grava uma regra nova, já ativa.
 
@@ -455,7 +489,7 @@ def criar_artigo(dados: ArtigoEnviado, sessao: SessaoDaApi) -> ArtigoDoPainel:
     return ArtigoDoPainel.model_validate(artigo)
 
 
-@roteador.get("/artigos/{artigo_id}")
+@painel.get("/artigos/{artigo_id}")
 def obter_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
     """Um artigo pelo id, para a tela de edição abrir por link direto."""
     artigo = sessao.get(Artigo, artigo_id)
@@ -464,7 +498,7 @@ def obter_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
     return ArtigoDoPainel.model_validate(artigo)
 
 
-@roteador.put("/artigos/{artigo_id}")
+@painel.put("/artigos/{artigo_id}")
 def editar_artigo(
     artigo_id: int, dados: ArtigoEnviado, sessao: SessaoDaApi
 ) -> ArtigoDoPainel:
@@ -481,13 +515,13 @@ def editar_artigo(
     return ArtigoDoPainel.model_validate(artigo)
 
 
-@roteador.post("/artigos/{artigo_id}/ativacao")
+@painel.post("/artigos/{artigo_id}/ativacao")
 def ativar_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
     """Devolve a regra à circulação, para a busca voltar a encontrá-la."""
     return _mudar_ativacao(sessao, artigo_id, True)
 
 
-@roteador.delete("/artigos/{artigo_id}/ativacao")
+@painel.delete("/artigos/{artigo_id}/ativacao")
 def desativar_artigo(artigo_id: int, sessao: SessaoDaApi) -> ArtigoDoPainel:
     """Tira a regra de circulação. Não existe exclusão: o artigo fica gravado.
 

@@ -31,9 +31,17 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
+from app.autenticacao.senha import gerar_hash
 from app.conhecimento.regras import carregar_regras, ler_regras
 from app.db.conexao import criar_engine
-from app.db.modelos import Artigo, Classificacao, Mensagem, TentativaIA, Ticket
+from app.db.modelos import (
+    Artigo,
+    Classificacao,
+    Mensagem,
+    TentativaIA,
+    Ticket,
+    Usuario,
+)
 from app.formatos import AutorMensagem, OrigemClassificacao, StatusTicket
 from tests.integracao.telegram_falso import TelegramFalso
 
@@ -51,6 +59,12 @@ INTERVALO_DE_CONSULTA_SEGUNDOS = 0.02
 ENCERRAMENTO_SEGUNDOS = 10.0
 
 MENSAGEM_PADRAO = "Minha assinatura foi cobrada duas vezes neste mês."
+
+# O usuário do painel, criado uma vez por sessão de teste. A senha é fictícia e
+# o hash dela custa uma derivação só, que é o preço de usar o login de verdade
+# em vez de um atalho.
+USUARIO_DO_PAINEL = "atendente"
+SENHA_DO_PAINEL = "senha-ficticia-123"
 # A limpeza entre os testes. `classificacao_artigos` aponta para
 # `classificacoes` e para `artigos`, então as três entram juntas: o PostgreSQL
 # recusa truncar uma tabela referenciada sem a que a referencia.
@@ -61,6 +75,10 @@ MENSAGEM_PADRAO = "Minha assinatura foi cobrada duas vezes neste mês."
 # busca oferece ao teste seguinte. Recarregar as treze regras custa um punhado
 # de inserções, bem menos do que subir os processos.
 TABELAS = (
+    # `limites_de_acesso` é contador, não dado: um teste que herdasse o contador
+    # do anterior ficaria intermitente, e o teto por IP do formulário bateria no
+    # teste seguinte por causa dos tickets deste.
+    "limites_de_acesso",
     "tickets",
     "classificacoes",
     "classificacao_artigos",
@@ -215,9 +233,52 @@ def _api_no_ar(cliente: Client, processo: Popen, porta: str) -> bool:
 
 
 @pytest.fixture(scope="session")
-def cliente(endereco_da_api):
-    """Cliente HTTP apontado para a API, usado no lugar da tela."""
-    with Client(base_url=endereco_da_api, timeout=10) as cliente_http:
+def cliente_publico(endereco_da_api):
+    """Cliente **sem sessão**, no lugar de quem só abre o formulário público.
+
+    Ele existe separado de propósito: o formulário é a única porta que não pede
+    login, e um cliente único que fizesse login apagaria a diferença. Se um dia
+    `POST /api/tickets` passar a exigir sessão, é por este fixture que o teste
+    grita.
+
+    O `Origin` vai junto, e não é login: toda escrita da API o exige, e o
+    navegador o manda em todo `POST`, inclusive o da própria página. Este é o
+    caso de todo dia do formulário.
+    """
+    with Client(
+        base_url=endereco_da_api, timeout=10, headers={"Origin": endereco_da_api}
+    ) as cliente_http:
+        yield cliente_http
+
+
+@pytest.fixture(scope="session")
+def usuario_do_painel(banco):
+    """Grava o usuário que o painel usa, como o comando do servidor faria."""
+    with Session(banco) as sessao:
+        sessao.add(
+            Usuario(nome=USUARIO_DO_PAINEL, senha_hash=gerar_hash(SENHA_DO_PAINEL))
+        )
+        sessao.commit()
+    return USUARIO_DO_PAINEL
+
+
+@pytest.fixture(scope="session")
+def cliente_do_painel(endereco_da_api, usuario_do_painel):
+    """Cliente **com sessão**, no lugar da tela do painel depois do login.
+
+    A sessão é aberta pela rota de verdade, e o cookie fica no cliente, como
+    ficaria no navegador. O `Origin` acompanha toda requisição porque as rotas
+    que escrevem o exigem — é a segunda tranca do contrato, e sem ele a escrita
+    responderia 403 mesmo com a sessão válida.
+    """
+    with Client(
+        base_url=endereco_da_api, timeout=10, headers={"Origin": endereco_da_api}
+    ) as cliente_http:
+        entrada = cliente_http.post(
+            "/api/sessao",
+            json={"usuario": usuario_do_painel, "senha": SENHA_DO_PAINEL},
+        )
+        assert entrada.status_code == HTTPStatus.OK, entrada.text
         yield cliente_http
 
 
@@ -244,11 +305,16 @@ def esperar():
 
 
 @pytest.fixture
-def criar_ticket(cliente):
-    """Envia o formulário público e devolve a resposta da API."""
+def criar_ticket(cliente_publico):
+    """Envia o formulário público e devolve a resposta da API, **sem sessão**.
+
+    É de propósito que este fixture não faça login: o formulário é a porta que
+    o contrato mantém aberta, e trocar a falta de sessão por um login aqui
+    esconderia o dia em que ela fechasse por engano.
+    """
 
     def enviar(mensagem: str = MENSAGEM_PADRAO):
-        return cliente.post(
+        return cliente_publico.post(
             "/api/tickets",
             json={
                 "nome": "Cliente fictício",
@@ -269,12 +335,12 @@ def ticket_pendente(criar_ticket) -> int:
 
 
 @pytest.fixture
-def esperar_status(cliente, esperar):
+def esperar_status(cliente_do_painel, esperar):
     """Acompanha o ticket pelo detalhe da API até ele chegar ao status esperado."""
 
     def aguardar(ticket_id: int, status: StatusTicket, **extras) -> dict:
         def conferir() -> dict | None:
-            detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+            detalhe = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()
             return detalhe if detalhe["status"] == status else None
 
         return esperar(
@@ -493,11 +559,11 @@ def telegram(ambiente, banco, telegram_falso, esperar):
 
 
 @pytest.fixture
-def conversa(cliente, esperar):
+def conversa(cliente_do_painel, esperar):
     """Lê a conversa de um ticket pela API, como a tela faz."""
 
     def ler(ticket_id: int) -> list[dict]:
-        return cliente.get(f"/api/tickets/{ticket_id}").json()["conversa"]
+        return cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()["conversa"]
 
     return ler
 
@@ -584,11 +650,11 @@ def base_de_conhecimento(banco) -> BaseDeConhecimento:
 
 
 @pytest.fixture
-def regras_do_detalhe(cliente):
+def regras_do_detalhe(cliente_do_painel):
     """As regras que a classificação vigente do ticket usou, lidas pela API."""
 
     def ler(ticket_id: int) -> list[dict]:
-        detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+        detalhe = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()
         return detalhe["classificacao"]["regras"]
 
     return ler
