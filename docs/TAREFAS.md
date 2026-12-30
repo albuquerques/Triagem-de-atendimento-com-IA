@@ -617,10 +617,160 @@ pior depois de publicado.
   rodar também em push na `main`.
 - **Estado** — no PR #39.
 
-## v1.4 · Login e publicação
+## v1.4 · Login e publicação (etapa 8)
 
-Planejada para depois da v1.3. Autenticação no painel e o sistema publicado, os
-dois requisitos que faltam para sair do uso local.
+Os dois requisitos que faltam para o sistema sair do uso local: **autenticação
+no painel** e o **sistema publicado**. O formulário público e o envio de ticket
+continuam abertos, e o Telegram não muda — o que muda para ele é o limite por
+chat.
+
+O contrato está em [LOGIN.md](LOGIN.md), escrito antes do código, na T30: quem
+acessa cada rota, como é a sessão, como a senha é guardada, onde ficam os
+contadores, o que a demonstração mostra, o teto de chamadas à IA e os limites por
+remetente. A T32 e a T33 implementam as duas pontas do mesmo login, e um 401 que
+a tela não espera trava o painel.
+
+Uma variável, `AMBIENTE`, com `local` ou `publicado`, decide junto as três coisas
+que mudam quando o sistema sai da máquina: o `Secure` no cookie, o desligamento
+de `/docs`, `/redoc` e `/openapi.json` — hoje abertos — e a leitura do cabeçalho
+do proxy.
+
+A **hospedagem ainda não está decidida**, e é de propósito: tudo funciona
+localmente antes.
+
+Fora do escopo: cadastro aberto, recuperação de senha, captcha, papéis e
+permissões, e indicadores por atendente.
+
+A T30 sai primeiro e sozinha. Depois, **a T31, a T33 e a T34 correm ao mesmo
+tempo**, cada uma em um `git worktree` e em uma branch próprios, criados da
+branch da T30. A T32 espera a T31 na `main` e a T35 espera a T32; o terminal 1
+revisa tudo e faz a T36.
+
+### T30 · Contrato do login e da publicação (em revisão)
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — v1.3 na `main`. Sai sozinha, antes de todas as outras.
+- **Arquivos** — `docs/` e `AGENTS.md`. Sem código.
+- **Critério de pronto** — [LOGIN.md](LOGIN.md) traz quem acessa cada rota, o
+  desenho da sessão e do cookie, como a senha é guardada, onde ficam os
+  contadores, o modo de demonstração, o teto diário de chamadas à IA, os limites
+  por IP e por chat, a divisão entre os três terminais, a ordem das tarefas e os
+  testes obrigatórios de cada uma, cada decisão com o motivo. As decisões ficam
+  em [DECISOES.md](DECISOES.md).
+
+### T31 · Banco, senha, sessões e contadores
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T30. Corre em paralelo com a T33 e a T34. Não adicionar
+  dependências.
+- **Arquivos** — `app/db/`, `app/autenticacao/` (módulo novo),
+  `app/criar_usuario.py` (novo), `app/config.py`, `tests/db/` e
+  `tests/autenticacao/`.
+- **Critério de pronto** — a migração `0005` cria `usuarios`, `sessoes` e
+  `limites_de_acesso`. A senha usa `hashlib.scrypt` da biblioteca padrão, com
+  **mínimo de 12 caracteres**, sal de 16 bytes por usuário e os parâmetros
+  gravados junto do hash, para poderem subir depois sem invalidar as senhas
+  existentes. **No máximo duas verificações de senha ao mesmo tempo**, por causa
+  dos 32 MiB de cada uma. A sessão guarda o **hash** do token, nunca o token, e
+  há como apagar as vencidas. Os contadores ficam em tabela, com o **endereço em
+  hash**, **IPv6 por `/64`** e as **linhas apagadas depois da janela**: 5 falhas
+  em 15 minutos por par usuário + IP e 20 por IP, **nunca só por usuário**.
+  `python -m app.criar_usuario` cria **e troca** senha, pedindo-a sem ecoar e sem
+  recebê-la por argumento, e **a troca apaga todas as sessões do usuário**. Os
+  testes obrigatórios estão em
+  [LOGIN.md](LOGIN.md#t31--banco-senha-sessões-e-contadores).
+
+### T32 · Login na API e painel protegido
+
+- **Terminal responsável** — 2 (Claude Code)
+- **Dependências** — T31 aprovada e integrada na `main`. Não adicionar
+  dependências.
+- **Arquivos** — `app/api/`, `app/main.py` e `tests/api/`.
+- **Critério de pronto** — `POST /api/sessao`, `GET /api/sessao` e
+  `DELETE /api/sessao` conforme [LOGIN.md](LOGIN.md#sessão), **com o corpo
+  campo a campo da tabela do contrato**, que é o que a T33 já consumiu. Toda rota do painel
+  exige sessão e responde 401 sem ela, com `Cache-Control: no-store` na resposta;
+  `GET /health`, `GET /api/saude` e `POST /api/tickets` continuam abertas. Com
+  `AMBIENTE=publicado`, `/docs`, `/redoc` e `/openapi.json` respondem 404. O
+  cookie sai `HttpOnly`, `SameSite=Lax`, `Max-Age` igual à validade e `Secure`
+  fora do ambiente local, e o token **não aparece no corpo da resposta** — mas
+  **quem decide a validade é a tabela**. As rotas que escrevem conferem o
+  `Origin`. O limite de tentativas é **conferido antes do `scrypt`**, e o login
+  apaga as sessões vencidas. O formulário tem limite por IP, com o endereço vindo
+  do cabeçalho do proxy só quando o proxy é confiável. Os testes obrigatórios
+  estão em [LOGIN.md](LOGIN.md#t32--login-na-api-e-painel-protegido) — entre
+  eles, o que enumera as rotas a partir do próprio roteador, para uma rota nova
+  nascer protegida.
+
+### T33 · Telas de login
+
+- **Terminal responsável** — 2 (Claude Code)
+- **Dependências** — T30. Corre em paralelo com a T31 e a T34, contra uma API
+  falsa que segue o contrato. Não adicionar dependências.
+- **Arquivos** — `frontend/`.
+- **Critério de pronto** — a tela de entrada no visual atual do painel, o
+  redirecionamento de qualquer 401 para ela, e o "Sair" no menu. O formulário
+  público continua acessível sem login. A senha errada mostra um aviso que não
+  diz se o usuário existe, e o 429 do limite de tentativas **diz quanto esperar**
+  sem se confundir com senha errada. Os três estados — enviando, erro de
+  credencial e erro de rede — são distintos entre si. Funciona no celular. Os
+  testes usam uma API falsa que segue [LOGIN.md](LOGIN.md), e a entrega traz
+  prints em 1440 e em 390 de largura. Leia o guia visual antes de editar
+  `frontend/`: [VISUAL.md](VISUAL.md). Os testes obrigatórios estão em
+  [LOGIN.md](LOGIN.md#t33--telas-de-login).
+
+### T34 · Teto da IA e limite no Telegram
+
+- **Terminal responsável** — 3 (Codex)
+- **Dependências** — T30. Corre em paralelo com a T31 e a T33. **Não depende da
+  T31**: conta de `tentativas_ia` e de `mensagens`, que já existem. Não
+  adicionar dependências.
+- **Arquivos** — `app/worker/`, `app/telegram/`, `app/config.py`,
+  `tests/worker/` e `tests/telegram/`.
+- **Critério de pronto** — um teto diário de chamadas à IA para o sistema
+  inteiro, contado de `tentativas_ia` e incluindo a repetição imediata. **O dia
+  é `America/Los_Angeles`**, porque é à meia-noite do Pacífico que a cota do
+  Google renova — 5h em Fortaleza, ou 4h no horário de verão. **A conferência
+  vem antes da reserva**, com folga de duas chamadas para a reserva inteira e
+  **contando as reservas em andamento de outros workers**: ao atingir o teto o
+  ticket fica `pendente` e segue quando a cota renovar, **sem gastar as três
+  tentativas**. No Telegram, limite por chat, sem criar ticket nem chamar a IA, e
+  **um único aviso por janela**. Os testes obrigatórios estão em
+  [LOGIN.md](LOGIN.md#t34--teto-da-ia-e-limite-no-telegram).
+
+### T35 · Modo demonstração
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T32 aprovada e integrada na `main`.
+- **Arquivos** — `app/api/`, `app/demonstracao/` (módulo novo), `app/config.py`,
+  `compose.yaml`, `.env.example`, `docs/demo/`, `tests/api/` e
+  `tests/demonstracao/`.
+- **Critério de pronto** — um serviço no **mesmo `compose.yaml`, com profile
+  próprio**, banco e volume próprios, sem login e com **toda escrita recusada no
+  servidor**, inclusive `POST /api/tickets`. Ele **lê apenas
+  `DEMONSTRACAO_DATABASE_URL` e se recusa a iniciar sem essa variável ou se ela
+  for igual a `DATABASE_URL`** — é a trava que impede ligar o modo por engano e
+  abrir o painel real sem login. O serviço não recebe `GEMINI_API_KEY` nem
+  `TELEGRAM_BOT_TOKEN`. Os dados são **recarregados por comando, ao iniciar e
+  uma vez por dia**, porque as datas são relativas à carga; os exemplos e a
+  gravação **mudam para um módulo em `app/`**, que o script de `docs/demo`
+  passa a usar, porque o `.dockerignore` não leva `docs/` para a imagem. Os
+  testes obrigatórios estão em [LOGIN.md](LOGIN.md#t35--modo-demonstração). Esta
+  é a exceção em que o terminal 1 edita `app/api/`, porque é a dependência de
+  sessão da T32 ganhando um desvio.
+
+### T36 · Integração, publicação e README
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T31 a T35, todas revisadas pelo terminal 1.
+- **Arquivos** — `tests/integracao/`, `compose.yaml`, `.env.example`,
+  `README.md` e `docs/`.
+- **Critério de pronto** — um teste de ponta a ponta mostra o ticket entrando
+  pelo formulário sem login, o worker classificando em outro processo e o painel
+  só mostrando depois do login; outro mostra a demonstração abrindo o painel sem
+  login e recusando a escrita. O README ganha a seção do login e da
+  demonstração, e a limitação "sem login" sai da lista. As decisões ficam em
+  [DECISOES.md](DECISOES.md).
 
 ## v1.5 · Ajustes visuais e vídeo
 
