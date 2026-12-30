@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { RouterProvider, createMemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { INDICADORES_DO_CONTRATO } from "@/testes/indicadores-falsos"
+import { ARTIGO_FALSO, servirApiFalsa } from "@/testes/sessao-falsa"
 
 import { ROTAS } from "./App"
 
@@ -27,25 +27,15 @@ const TICKET = {
   ],
 }
 
-/** As telas de trabalho pedem a lista e as contagens do menu; a resposta vazia
- * mantém o teste nas rotas. */
+/** A API falsa do contrato, com sessão válida: desde a v1.4 as telas de
+ * trabalho só aparecem depois que `GET /api/sessao` responde, e por isso as
+ * buscas delas aqui são todas assíncronas. O detalhe precisa de um ticket; o
+ * resto se contenta com a resposta vazia, que mantém o teste nas rotas. */
 function servirApi() {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (entrada) => {
-      const url = String(entrada)
-      if (url.startsWith("/api/contagens")) {
-        return Response.json({ abertos: 0, revisao_manual: 0, resolvidos: 0 })
-      }
-      if (url.startsWith("/api/tickets/")) return Response.json(TICKET)
-      // A rota dos indicadores é da T26 e corre em paralelo: aqui ela é falsa,
-      // no formato do contrato.
-      if (url.startsWith("/api/indicadores")) {
-        return Response.json(INDICADORES_DO_CONTRATO)
-      }
-      return Response.json([])
-    })
-  )
+  return servirApiFalsa({
+    painel: (url) =>
+      url.startsWith("/api/tickets/") ? Response.json(TICKET) : undefined,
+  })
 }
 
 afterEach(() => {
@@ -72,12 +62,21 @@ describe("rotas das telas", () => {
     ).toBeInTheDocument()
   })
 
-  it("abre o painel", () => {
+  it("abre o painel", async () => {
     servirApi()
     abrir("/painel")
 
     expect(
-      screen.getByRole("heading", { name: "Abertos", level: 1 })
+      await screen.findByRole("heading", { name: "Abertos", level: 1 })
+    ).toBeInTheDocument()
+  })
+
+  it("abre a tela de entrada, que não depende de sessão", () => {
+    servirApi()
+    abrir("/entrar")
+
+    expect(
+      screen.getByRole("heading", { name: "Entrar no painel", level: 1 })
     ).toBeInTheDocument()
   })
 
@@ -100,18 +99,32 @@ describe("rotas das telas", () => {
     ).toBeInTheDocument()
   })
 
-  it("abre o formulário da regra nova e o da regra existente", async () => {
+  // Os dois formulários da regra ficam em testes separados, e não em um só com
+  // `cleanup()` no meio: cada montagem agora espera a sessão antes de desenhar
+  // a tela, e duas montagens no mesmo teste deixavam a primeira com chamada em
+  // voo enquanto a segunda era conferida.
+  it("abre o formulário da regra nova", async () => {
     servirApi()
     abrir("/painel/base/novo")
+
     expect(
-      screen.getByRole("heading", { name: "Nova regra", level: 1 })
+      await screen.findByRole("heading", { name: "Nova regra", level: 1 })
     ).toBeInTheDocument()
+  })
 
-    cleanup()
-
+  it("abre o formulário da regra existente, com os dados dela", async () => {
+    servirApi()
     abrir("/painel/base/4")
+
     expect(
-      screen.getByRole("heading", { name: "Editar regra", level: 1 })
+      await screen.findByRole("heading", { name: "Editar regra", level: 1 })
+    ).toBeInTheDocument()
+    // Conferir o conteúdo, e não só o título da tela: o formulário se desenha
+    // antes de a regra chegar, então um corpo que ele não saiba ler o derruba
+    // depois da primeira conferência — e a queda vira teste intermitente em
+    // vez de falha.
+    expect(
+      await screen.findByDisplayValue(ARTIGO_FALSO.titulo)
     ).toBeInTheDocument()
   })
 
@@ -135,9 +148,10 @@ describe("rotas das telas", () => {
 })
 
 describe("marca do sistema", () => {
-  it("aparece nas telas de trabalho", () => {
+  it("aparece nas telas de trabalho", async () => {
     servirApi()
     abrir("/painel")
+    await screen.findByRole("heading", { name: "Abertos", level: 1 })
 
     expect(screen.getAllByText("Encaminha").length).toBeGreaterThan(0)
   })
@@ -156,6 +170,7 @@ describe("marca do sistema", () => {
   it("leva aos indicadores pelo menu, logo abaixo da base de conhecimento", async () => {
     servirApi()
     abrir("/painel")
+    await screen.findByRole("heading", { name: "Abertos", level: 1 })
 
     const secoes = screen.getAllByRole("link", {
       name: /^(Base de conhecimento|Indicadores)/,
