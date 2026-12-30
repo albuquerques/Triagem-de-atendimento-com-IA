@@ -15,7 +15,10 @@ FORMATO_INVALIDO = "Por favor, envie sua mensagem em texto."
 BOAS_VINDAS = "Olá! Envie sua dúvida em texto para abrir um atendimento."
 MIDIA_SEM_LEGENDA = "[Foto ou arquivo enviado pelo Telegram]"
 AVISO_DIRETO = "aviso_direto"
-AVISO_LIMITE = "Você enviou muitas mensagens nesta hora. Nossa equipe vai responder seu atendimento."
+AVISO_LIMITE = (
+    "Você enviou muitas mensagens nesta hora. As próximas mensagens não serão "
+    "registradas. Tente novamente mais tarde."
+)
 
 
 def _enfileirar(

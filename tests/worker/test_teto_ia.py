@@ -8,6 +8,7 @@ from app.db.modelos import TentativaIA, Ticket
 from app.formatos import StatusTicket
 from app.ia.contrato import RespostaInvalida
 from app.ia.falso import ClienteIAFalso
+from app.worker import fila
 from app.worker.fila import reservar_ticket
 from app.worker.processamento import processar_ticket
 
@@ -20,6 +21,27 @@ def registrar_chamadas(sessoes, ticket_id, instantes):
             TentativaIA(ticket_id=ticket_id, resultado="sucesso", criado_em=instante)
             for instante in instantes
         )
+
+
+def test_teto_registra_uma_linha_por_dia_sem_dados_do_cliente(
+    sessoes, criar_ticket, caplog, monkeypatch
+):
+    ticket_id = criar_ticket()
+    agora = datetime(2026, 1, 2, 2, tzinfo=ZoneInfo("America/Fortaleza"))
+    registrar_chamadas(sessoes, ticket_id, [agora])
+    monkeypatch.setattr(fila, "_ultimo_dia_avisado", None)
+    config = Configuracao(ia_teto_diario_chamadas=2)
+
+    for _ in range(2):
+        assert reservar_ticket(sessoes, agora=agora, configuracao=config) is None
+
+    avisos = [r.getMessage() for r in caplog.records if r.name == fila.__name__]
+    assert avisos == [
+        (
+            "Teto diário da IA atingido: teto=2 dia=2026-01-01 "
+            "(America/Los_Angeles)"
+        )
+    ]
 
 
 def test_teto_nao_reserva_e_renovacao_preserva_tentativas(sessoes, criar_ticket):
