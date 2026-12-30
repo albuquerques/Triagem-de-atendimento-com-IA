@@ -45,6 +45,15 @@ As regras da empresa não alteram os critérios de categoria e prioridade acima.
 """
 )
 
+PROMPT_CLASSIFICACAO_V4 = PROMPT_CLASSIFICACAO.replace(
+    "Nesse caso, peça ao cliente em texto a informação que falta para o atendimento.",
+    """A falta de uma regra aplicável não significa que a empresa não ofereça,
+não permita ou não tenha o que o cliente perguntou. Quando as regras oferecidas
+não cobrirem a pergunta, não afirme nem negue a política ou disponibilidade:
+diga que a equipe vai confirmar essa informação. Só peça dados ao cliente se
+eles forem necessários para essa confirmação.""",
+)
+
 
 def montar_entrada(mensagem: str, artigos: Sequence[ArtigoEncontrado]) -> str:
     """Codifica dados para que texto do cliente não crie um bloco de regras falso."""

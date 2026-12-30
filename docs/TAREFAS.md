@@ -458,7 +458,7 @@ A T25 fica só com o terminal 1 e sai primeiro. Depois que Ricardo aprovar o
 merge dela, a T26 e a T27 correm ao mesmo tempo, cada uma em um `git worktree`
 e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
 
-### T25 · Contrato dos indicadores (em revisão)
+### T25 · Contrato dos indicadores (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — v1.2 na `main`. Sai sozinha, antes da T26 e da T27.
@@ -469,7 +469,7 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   equipe e não classificados pela IA, cada uma com o motivo da escolha. As
   decisões da versão ficam em [DECISOES.md](DECISOES.md).
 
-### T26 · Consultas, rota e testes
+### T26 · Consultas, rota e testes (concluída)
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T25 aprovada e integrada na `main`. Corre em paralelo com
@@ -499,7 +499,7 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   `avaliacao/resultados-ensaio-prompt-3.jsonl` no worktree e o teste passa a
   falhar. Troque os três registros no teste.
 
-### T27 · Página de indicadores
+### T27 · Página de indicadores (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T25 aprovada e integrada na `main`. Corre em paralelo com
@@ -522,7 +522,7 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   e em 390 de largura**. Leia o guia visual antes de editar `frontend/`:
   [VISUAL.md](VISUAL.md).
 
-### T28 · Integração, README e print
+### T28 · Integração, README e print (em revisão)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T26 e T27, as duas revisadas pelo terminal 1.
@@ -531,6 +531,22 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   resolução, correção e reabertura, e confere que a tela e a rota contam a
   mesma coisa. O README ganha a seção dos indicadores, com o print da página e
   a ressalva da reabertura. As decisões ficam em [DECISOES.md](DECISOES.md).
+- **Estado** — a v1.3 inteira entregue. T25 no PR #31, o ajuste do contrato no
+  #32, T26 no #35, T27 no #34 e os dois textos no #36.
+
+  Cinco testes de ponta a ponta em
+  `tests/integracao/test_indicadores_ponta_a_ponta.py`: o ticket entra pelo
+  formulário, o worker o classifica em outro processo, e a correção, a
+  resolução e a reabertura passam pela API, como passariam pela tela. Cobrem o
+  período vazio, o ticket classificado pelo worker, a correção que conta uma
+  vez e a desfeita que não conta, resolver e reabrir, e a soma dos três grupos
+  com um ticket de cada tipo.
+
+  **540 testes de Python e 332 das telas**, Ruff limpo, com lint, typecheck e
+  build verdes no `frontend/`.
+
+  O README ganhou a seção dos indicadores com o print
+  (`docs/demo/indicadores.png`), gerado pelos dados de exemplo.
 
 ## v1.4 · Login e publicação
 

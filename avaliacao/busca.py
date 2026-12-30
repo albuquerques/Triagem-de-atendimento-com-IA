@@ -17,7 +17,7 @@ CAMINHO_ESPERADOS = Path(__file__).with_name("artigos_esperados.csv")
 
 
 def conferir_base_pronta(sessao: Session, esperados: dict[str, set[str]]) -> None:
-    """Impede uma rodada do prompt 3 sem as regras ativas do gabarito."""
+    """Impede uma rodada dos prompts com regras sem a base ativa do gabarito."""
     if not inspect(sessao.connection()).has_table("artigos"):
         raise ProblemaNoConjunto(
             "A tabela `artigos` não existe. Aplique as migrações e execute "
@@ -143,12 +143,13 @@ def medir_busca_registrada(
     esperados: dict[str, set[str]],
     resultados: Sequence[Resultado],
     modelo: str,
+    versao_prompt: str = "3",
 ) -> Acerto:
-    """Mede os três resultados guardados junto das chamadas do prompt 3."""
+    """Mede os três resultados guardados junto das chamadas do prompt escolhido."""
     por_id = {
         r.exemplo: r
         for r in vigentes(resultados)
-        if r.modelo == modelo and r.versao_prompt == "3"
+        if r.modelo == modelo and r.versao_prompt == versao_prompt
     }
     acertos = total = 0
     for exemplo in exemplos:

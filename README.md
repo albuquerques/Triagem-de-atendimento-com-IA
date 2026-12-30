@@ -128,6 +128,30 @@ Um ticket classificado sem regra nenhuma diz isso com todas as letras.
 
 ![Detalhe mostrando as regras que sustentaram a sugestão](docs/demo/detalhe-regras.png)
 
+**Indicadores** — três perguntas sobre o atendimento: quanto tempo leva para
+resolver, de que assunto são os tickets e com que frequência a equipe muda o
+que a IA propôs. O período é de 7, 30 ou 90 dias, sempre no horário de
+Fortaleza, e a tela diz qual usou.
+
+![Indicadores do atendimento no período](docs/demo/indicadores.png)
+
+O número das correções se chama **"Corrigidos pela equipe"**, e não "acerto da
+IA", de propósito: um ticket sem correção pode simplesmente não ter sido
+conferido por ninguém. O que o sistema sabe é o que a equipe mudou; tratar isso
+como acerto faria a IA parecer melhor quanto menos gente revisasse.
+
+Os tickets que a IA não classificou aparecem à parte, separados dos que ainda
+estão na fila — a IA errar a categoria e a IA não dar conta são problemas
+diferentes. O ticket que ela não classificou continua contando como falha dela
+mesmo depois que alguém o classifica à mão, senão a falha sumiria do indicador
+justamente quando é consertada.
+
+O tempo até resolver vai da criação até a última resolução. Um ticket reaberto e
+resolvido de novo conta uma vez só, com o período fechado incluído, e a tela diz
+isso: o sistema não guarda o histórico de reaberturas, e o número não promete
+precisão que o dado não tem. As definições completas estão em
+[docs/INDICADORES.md](docs/INDICADORES.md).
+
 Os prints usam dados fictícios criados por
 [`docs/demo/dados_de_exemplo.py`](docs/demo/dados_de_exemplo.py). As
 classificações e as respostas sugeridas que aparecem neles são exemplos
@@ -184,7 +208,7 @@ depois é descartada. Quem corrigiu não vê o próprio trabalho desaparecer.
 
 ## O que os testes provam
 
-São 513 testes de Python e 288 das telas, com um cliente de IA falso e
+São 540 testes de Python e 332 das telas, com um cliente de IA falso e
 determinístico e um servidor local no lugar da API do Telegram: a suíte roda sem
 chave, sem rede e sem custo.
 
@@ -244,6 +268,24 @@ suíte não distinguiria a regra que chegou ao modelo da que só aparece na tela
   da sugestão;
 - o ticket que entra pelo Telegram passa pelo mesmo caminho e mostra as regras
   no detalhe.
+
+Nos indicadores, os testes de ponta a ponta leem os números **depois** de mexer
+no ticket pelo mesmo caminho que a tela usa — o formulário cria, o worker
+classifica em outro processo, e a correção, a resolução e a reabertura passam
+pela API. Uma conta que lesse os dados por outro caminho passaria no teste de
+unidade e continuaria errada aqui.
+
+- o período sem ticket nenhum responde vazio, com mediana nula e as listas
+  completas em zero, em vez de falhar;
+- o ticket que o worker classificou entra no grupo da IA e no volume, e antes
+  disso conta como pendente;
+- a correção feita pela API conta uma vez, mesmo repetida, e a que volta ao que
+  a IA dissera não conta;
+- resolver alimenta o tempo, reabrir o tira da conta e resolver de novo o traz
+  de volta;
+- com um ticket classificado, um que a IA não deu conta e um ainda na fila, os
+  três grupos somam o total — e o que a IA não classificou continua contando
+  como falha dela depois que a equipe o classifica à mão.
 
 ## Avaliação dos modelos
 
