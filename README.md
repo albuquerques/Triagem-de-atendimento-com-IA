@@ -404,6 +404,57 @@ A chave fica só no `.env` do backend: ela não entra no build do React, nos log
 nem na API. O `.env.example` tem todas as variáveis, inclusive as portas, que
 podem ser trocadas quando 8000 ou 5432 já estiverem ocupadas.
 
+### Entrar no painel
+
+O painel exige login desde a v1.4. **Não há tela de "criar conta"**: o usuário se
+cria por comando, no servidor, que é também como se troca a senha.
+
+```bash
+docker compose exec api python -m app.criar_usuario nome.do.atendente
+```
+
+Ele pede a senha sem ecoar e nunca a recebe por argumento — o que vai na linha de
+comando fica no histórico do shell e na lista de processos. A senha precisa de
+**12 caracteres no mínimo**, e trocar a senha de alguém **apaga todas as sessões
+daquela pessoa**: quem troca a senha está quase sempre tirando alguém de dentro.
+
+O **formulário público continua aberto**, sem login: pedir senha ali acabaria com
+o canal. Ele tem limite por IP, como o login tem limite de tentativas.
+
+Para publicar fora da máquina, três variáveis mudam juntas:
+
+| Variável | Para quê |
+| --- | --- |
+| `AMBIENTE=publicado` | Liga o `Secure` no cookie e desliga `/docs`, `/redoc` e `/openapi.json` |
+| `ORIGENS_PERMITIDAS` | Obrigatória em `publicado`: quem pode escrever pela API |
+| `PROXY_CONFIAVEL=1` | Só com um proxy reverso à frente **e** a API inalcançável por fora dele |
+
+### Abrir a demonstração
+
+A demonstração mostra o painel cheio, **sem login e sem gravar nada**, para quem
+quer só olhar. Ela sobe no mesmo Compose, em um profile próprio:
+
+```bash
+docker compose --profile demonstracao up -d
+```
+
+E abre em `http://127.0.0.1:8100`. Ela tem **banco e volume próprios**, não
+recebe `GEMINI_API_KEY` nem `TELEGRAM_BOT_TOKEN`, e **toda escrita é recusada no
+servidor** — inclusive o formulário público, que é justamente por onde entraria
+dado real de quem visita.
+
+O que impede o acidente é uma trava: o processo da demonstração lê **apenas**
+`DEMONSTRACAO_DATABASE_URL` e **se recusa a iniciar** sem ela, se o banco não
+terminar em `_demonstracao`, ou se ela apontar para o mesmo banco de
+`DATABASE_URL` — comparado pela **identidade do banco**, e não pelo texto da URL,
+porque `127.0.0.1` e `localhost` são o mesmo servidor escrito de dois jeitos.
+Sem ela, `MODO_DEMONSTRACAO=1` ligado por engano no serviço de sempre abriria o
+painel real, com dados reais, sem login.
+
+Os dados de exemplo têm datas **relativas ao momento da carga** e são recarregados
+ao iniciar e uma vez por dia. Sem isso, em uma semana a página de indicadores
+mostraria sete dias vazios e o painel, uma fila parada.
+
 ### Ligar o canal Telegram
 
 O canal é opcional: sem ele, o sistema roda só com o formulário. Para ligar,
@@ -484,10 +535,16 @@ DATABASE_URL="$DATABASE_TEST_URL" python -m avaliacao --so-busca
 
 ## Limitações
 
-- **Sem login.** O painel não tem autenticação: qualquer pessoa com o endereço
-  abre a fila. Por isso o sistema é para uso local.
-- **Uso local.** Ele roda na sua máquina com Docker Compose, não está publicado
-  e não foi preparado para a internet.
+- **Hospedagem ainda não escolhida.** O sistema já tem login e está preparado
+  para sair da máquina — `AMBIENTE=publicado` liga o `Secure` no cookie e
+  desliga `/docs` —, mas ainda roda com Docker Compose localmente. A escolha de
+  onde publicar ficou para depois, de propósito: tudo funciona local antes.
+- **Sem cadastro aberto nem recuperação de senha.** Usuário se cria por comando,
+  no servidor. Quem perde a senha pede outra pelo mesmo comando. Recuperação por
+  e-mail exigiria enviar e-mail de verdade, que está fora da v1 desde o
+  briefing.
+- **Sem papéis nem permissões.** Todo usuário que entra vê o painel inteiro, e
+  os indicadores não separam por atendente.
 - **Dados fictícios.** As mensagens, as pessoas e os endereços deste repositório
   são inventados. Nada aqui é dado real de cliente.
 - **Um processo do Telegram por vez.** Uma trava no PostgreSQL garante que só
@@ -498,11 +555,9 @@ DATABASE_URL="$DATABASE_TEST_URL" python -m avaliacao --so-busca
 
 ## Próximas versões
 
-A v1.2, com a base de conhecimento, e a v1.3, com os indicadores, já estão
-entregues e descritas acima. Falta:
+A v1.2, com a base de conhecimento, a v1.3, com os indicadores, e a v1.4, com o
+login e a demonstração, já estão entregues e descritas acima. Falta:
 
-- **v1.4 — login e publicação.** Autenticação no painel e o sistema publicado,
-  que são os dois requisitos que faltam para sair do uso local.
 - **v1.5 — ajustes visuais e vídeo.** Acabamento das telas e o vídeo curto da
   demonstração, que ainda falta.
 

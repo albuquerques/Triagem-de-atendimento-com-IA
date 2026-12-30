@@ -39,6 +39,7 @@ import { ENDERECO_DA_BASE } from "@/api/artigos"
 import { ENDERECO_DOS_INDICADORES } from "@/api/indicadores"
 import { Avatar } from "@/componentes/avatar"
 import { Marca } from "@/componentes/marca"
+import { useDemonstracao } from "@/componentes/demonstracao"
 import { useSessao } from "@/componentes/sessao"
 
 /** O `DELETE /api/sessao` que não deu certo. O texto diz as duas coisas que
@@ -146,6 +147,9 @@ export function MenuLateral({
   // montam esta moldura, e nenhuma delas tem o que dizer sobre quem está
   // logado. Fora do provedor, o contexto cai no padrão e o "Sair" não faz nada.
   const { usuario, sair, saindo, falhaAoSair } = useSessao()
+  // Na demonstração não há sessão para largar: o painel já abre sem login,
+  // e o botão só levaria a um 403. Esconder é mais honesto que desligar.
+  const demonstracao = useDemonstracao()
 
   // No celular o menu é uma barra que rola na horizontal, e a visão aberta
   // pode estar fora da vista. `nearest` nas duas direções move só o necessário,
@@ -250,29 +254,33 @@ export function MenuLateral({
             esconder o "Sair" deixaria sem saída quem está preso dentro. No
             celular ele é estreito e quebra em linhas, porque o rodapé é uma
             faixa ao lado do botão, e não uma coluna. */}
-        {falhaAoSair ? (
-          <p
-            role="alert"
-            id={avisoDaSaida}
-            data-testid="falha-ao-sair"
-            className="max-w-[124px] flex-none text-[12px] leading-tight text-destructive menu:max-w-none menu:px-2.5 menu:pb-1.5 menu:text-[13px] menu:leading-relaxed"
-          >
-            {FALHA_AO_SAIR}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => void sair()}
-          disabled={saindo}
-          // Depois da falha o botão é a tentativa seguinte, e o aviso é a
-          // descrição dele: quem usa leitor de tela ouve o motivo junto com o
-          // "Sair", em vez de ter de procurar o texto ao lado.
-          aria-describedby={falhaAoSair ? avisoDaSaida : undefined}
-          className="flex h-10 flex-none items-center gap-2.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 menu:h-[38px] menu:w-full"
-        >
-          <LogOut aria-hidden="true" className="hidden size-4 menu:block" />
-          {saindo ? "Saindo…" : "Sair"}
-        </button>
+        {demonstracao ? null : (
+          <>
+            {falhaAoSair ? (
+              <p
+                role="alert"
+                id={avisoDaSaida}
+                data-testid="falha-ao-sair"
+                className="max-w-[124px] flex-none text-[12px] leading-tight text-destructive menu:max-w-none menu:px-2.5 menu:pb-1.5 menu:text-[13px] menu:leading-relaxed"
+              >
+                {FALHA_AO_SAIR}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void sair()}
+              disabled={saindo}
+              // Depois da falha o botão é a tentativa seguinte, e o aviso é a
+              // descrição dele: quem usa leitor de tela ouve o motivo junto com o
+              // "Sair", em vez de ter de procurar o texto ao lado.
+              aria-describedby={falhaAoSair ? avisoDaSaida : undefined}
+              className="flex h-10 flex-none items-center gap-2.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 menu:h-[38px] menu:w-full"
+            >
+              <LogOut aria-hidden="true" className="hidden size-4 menu:block" />
+              {saindo ? "Saindo…" : "Sair"}
+            </button>
+          </>
+        )}
       </span>
     </nav>
   )

@@ -62,18 +62,41 @@ describe("a faixa de aviso", () => {
   })
 })
 
+describe("o menu", () => {
+  it("não mostra o Sair, porque não há sessão para largar", async () => {
+    abrir("/painel", { demonstracao: true })
+
+    await waitFor(() => expect(faixa()).toBeInTheDocument())
+    expect(
+      screen.queryByRole("button", { name: /^sair$/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it("no sistema de verdade o Sair continua lá", async () => {
+    abrir("/painel", { demonstracao: false })
+
+    expect(
+      await screen.findByRole("button", { name: /^sair$/i })
+    ).toBeInTheDocument()
+  })
+})
+
 describe("os botões que gravam", () => {
   it("o envio do formulário público fica desligado", async () => {
     abrir("/", { demonstracao: true })
 
-    const botao = await screen.findByRole("button", { name: /enviar mensagem/i })
+    const botao = await screen.findByRole("button", {
+      name: /enviar mensagem/i,
+    })
     await waitFor(() => expect(botao).toBeDisabled())
   })
 
   it("no sistema de verdade ele continua ligado", async () => {
     abrir("/", { demonstracao: false })
 
-    const botao = await screen.findByRole("button", { name: /enviar mensagem/i })
+    const botao = await screen.findByRole("button", {
+      name: /enviar mensagem/i,
+    })
     expect(botao).toBeEnabled()
   })
 })

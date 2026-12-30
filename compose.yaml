@@ -41,6 +41,20 @@ services:
   # Em desenvolvimento, use o servidor do Vite em FRONTEND_PORT, que faz proxy de /api.
   api:
     <<: *aplicacao
+    environment:
+      <<: *banco-aplicacao
+      # Sem repassar variável por variável, cada uma destas cairia no padrão do
+      # código dentro do contêiner, e a publicação subiria com AMBIENTE=local —
+      # sem `Secure` no cookie e com `/docs` aberta — por esquecimento.
+      AMBIENTE: ${AMBIENTE:-local}
+      SESSAO_VALIDADE_HORAS: ${SESSAO_VALIDADE_HORAS:-168}
+      ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:-}
+      PROXY_CONFIAVEL: ${PROXY_CONFIAVEL:-0}
+      LOGIN_FALHAS_POR_USUARIO_IP: ${LOGIN_FALHAS_POR_USUARIO_IP:-5}
+      LOGIN_FALHAS_POR_IP: ${LOGIN_FALHAS_POR_IP:-20}
+      LOGIN_JANELA_MINUTOS: ${LOGIN_JANELA_MINUTOS:-15}
+      FORMULARIO_TICKETS_POR_IP: ${FORMULARIO_TICKETS_POR_IP:-5}
+      FORMULARIO_JANELA_MINUTOS: ${FORMULARIO_JANELA_MINUTOS:-60}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
 
@@ -57,6 +71,7 @@ services:
       WORKER_PRIMEIRO_REAGENDAMENTO_SEGUNDOS: ${WORKER_PRIMEIRO_REAGENDAMENTO_SEGUNDOS:-30}
       WORKER_REAGENDAMENTO_SEGUNDOS: ${WORKER_REAGENDAMENTO_SEGUNDOS:-300}
       IA_TIMEOUT_TOTAL_SEGUNDOS: ${IA_TIMEOUT_TOTAL_SEGUNDOS:-60}
+      IA_TETO_DIARIO_CHAMADAS: ${IA_TETO_DIARIO_CHAMADAS:-400}
     command: ["python", "-m", "app.iniciar_worker"]
     # Permite concluir a reserva em andamento antes de o Compose forçar a saída.
     stop_grace_period: 310s
@@ -67,8 +82,48 @@ services:
     environment:
       <<: *banco-aplicacao
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_LIMITE_MENSAGENS_HORA: ${TELEGRAM_LIMITE_MENSAGENS_HORA:-20}
     command: ["python", "-m", "app.iniciar_telegram"]
     stop_grace_period: 30s
 
+  # --- Demonstração para recrutadores ---
+  # Sob profile próprio: `docker compose up` sem profile nunca a sobe. Banco e
+  # volume próprios porque o formulário público é aberto e quem escreve nele
+  # pode digitar dado real — um visitante da demonstração não pode ver isso.
+  db-demonstracao:
+    <<: *postgres
+    profiles: ["demonstracao"]
+    environment:
+      POSTGRES_DB: ${DEMONSTRACAO_POSTGRES_DB:-atendimento_demonstracao}
+      POSTGRES_USER: ${POSTGRES_USER:-atendimento}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-troque-esta-senha-local}
+    ports:
+      - "127.0.0.1:${DEMONSTRACAO_POSTGRES_PORT:-5500}:5432"
+    volumes:
+      - postgres-demonstracao:/var/lib/postgresql/data
+
+  demonstracao:
+    build: .
+    profiles: ["demonstracao"]
+    environment:
+      # **Não recebe `DATABASE_URL`.** O processo lê apenas a URL abaixo e se
+      # recusa a iniciar sem ela ou se o banco não terminar em `_demonstracao`.
+      # Também não recebe `GEMINI_API_KEY` nem `TELEGRAM_BOT_TOKEN`: não há
+      # worker nem Telegram aqui, e chave que não chega não vaza.
+      DEMONSTRACAO_DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-atendimento}:${POSTGRES_PASSWORD:-troque-esta-senha-local}@db-demonstracao:5432/${DEMONSTRACAO_POSTGRES_DB:-atendimento_demonstracao}"
+      MODO_DEMONSTRACAO: "1"
+      AMBIENTE: ${AMBIENTE:-local}
+      ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:-}
+    depends_on:
+      db-demonstracao:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMONSTRACAO_PORT:-8100}:8000"
+    # Migra, carrega os exemplos e recarrega uma vez por dia. As datas são
+    # relativas ao momento da carga: sem a recarga, em uma semana a página de
+    # indicadores mostraria sete dias vazios e o painel, uma fila parada.
+    command: ["python", "-m", "app.demonstracao.servir"]
+
 volumes:
   postgres:
+  postgres-demonstracao:
