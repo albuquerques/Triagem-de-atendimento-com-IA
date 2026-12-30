@@ -25,6 +25,7 @@ from app.ia.contrato import (
 from app.ia.prompt import (
     PROMPT_CLASSIFICACAO,
     PROMPT_CLASSIFICACAO_V2,
+    PROMPT_CLASSIFICACAO_V4,
     VERSAO_PROMPT,
     montar_entrada,
 )
@@ -50,7 +51,7 @@ class ClienteIAGemini:
                 "Defina GEMINI_API_KEY no ambiente do worker para usar Gemini."
             )
         self._modelo = modelo
-        if versao_prompt not in ("2", "3"):
+        if versao_prompt not in ("2", "3", "4"):
             raise ValueError("Versão de prompt desconhecida.")
         self._versao_prompt = versao_prompt
         # Disponível após cada chamada do cliente síncrono, inclusive JSON inválido.
@@ -117,7 +118,7 @@ class ClienteIAGemini:
                 raise RespostaInvalida("O Gemini não concluiu a classificação.")
             schema = (
                 ConteudoClassificacao
-                if self._versao_prompt == "3"
+                if self._versao_prompt in ("3", "4")
                 else ConteudoClassificacaoV2
             )
             conteudo = schema.model_validate_json(resposta.text or "")
@@ -154,19 +155,23 @@ class ClienteIAGemini:
                         model=self._modelo,
                         contents=(
                             montar_entrada(mensagem, artigos)
-                            if self._versao_prompt == "3"
+                            if self._versao_prompt in ("3", "4")
                             else mensagem
                         ),
                         config=types.GenerateContentConfig(
                             system_instruction=(
-                                PROMPT_CLASSIFICACAO
-                                if self._versao_prompt == "3"
-                                else PROMPT_CLASSIFICACAO_V2
+                                PROMPT_CLASSIFICACAO_V2
+                                if self._versao_prompt == "2"
+                                else (
+                                    PROMPT_CLASSIFICACAO_V4
+                                    if self._versao_prompt == "4"
+                                    else PROMPT_CLASSIFICACAO
+                                )
                             ),
                             response_mime_type="application/json",
                             response_json_schema=(
                                 ConteudoClassificacao
-                                if self._versao_prompt == "3"
+                                if self._versao_prompt in ("3", "4")
                                 else ConteudoClassificacaoV2
                             ).model_json_schema(),
                             automatic_function_calling=types.AutomaticFunctionCallingConfig(

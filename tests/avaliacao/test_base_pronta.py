@@ -48,9 +48,10 @@ def rodar(capsys, tmp_path, versao="3"):
     return codigo, saida.out, saida.err, resultados
 
 
+@pytest.mark.parametrize("versao", ["3", "4"])
 @pytest.mark.parametrize("estado", ["sem_tabela", "vazia", "incompleta"])
-def test_prompt_3_recusa_base_incompleta_antes_de_chamar_modelo(
-    banco_em_memoria, monkeypatch, capsys, tmp_path, estado
+def test_prompt_com_regras_recusa_base_incompleta_antes_de_chamar_modelo(
+    banco_em_memoria, monkeypatch, capsys, tmp_path, estado, versao
 ):
     if estado != "sem_tabela":
         chaves = ["cobranca-duplicada"] if estado == "incompleta" else []
@@ -64,7 +65,7 @@ def test_prompt_3_recusa_base_incompleta_antes_de_chamar_modelo(
 
     monkeypatch.setattr(comando, "executar", executar_indevido)
 
-    codigo, _, erros, resultados = rodar(capsys, tmp_path)
+    codigo, _, erros, resultados = rodar(capsys, tmp_path, versao)
 
     assert codigo == comando.RECUSA
     assert "A avaliação não começou" in erros
@@ -77,19 +78,21 @@ def test_prompt_3_recusa_base_incompleta_antes_de_chamar_modelo(
     assert not resultados.exists()
 
 
-def test_prompt_3_roda_com_todas_as_regras_esperadas(
-    banco_em_memoria, monkeypatch, capsys, tmp_path
+@pytest.mark.parametrize("versao", ["3", "4"])
+def test_prompt_com_regras_roda_com_todas_as_regras_esperadas(
+    banco_em_memoria, monkeypatch, capsys, tmp_path, versao
 ):
     chaves = sorted(set().union(*carregar_esperados().values()))
     preparar_artigos(banco_em_memoria, chaves)
     monkeypatch.setattr(comando, "buscar_com_chaves", lambda _sessao, _msg: ([], {}))
 
-    codigo, saida, erros, resultados = rodar(capsys, tmp_path)
+    codigo, saida, erros, resultados = rodar(capsys, tmp_path, versao)
 
     assert codigo == 0
     assert erros == ""
     assert "Execução de hoje" in saida
     assert len(Registro(resultados).ler()) == 1
+    assert Registro(resultados).ler()[0].versao_prompt == versao
 
 
 def test_prompt_3_orienta_reativar_regra_existente_inativa(
