@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import MAXIMO_TENTATIVAS, Configuracao
-from app.db.fila import reservar_proximo_ticket
+from app.db.fila import encaminhar_esgotados, reservar_proximo_ticket
 from app.db.modelos import TentativaIA, Ticket
 from app.formatos import StatusTicket
 
@@ -63,23 +63,10 @@ def reservar_ticket(
         )
         teto = (configuracao or Configuracao()).ia_teto_diario_chamadas
         if chamadas + 2 * reservas + 2 > teto:
-            # O teto impede chamadas novas, mas não pode segurar a transição
-            # de quem já consumiu as três tentativas. Repete aqui a recuperação
-            # da fila, que em situação normal ocorre ao reservar_proximo_ticket.
-            esgotados = (
-                select(Ticket.id)
-                .where(
-                    Ticket.status == StatusTicket.PENDENTE,
-                    Ticket.proxima_tentativa_em <= instante,
-                    Ticket.tentativas >= MAXIMO_TENTATIVAS,
-                )
-                .with_for_update(skip_locked=True)
-            )
-            sessao.execute(
-                update(Ticket)
-                .where(Ticket.id.in_(esgotados))
-                .values(status=StatusTicket.REVISAO_MANUAL)
-            )
+            # O teto impede chamadas novas, mas não pode segurar a transição de
+            # quem já consumiu as três tentativas: ela não gasta cota nenhuma.
+            # A condição da fila mora em app/db/fila.py, e não copiada aqui.
+            encaminhar_esgotados(sessao, agora=instante)
             return None
         ticket = reservar_proximo_ticket(sessao, agora=instante)
         if ticket is None:
