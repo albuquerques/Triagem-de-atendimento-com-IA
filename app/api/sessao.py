@@ -13,14 +13,13 @@ antes do `scrypt`**. Ao contrário, a tentativa barrada ainda pagaria os 32 MiB 
 derivação, e o limite deixaria de ser defesa para virar o próprio ataque.
 """
 
-from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi import HTTPException, Request, Response, status
 
 from app.api.acesso import (
     NOME_DO_COOKIE,
     ConfiguracaoDaApi,
     UsuarioDaSessao,
     apagar_cookie,
-    conferir_origem,
     endereco_do_pedido,
     gravar_cookie,
 )
@@ -83,7 +82,7 @@ def _tamanhos_cabem(usuario: str, senha: str) -> bool:
     return True
 
 
-@aberto.post("/sessao", dependencies=[Depends(conferir_origem)])
+@aberto.post("/sessao")
 def entrar(
     dados: Credenciais,
     pedido: Request,

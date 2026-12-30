@@ -19,9 +19,12 @@ PREFIXO = "/api"
 
 # Sem sessão, por contrato: a sonda da API, o formulário público — pedir login
 # nele acabaria com o canal — e o próprio login, de que precisa justamente quem
-# ainda não entrou.
-aberto = APIRouter()
+# ainda não entrou. **Sem sessão não quer dizer sem `Origin`**: toda escrita da
+# API confere a origem, e aqui ela é o freio contra despejo de ticket a partir
+# de página alheia, com o navegador de quem nem sabe que está postando — um caso
+# que o limite por IP alcança mal, porque cada visitante leva o próprio balde.
+aberto = APIRouter(dependencies=[Depends(conferir_origem)])
 
 # Todo o resto da API. Sem sessão válida, 401; sem `Origin` da lista nas rotas
-# que escrevem, 403.
+# que escrevem, 403 — mesmo com a sessão válida.
 painel = APIRouter(dependencies=[Depends(exigir_sessao), Depends(conferir_origem)])

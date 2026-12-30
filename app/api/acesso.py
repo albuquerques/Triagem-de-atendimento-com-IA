@@ -109,16 +109,17 @@ def origem_aceita(origem: str | None, configuracao: Configuracao) -> bool:
     return _origem_local(origem)
 
 
-def conferir_origem(pedido: Request, configuracao: ConfiguracaoDaApi) -> None:
+def conferir_origem(pedido: Request) -> None:
     """Toda escrita precisa de um `Origin` da lista; sem ele ou com outro, 403.
 
     Vale **mesmo com sessão válida**: é disso que se trata. A leitura passa
     direto, porque o que se barra aqui é o efeito de um pedido forjado, não a
-    consulta.
+    consulta — e é por isso que a configuração é lida aqui dentro, e não como
+    dependência: uma sonda que só lê não tem por que exigir que ela exista.
     """
     if pedido.method not in METODOS_QUE_ESCREVEM:
         return
-    if not origem_aceita(pedido.headers.get("Origin"), configuracao):
+    if not origem_aceita(pedido.headers.get("Origin"), configuracao_do_app(pedido)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, ORIGEM_RECUSADA)
 
 

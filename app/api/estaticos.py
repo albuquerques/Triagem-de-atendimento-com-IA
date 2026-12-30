@@ -17,7 +17,13 @@ from fastapi.staticfiles import StaticFiles
 
 RAIZ_DO_PROJETO = Path(__file__).resolve().parents[2]
 BUILD_PADRAO = RAIZ_DO_PROJETO / "frontend" / "dist"
-PREFIXOS_SEM_TELAS = ("/api", "/assets")
+# Os três caminhos da documentação entram aqui junto com a API e os arquivos do
+# build: eles **não são tela em ambiente nenhum**. Em `local` são a documentação
+# de verdade, servida pelo próprio FastAPI; em `publicado` o FastAPI não os
+# registra e eles têm de responder **404**, que é o que o contrato promete. Sem
+# esta linha, com o build publicado — que é justamente o caso do Docker —, o
+# tratador de 404 devolveria o `index.html` e o 404 viraria 200 com uma tela.
+PREFIXOS_SEM_TELAS = ("/api", "/assets", "/docs", "/redoc", "/openapi.json")
 METODOS_DE_LEITURA = frozenset({"GET", "HEAD"})
 
 

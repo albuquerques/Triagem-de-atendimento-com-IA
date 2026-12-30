@@ -240,8 +240,14 @@ def cliente_publico(endereco_da_api):
     login, e um cliente único que fizesse login apagaria a diferença. Se um dia
     `POST /api/tickets` passar a exigir sessão, é por este fixture que o teste
     grita.
+
+    O `Origin` vai junto, e não é login: toda escrita da API o exige, e o
+    navegador o manda em todo `POST`, inclusive o da própria página. Este é o
+    caso de todo dia do formulário.
     """
-    with Client(base_url=endereco_da_api, timeout=10) as cliente_http:
+    with Client(
+        base_url=endereco_da_api, timeout=10, headers={"Origin": endereco_da_api}
+    ) as cliente_http:
         yield cliente_http
 
 

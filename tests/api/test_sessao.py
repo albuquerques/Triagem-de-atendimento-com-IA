@@ -191,9 +191,15 @@ class TestOPortao:
 class TestOrigin:
     """A segunda tranca: toda escrita precisa de um `Origin` da lista."""
 
-    def test_toda_escrita_do_painel_recusa_sem_origin(self, api, requisitar, cookie):
+    def test_toda_escrita_da_api_recusa_sem_origin(self, api, requisitar, cookie):
+        # Toda `POST`, `PUT` e `DELETE`, sem exceção: as do painel e as duas
+        # abertas. O login e o formulário público não pedem sessão, mas pedem
+        # origem — no formulário ela é o freio contra despejo de ticket a partir
+        # de página alheia, que o limite por IP alcança mal.
         escritas = [
-            (metodo, caminho) for metodo, caminho in rotas_de(painel) if metodo != "GET"
+            (metodo, caminho)
+            for metodo, caminho in rotas_de(aberto) + rotas_de(painel)
+            if metodo != "GET"
         ]
         recusadas = {
             (metodo, caminho): requisitar(
@@ -233,6 +239,15 @@ class TestOrigin:
         assert de_fora.status_code == HTTPStatus.FORBIDDEN
         assert da_lista.status_code == HTTPStatus.OK
 
+    def test_o_formulario_publico_pede_origem_mas_nao_sessao(self, api, enviar):
+        # O freio não pode virar login: o formulário é a porta aberta, e é por
+        # este teste que o dia em que ela fechar aparece.
+        com_origem = enviar(api, "/api/tickets", json=TICKET)
+        sem_origem = enviar(api, "/api/tickets", json=TICKET, origem=None)
+
+        assert com_origem.status_code == HTTPStatus.CREATED
+        assert sem_origem.status_code == HTTPStatus.FORBIDDEN
+
     def test_a_leitura_passa_sem_origin(self, api, pedir, cookie):
         # O que se barra é o efeito de um pedido forjado, não a consulta.
         resposta = pedir(api, "/api/sessao", cookies=cookie, origem=None)
@@ -241,19 +256,49 @@ class TestOrigin:
 
 
 DOCUMENTACAO = ["/docs", "/redoc", "/openapi.json"]
+TELA = "tela de mentira"
+
+
+@pytest.fixture
+def com_build(tmp_path, monkeypatch):
+    """Um build do React publicado, como no Docker.
+
+    Sem ele o teste da documentação provaria o ambiente, e não o código: é só
+    com o build no ar que o tratador de 404 das telas entra em cena, e era por
+    ele que `/docs` respondia a tela em vez do 404 que o contrato promete.
+    """
+    (tmp_path / "index.html").write_text(f"<!doctype html><title>{TELA}</title>")
+    monkeypatch.setenv("FRONTEND_BUILD", str(tmp_path))
+    return tmp_path
 
 
 class TestDocumentacao:
     """`/docs`, `/redoc` e `/openapi.json` publicam o desenho inteiro da API."""
 
-    @pytest.mark.parametrize("caminho", DOCUMENTACAO)
-    def test_ligada_no_ambiente_local(self, pedir, caminho):
-        assert pedir(criar_app(Configuracao()), caminho).status_code == HTTPStatus.OK
+    def test_o_build_esta_mesmo_no_ar(self, com_build, pedir):
+        # A premissa dos dois testes abaixo: se o build não estivesse publicado,
+        # o 404 deles passaria por falta de telas, não por causa do código.
+        resposta = pedir(criar_app(PUBLICADO), "/painel")
+
+        assert resposta.status_code == HTTPStatus.OK
+        assert TELA in resposta.text
 
     @pytest.mark.parametrize("caminho", DOCUMENTACAO)
-    def test_desligada_quando_publicado(self, pedir, caminho):
-        # Uma rota que não existe não tem como ter falha de autorização.
-        assert pedir(criar_app(PUBLICADO), caminho).status_code == HTTPStatus.NOT_FOUND
+    def test_ligada_no_ambiente_local(self, com_build, pedir, caminho):
+        resposta = pedir(criar_app(Configuracao()), caminho)
+
+        assert resposta.status_code == HTTPStatus.OK
+        # É a documentação de verdade, e não a tela do React.
+        assert TELA not in resposta.text
+
+    @pytest.mark.parametrize("caminho", DOCUMENTACAO)
+    def test_desligada_quando_publicado(self, com_build, pedir, caminho):
+        resposta = pedir(criar_app(PUBLICADO), caminho)
+
+        # Uma rota que não existe não tem como ter falha de autorização — mas só
+        # se ela de fato não existir: caindo na SPA, o 404 vira 200 com uma tela.
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+        assert TELA not in resposta.text
 
     def test_publicado_sem_origens_nao_sobe(self):
         # Um padrão permissivo que sobrevivesse à publicação seria pior que
@@ -298,7 +343,7 @@ class TestOCorpoDasTresRotas:
             json={"usuario": NOME, "senha": SENHA, "lembrar": True},
         )
 
-        assert resposta.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+        assert resposta.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 class TestOCookie:
