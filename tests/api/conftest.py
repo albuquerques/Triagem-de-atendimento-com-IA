@@ -53,10 +53,25 @@ def _requisitar(
 
 
 def _com_origem(origem: str | None, kwargs: dict[str, Any]) -> dict[str, Any]:
-    """Põe o `Origin` padrão, a menos que o teste peça outro ou nenhum."""
-    cabecalhos = dict(kwargs.pop("headers", None) or {})
-    if origem is not None:
-        cabecalhos.setdefault("Origin", origem)
+    """Põe o `Origin` padrão, a menos que o teste peça outro ou nenhum.
+
+    Aceita também uma **lista de pares**, que é como se manda o mesmo cabeçalho
+    repetido: um dicionário guardaria só a última ocorrência, e é justamente a
+    repetição que alguns testes precisam mandar.
+    """
+    recebidos = kwargs.pop("headers", None)
+
+    if isinstance(recebidos, list):
+        cabecalhos: Any = list(recebidos)
+        if origem is not None and not any(
+            nome.lower() == "origin" for nome, _ in cabecalhos
+        ):
+            cabecalhos.append(("Origin", origem))
+    else:
+        cabecalhos = dict(recebidos or {})
+        if origem is not None:
+            cabecalhos.setdefault("Origin", origem)
+
     return {**kwargs, "headers": cabecalhos}
 
 

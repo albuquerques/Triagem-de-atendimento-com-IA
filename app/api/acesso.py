@@ -62,15 +62,37 @@ def endereco_do_pedido(pedido: Request, configuracao: Configuracao) -> str:
     """De onde veio a requisição, para o balde do limite.
 
     O `X-Forwarded-For` só é lido com `PROXY_CONFIAVEL`. Sem ele o cabeçalho é
-    ignorado por completo: qualquer um pode mandá-lo, e aceitá-lo sempre daria a
-    cada requisição um balde novo — o limite viraria enfeite. Quando há proxy, o
-    primeiro endereço da lista é o do cliente; os seguintes são os saltos.
+    **ignorado por completo**: qualquer um pode mandá-lo, e aceitá-lo sempre
+    daria a cada requisição um balde novo — o limite viraria enfeite.
+
+    Com proxy, vale o **último** endereço da lista, nunca o primeiro. A lista
+    cresce pela direita: cada proxy acrescenta ao fim o endereço de quem falou
+    com ele, então o último foi escrito pelo nosso proxy e tudo que vem antes é
+    texto que o cliente mandou. Ler o primeiro é o mesmo que acreditar no
+    cliente: doze tentativas com um endereço forjado diferente a cada vez
+    ganhariam doze baldes e passariam pelo limite de cinco.
+
+    **`PROXY_CONFIAVEL` significa exatamente um proxy à frente, e a API não
+    alcançável por fora dele.** São as duas condições que fazem a regra do
+    último elemento valer. Com dois proxies, o último da lista passa a ser o
+    primeiro proxy, e não o cliente. E se a API puder ser chamada direto, quem
+    chamar assim é o único a escrever o cabeçalho: não há proxy acrescentando
+    nada ao fim, e o endereço forjado vira o último. Nenhuma regra de leitura
+    distingue esse caso — quem o fecha é a rede, não o código.
+
+    O cabeçalho pode chegar **repetido**, e `get` devolveria só a primeira
+    ocorrência — quem mandasse dois escolheria qual seria lido. `getlist` junta
+    todas na ordem em que chegaram, que é a ordem em que a lista cresceu.
     """
     if configuracao.proxy_confiavel:
-        encaminhado = pedido.headers.get("X-Forwarded-For", "")
-        primeiro = encaminhado.split(",")[0].strip()
-        if primeiro:
-            return primeiro
+        enderecos = [
+            parte.strip()
+            for cabecalho in pedido.headers.getlist("x-forwarded-for")
+            for parte in cabecalho.split(",")
+            if parte.strip()
+        ]
+        if enderecos:
+            return enderecos[-1]
     return pedido.client.host if pedido.client else ""
 
 

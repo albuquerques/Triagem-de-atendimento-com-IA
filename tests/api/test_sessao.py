@@ -468,6 +468,45 @@ class TestCredenciais:
         assert resposta.json() == {"detail": CREDENCIAL_RECUSADA}
         assert contar_derivacoes() == 0
 
+    def test_caractere_nulo_no_usuario_recusa_sem_tocar_no_banco(
+        self, api, sessao, usuario, contar_derivacoes, enviar
+    ):
+        # O PostgreSQL recusa `\x00` em `text`, e o nome entra na tabela dos
+        # contadores antes de qualquer outra coisa: sem esta conferência o
+        # pedido morria com 500 no meio da consulta. E um 500 ali é uma resposta
+        # **diferente** do 401 de todo mundo, então viraria um jeito de
+        # distinguir o que o contrato quer indistinguível.
+        resposta = entrar(enviar, api, nome=f"{NOME}\x00")
+
+        assert resposta.status_code == HTTPStatus.UNAUTHORIZED
+        assert resposta.json() == {"detail": CREDENCIAL_RECUSADA}
+        assert contar_derivacoes() == 0
+        # Nem o contador foi tocado: a recusa vem antes de qualquer consulta.
+        assert sessao.scalars(select(LimiteDeAcesso)).all() == []
+
+    def test_caractere_nulo_na_senha_e_so_senha_errada(self, api, usuario, enviar):
+        # A senha não é gravada em lugar nenhum — é derivada e comparada —,
+        # então não há consulta para derrubar. Ela segue o caminho de sempre e
+        # recebe o 401 de sempre: recusá-la antes tiraria de alguém uma senha
+        # que o servidor aceita.
+        resposta = entrar(enviar, api, chave=f"senha-com\x00{SENHA}")
+
+        assert resposta.status_code == HTTPStatus.UNAUTHORIZED
+        assert resposta.json() == {"detail": CREDENCIAL_RECUSADA}
+
+    @pytest.mark.parametrize("campo", sorted(TICKET))
+    def test_caractere_nulo_no_formulario_publico_nao_derruba_a_rota(
+        self, api, enviar, campo
+    ):
+        # O que vale para o usuário vale para os três campos do formulário: o
+        # 422 aponta o campo, e o 500 não acontece.
+        resposta = enviar(
+            api, "/api/tickets", json={**TICKET, campo: f"{TICKET[campo]}\x00"}
+        )
+
+        assert resposta.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert [erro["campo"] for erro in resposta.json()["erros"]] == [campo]
+
     def test_o_login_certo_nao_gasta_o_limite(self, api, sessao, usuario, enviar):
         entrar(enviar, api)
 
@@ -581,22 +620,145 @@ class TestLimiteDoFormulario:
 
         assert disfarcado.status_code == HTTPStatus.TOO_MANY_REQUESTS
 
-    def test_com_proxy_confiavel_o_cabecalho_manda(self, montar_api_com, enviar):
+    def test_com_proxy_confiavel_vale_o_que_o_proxy_acrescentou(
+        self, montar_api_com, enviar
+    ):
         api = montar_api_com(
             Configuracao(formulario_tickets_por_ip=1, proxy_confiavel=True)
         )
-        de_um_cliente = {"X-Forwarded-For": "198.51.100.7"}
 
-        primeiro = self.mandar(enviar, api, headers=de_um_cliente)
-        repetido = self.mandar(enviar, api, headers=de_um_cliente)
+        primeiro = self.mandar(enviar, api, headers=do_cliente())
+        repetido = self.mandar(enviar, api, headers=do_cliente())
         outro_cliente = self.mandar(
-            enviar, api, headers={"X-Forwarded-For": "203.0.113.9, 198.51.100.7"}
+            enviar, api, headers={"X-Forwarded-For": OUTRO_CLIENTE}
         )
 
         assert primeiro.status_code == HTTPStatus.CREATED
         assert repetido.status_code == HTTPStatus.TOO_MANY_REQUESTS
-        # O primeiro endereço da lista é o do cliente; os seguintes são saltos.
+        # Outro endereço, outro balde: o limite é por cliente, não global.
         assert outro_cliente.status_code == HTTPStatus.CREATED
+
+
+# O endereço que o proxy da frente acrescenta ao fim da lista: o cliente de
+# verdade, visto por quem falou com ele.
+CLIENTE_ATRAS_DO_PROXY = "198.51.100.7"
+OUTRO_CLIENTE = "198.51.100.8"
+
+
+def do_cliente(forjado: str = "") -> dict[str, str]:
+    """O `X-Forwarded-For` como ele chega atrás de um proxy.
+
+    O que o cliente escreve vem **antes**; o proxy acrescenta ao fim o endereço
+    de quem falou com ele. `forjado` é a parte que o cliente inventou.
+    """
+    lista = f"{forjado}, {CLIENTE_ATRAS_DO_PROXY}" if forjado else CLIENTE_ATRAS_DO_PROXY
+    return {"X-Forwarded-For": lista}
+
+
+def em_dois_cabecalhos(forjado: str) -> list[tuple[str, str]]:
+    """A mesma lista, partida em duas ocorrências do cabeçalho.
+
+    É o jeito de escolher qual delas o servidor lê, se ele ler só uma.
+    """
+    return [
+        ("X-Forwarded-For", forjado),
+        ("X-Forwarded-For", CLIENTE_ATRAS_DO_PROXY),
+    ]
+
+
+class TestOEnderecoDoCliente:
+    """Qual endereço entra no balde do limite, atrás de um proxy confiável.
+
+    O defeito que estes testes guardam saiu de uma sondagem de verdade: doze
+    logins errados, cada um com um `X-Forwarded-For` diferente, passaram sem
+    nenhum 429 — a API lia o **primeiro** endereço da lista, que é escrito pelo
+    cliente, e cada forja ganhava um balde novo. O limite virava enfeite.
+
+    Os testes montam o cabeçalho **como ele chega atrás de um proxy**: a forja
+    do cliente e, depois dela, o endereço que o proxy acrescentou. Bater direto
+    na API com `PROXY_CONFIAVEL` ligado é outra coisa — ali não há proxy
+    acrescentando nada, o único elemento é o forjado, e nenhuma regra de leitura
+    de cabeçalho distingue isso. Aquele caso não se conserta no código, e um
+    teste que esperasse 429 nele estaria pedindo uma regra errada: quem o fecha
+    é a rede, deixando a API inalcançável por fora do proxy.
+    """
+
+    def test_doze_tentativas_com_ip_forjado_caem_no_mesmo_balde(
+        self, montar_api_com, usuario, enviar
+    ):
+        api = montar_api_com(Configuracao(proxy_confiavel=True))
+
+        codigos = [
+            entrar(
+                enviar,
+                api,
+                chave="errada-mas-longa",
+                headers=do_cliente(f"203.0.113.{numero}"),
+            ).status_code
+            for numero in range(12)
+        ]
+
+        # O endereço real é o mesmo nas doze, então o balde é um só: cinco
+        # falhas e o limite fecha. Antes da correção, passavam as doze.
+        assert codigos[:5] == [HTTPStatus.UNAUTHORIZED] * 5
+        assert codigos[5:] == [HTTPStatus.TOO_MANY_REQUESTS] * 7
+
+    def test_o_cabecalho_repetido_tambem_cai_no_mesmo_balde(
+        self, montar_api_com, usuario, enviar
+    ):
+        # `headers.get` devolveria só a primeira ocorrência, e quem mandasse
+        # duas escolheria qual seria lida. As duas são uma lista só, na ordem em
+        # que chegaram.
+        api = montar_api_com(Configuracao(proxy_confiavel=True))
+
+        codigos = [
+            entrar(
+                enviar,
+                api,
+                chave="errada-mas-longa",
+                headers=em_dois_cabecalhos(f"203.0.113.{numero}"),
+            ).status_code
+            for numero in range(12)
+        ]
+
+        assert codigos[:5] == [HTTPStatus.UNAUTHORIZED] * 5
+        assert codigos[5:] == [HTTPStatus.TOO_MANY_REQUESTS] * 7
+
+    def test_a_lista_forjada_antes_do_proxy_nao_muda_o_balde(
+        self, montar_api_com, enviar
+    ):
+        api = montar_api_com(
+            Configuracao(formulario_tickets_por_ip=1, proxy_confiavel=True)
+        )
+
+        primeiro = enviar(api, "/api/tickets", json=TICKET, headers=do_cliente())
+        com_lista_inteira = enviar(
+            api,
+            "/api/tickets",
+            json=TICKET,
+            headers=do_cliente("203.0.113.1, 203.0.113.2, 203.0.113.3"),
+        )
+
+        assert primeiro.status_code == HTTPStatus.CREATED
+        assert com_lista_inteira.status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+    def test_sem_proxy_confiavel_o_cabecalho_continua_ignorado(
+        self, montar_api_com, usuario, enviar
+    ):
+        api = montar_api_com(Configuracao())
+
+        codigos = [
+            entrar(
+                enviar,
+                api,
+                chave="errada-mas-longa",
+                headers=do_cliente(f"203.0.113.{numero}"),
+            ).status_code
+            for numero in range(6)
+        ]
+
+        # O endereço sai da conexão, e o cabeçalho não existe para a API.
+        assert codigos[5] == HTTPStatus.TOO_MANY_REQUESTS
 
 
 @pytest.fixture

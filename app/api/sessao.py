@@ -66,14 +66,35 @@ def _pedir_espera(codigo: int, detalhe: str, segundos: int) -> HTTPException:
     return HTTPException(codigo, detalhe, headers={"Retry-After": str(segundos)})
 
 
-def _tamanhos_cabem(usuario: str, senha: str) -> bool:
-    """Recusa nome e senha fora do tamanho **antes** de derivar qualquer coisa.
+def _credencial_utilizavel(usuario: str, senha: str) -> bool:
+    """Recusa o que não chega a ser credencial **antes** de banco ou `scrypt`.
 
-    O `scrypt` deriva sobre a senha inteira: um campo sem teto deixaria mandar
-    megabytes e cobrar o custo deles do servidor, ainda por cima por dentro do
-    semáforo. A recusa é o mesmo 401 de credencial — dizer "senha comprida
-    demais" seria contar quais regras o servidor aplica a quem ainda não entrou.
+    São duas conferências, e as duas acontecem aqui, no começo:
+
+    **Tamanho.** O `scrypt` deriva sobre a senha inteira: um campo sem teto
+    deixaria mandar megabytes e cobrar o custo deles do servidor, ainda por cima
+    por dentro do semáforo.
+
+    **Caractere nulo no nome.** O PostgreSQL recusa `\x00` em `text`, e o nome
+    entra na tabela dos contadores antes de qualquer outra coisa — sem esta
+    conferência a requisição morreria com 500 no meio da consulta. E um 500 ali
+    não é só feiura: ele é uma resposta **diferente** do 401 que todo mundo
+    recebe, então viraria um jeito de distinguir o que o contrato quer
+    indistinguível.
+
+    A senha não passa pela mesma peneira, de propósito: ela não é gravada em
+    lugar nenhum — é derivada e comparada —, então não há consulta para
+    derrubar. Recusá-la aqui tiraria de alguém uma senha que o servidor aceita,
+    e isso é inventar validação onde não há problema. Os campos do formulário
+    público também ficam de fora: lá o esquema já recusa o nulo com 422, antes
+    do banco.
+
+    A recusa é o mesmo 401 de credencial. Dizer "senha comprida demais" ou
+    "caractere inválido" contaria quais regras o servidor aplica a quem ainda
+    não entrou.
     """
+    if "\x00" in usuario:
+        return False
     try:
         conferir_nome(usuario)
         conferir_tamanho(senha)
@@ -99,7 +120,7 @@ def entrar(
     então acertar não consome o orçamento de quem erra.
     """
     nome = dados.usuario.strip()
-    if not _tamanhos_cabem(nome, dados.senha):
+    if not _credencial_utilizavel(nome, dados.senha):
         raise _recusar_credencial()
 
     reserva = reservar_tentativa_de_login(

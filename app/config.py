@@ -48,7 +48,11 @@ class Configuracao(BaseModel):
     origens_permitidas: tuple[str, ...] = ()
     # Sem ele, o endereço sai da conexão e o `X-Forwarded-For` é **ignorado por
     # completo**: qualquer um manda esse cabeçalho, e aceitá-lo sempre daria a
-    # cada requisição um balde novo de limite.
+    # cada requisição um balde novo de limite. Ligá-lo afirma duas coisas sobre
+    # a rede: há **exatamente um** proxy à frente, e a API **não é alcançável
+    # sem passar por ele**. Sem a segunda, quem chamar direto escreve o
+    # cabeçalho inteiro e escolhe o próprio balde — e isso nenhuma regra de
+    # leitura conserta. `app/api/acesso.py` explica a conta.
     proxy_confiavel: bool = False
 
     @field_validator("origens_permitidas", mode="before")
