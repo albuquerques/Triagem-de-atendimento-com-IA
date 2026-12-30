@@ -327,8 +327,10 @@ describe("acabamento da tela", () => {
     expect(
       screen.queryByRole("link", { name: /criar conta|cadastr|esqueci/i })
     ).not.toBeInTheDocument()
+    // O cartão diz a quem a tela se destina e nada mais: por que não há cadastro
+    // é assunto do contrato, não de quem está do lado de fora.
     expect(
-      screen.getByText(/criado no servidor, por comando/)
+      screen.getByText("Acesso restrito à equipe de atendimento.")
     ).toBeInTheDocument()
   })
 

@@ -1,9 +1,11 @@
 /** Tela de entrada no painel.
  *
  * Um cartão branco sobre o fundo cinza, no visual do painel. Não há "criar
- * conta" nem "esqueci a senha", e o texto diz por quê: o acesso se cria por
- * comando no servidor, como manda `docs/LOGIN.md`. Um link para uma coisa que
- * não existe seria pior do que a ausência dela.
+ * conta" nem "esqueci a senha", porque nenhuma das duas existe — o acesso se
+ * cria por comando no servidor, como manda `docs/LOGIN.md`. Um link para uma
+ * coisa que não existe seria pior do que a ausência dela, e explicar o comando
+ * do servidor nesta tela seria contar como o sistema funciona a quem está
+ * justamente do lado de fora dele.
  *
  * Os quatro desfechos de um envio aparecem de quatro jeitos, porque pedem
  * quatro coisas diferentes:
@@ -277,8 +279,7 @@ export function Entrada() {
               Entrar no painel
             </h1>
             <p className="mt-1.5 mb-5 text-[13px] leading-relaxed text-muted-foreground">
-              O acesso é criado no servidor, por comando. Esta tela não cria
-              conta nem troca senha.
+              Acesso restrito à equipe de atendimento.
             </p>
 
             <form onSubmit={enviar} noValidate>
