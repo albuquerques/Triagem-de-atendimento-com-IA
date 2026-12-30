@@ -19,6 +19,7 @@ from app.api.dependencias import SessaoDaApi
 from app.autenticacao.sessoes import SessaoAberta, usuario_da_sessao
 from app.config import Configuracao
 from app.db.modelos import Usuario
+from app.demonstracao.api import usuario_ficticio
 
 NOME_DO_COOKIE = "sessao"
 
@@ -157,6 +158,14 @@ def exigir_sessao(
     # A marca diz ao middleware que esta resposta é de rota do painel, inclusive
     # quando ela for o 401 logo abaixo.
     pedido.state.rota_do_painel = True
+
+    # Na demonstração o painel abre sem login. O desvio é aqui, no portão, e não
+    # em cada rota: assim uma rota nova nasce com o mesmo comportamento das
+    # outras, e o que a demonstração muda fica em um lugar só. A escrita
+    # continua recusada — quem a recusa é o middleware de `app/demonstracao`.
+    if configuracao_do_app(pedido).modo_demonstracao:
+        resposta.headers["Cache-Control"] = "no-store"
+        return usuario_ficticio()
 
     token = pedido.cookies.get(NOME_DO_COOKIE)
     usuario = usuario_da_sessao(sessao, token) if token else None

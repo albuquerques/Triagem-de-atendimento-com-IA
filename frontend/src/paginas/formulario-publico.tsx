@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { contarCaracteres, textoEnviado } from "@/lib/texto"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 
 const VAZIO: EnvioDeTicket = { nome: "", email: "", mensagem: "" }
 
@@ -165,6 +166,7 @@ function Confirmacao({
 }
 
 export function FormularioPublico() {
+  const demonstracao = useDemonstracao()
   const identificador = useId()
   const [valores, setValores] = useState<EnvioDeTicket>(VAZIO)
   const [erros, setErros] = useState<ErrosPorCampo>({})
@@ -315,7 +317,12 @@ export function FormularioPublico() {
             </p>
           ) : null}
 
-          <button type="submit" disabled={enviando} className={BOTAO_PRINCIPAL}>
+          <button
+            type="submit"
+            disabled={enviando || demonstracao}
+            title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
+            className={BOTAO_PRINCIPAL}
+          >
             {enviando
               ? "Enviando..."
               : falha

@@ -49,6 +49,7 @@ import { Moldura, useContagens } from "@/componentes/moldura"
 import { Skeleton } from "@/components/ui/skeleton"
 import { chegadaCompleta } from "@/lib/datas"
 import { contarCaracteres, textoEnviado } from "@/lib/texto"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 
 /** A categoria é opcional na API. Na tela ela precisa de um valor, porque o
  * `select` nativo não tem nulo, então este valor representa a ausência. */
@@ -163,6 +164,7 @@ function ConfirmarSaida({
 }
 
 export function PaginaDoArtigo() {
+  const demonstracao = useDemonstracao()
   const { id } = useParams()
   const navegar = useNavigate()
   const { search } = useLocation()
@@ -460,7 +462,8 @@ export function PaginaDoArtigo() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
-                disabled={salvando}
+                disabled={salvando || demonstracao}
+                title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
                 className={BOTAO_PRINCIPAL}
               >
                 {salvando ? "Salvando…" : "Salvar"}

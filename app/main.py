@@ -1,10 +1,11 @@
 """Ponto de entrada do Uvicorn: API JSON em /api e telas do React.
 
-O app nasce de uma fábrica porque duas decisões precisam estar tomadas **antes**
-de o FastAPI existir: se `/docs`, `/redoc` e `/openapi.json` sobem, e se a lista
-de origens permitidas está preenchida quando o sistema está publicado. Tomadas
-depois, a primeira não teria como desligar e a segunda só apareceria na primeira
-requisição — com o sistema já no ar.
+O app nasce de uma fábrica porque três decisões precisam estar tomadas **antes**
+de o FastAPI existir: se `/docs`, `/redoc` e `/openapi.json` sobem, se a lista de
+origens permitidas está preenchida quando o sistema está publicado, e se este
+processo é a demonstração. Tomadas depois, a primeira não teria como desligar, a
+segunda só apareceria na primeira requisição — com o sistema já no ar — e a
+terceira deixaria a recusa de escrita entrar depois de a primeira escrita passar.
 """
 
 from contextlib import asynccontextmanager
@@ -18,6 +19,12 @@ from app.api.erros import registrar_erros_de_validacao
 from app.api.estaticos import diretorio_do_build, registrar_build_do_frontend
 from app.config import Configuracao, ler_configuracao
 from app.db.conexao import criar_engine
+from app.demonstracao.api import registrar_recusa_de_escrita
+from app.demonstracao.banco import (
+    criar_engine_demonstracao,
+    url_demonstracao,
+    validar_banco_demonstracao,
+)
 
 NOME = "Encaminha"
 VERSAO = "0.1.0"
@@ -37,12 +44,36 @@ def criar_app(configuracao: Configuracao) -> FastAPI:
     # conferência, porque pareceria que há uma.
     origens_permitidas(configuracao)
 
+    # A variável é conferida já aqui para o engano aparecer antes de qualquer
+    # requisição. A conferência que vale mesmo — a identidade do banco — é na
+    # subida, logo abaixo, porque só ela precisa de conexão.
+    if configuracao.modo_demonstracao:
+        url_demonstracao()
+
     ligada = configuracao.documentacao_ligada
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.configuracao = configuracao
-        engine = criar_engine()
+        if configuracao.modo_demonstracao:
+            # A demonstração abre **apenas** a `DEMONSTRACAO_DATABASE_URL`, e só
+            # depois de o banco se identificar como de demonstração. Levantar
+            # aqui derruba a subida do processo, que é o ponto: sem esta trava,
+            # `MODO_DEMONSTRACAO` ligado por engano no serviço de sempre abriria
+            # o painel real, com dados reais, sem login. Com ela, o engano vira
+            # um processo que não inicia.
+            engine = criar_engine_demonstracao()
+            try:
+                with engine.connect() as conexao:
+                    validar_banco_demonstracao(conexao)
+            except Exception:
+                # Um processo que se recusa a subir não pode deixar conexão
+                # aberta para trás: ela segura o banco e esconde o motivo da
+                # recusa atrás de um segundo erro.
+                engine.dispose()
+                raise
+        else:
+            engine = criar_engine()
         app.state.sessoes = criar_fabrica_de_sessoes(engine)
         try:
             yield
@@ -64,6 +95,8 @@ def criar_app(configuracao: Configuracao) -> FastAPI:
 
     registrar_erros_de_validacao(app)
     registrar_cache_do_painel(app)
+    if configuracao.modo_demonstracao:
+        registrar_recusa_de_escrita(app)
     app.include_router(roteador)
 
     @app.get("/health", include_in_schema=False)

@@ -15,11 +15,19 @@
  * Fora dela ficam o formulário público, a tela de entrada e a página não
  * encontrada. Nenhuma das três depende de sessão, e pedir login em um endereço
  * errado seria pedir login para dizer que ele não existe.
+ *
+ * O **provedor da demonstração** fica por fora de todas, inclusive das abertas:
+ * o aviso de que nada é gravado precisa aparecer também no formulário público,
+ * que é justamente onde um visitante tentaria escrever.
  */
 
 import { Route, createRoutesFromElements } from "react-router"
 
 import { ENDERECO_DA_ENTRADA } from "@/api/sessao"
+import {
+  FaixaDaDemonstracao,
+  ProvedorDaDemonstracao,
+} from "@/componentes/demonstracao"
 import { ProvedorDeSessao, Protegida } from "@/componentes/sessao"
 import { PaginaDoArtigo } from "@/paginas/artigo"
 import { BaseDeConhecimento } from "@/paginas/base-de-conhecimento"
@@ -31,7 +39,7 @@ import { NaoEncontrada } from "@/paginas/nao-encontrada"
 import { Painel } from "@/paginas/painel"
 
 export const ROTAS = createRoutesFromElements(
-  <Route element={<ProvedorDeSessao />}>
+  <Route element={<Moldura />}>
     <Route path="/" element={<FormularioPublico />} />
     <Route path={ENDERECO_DA_ENTRADA} element={<Entrada />} />
 
@@ -49,3 +57,16 @@ export const ROTAS = createRoutesFromElements(
     <Route path="*" element={<NaoEncontrada />} />
   </Route>
 )
+
+/** A casca de todas as telas: a demonstração por fora, a sessão por dentro.
+ *
+ * A faixa fica acima do `Outlet` para aparecer em qualquer tela, aberta ou não.
+ */
+function Moldura() {
+  return (
+    <ProvedorDaDemonstracao>
+      <FaixaDaDemonstracao />
+      <ProvedorDeSessao />
+    </ProvedorDaDemonstracao>
+  )
+}

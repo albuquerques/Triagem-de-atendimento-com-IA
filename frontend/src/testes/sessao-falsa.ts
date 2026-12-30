@@ -90,6 +90,10 @@ export type OpcoesDaApiFalsa = {
   /** Resposta das rotas do painel que o teste quiser mudar. Devolver
    * `undefined` deixa a falsa responder o padrão. */
   painel?: (url: string, metodo: string) => Response | undefined
+  /** O que `GET /api/ambiente` responde. Padrão: não é demonstração. */
+  demonstracao?: boolean
+  /** A chamada do ambiente falha: a tela tem de seguir como sistema normal. */
+  ambienteFalha?: boolean
 }
 
 const CONTAGENS = { abertos: 0, revisao_manual: 0, resolvidos: 0 }
@@ -232,6 +236,13 @@ export function servirApiFalsa(opcoes: OpcoesDaApiFalsa = {}): ApiFalsa {
       chamadas.push({ url, metodo, corpo })
 
       if (url === "/api/sessao") return responderSessao(metodo)
+
+      // Aberta, como no servidor: a faixa da demonstração precisa aparecer
+      // também no formulário público e na entrada, antes de haver sessão.
+      if (url === "/api/ambiente") {
+        if (opcoes.ambienteFalha) throw new TypeError("Failed to fetch")
+        return Response.json({ demonstracao: opcoes.demonstracao ?? false })
+      }
 
       // O formulário público: aberto, sem sessão, como tem de ficar.
       if (url === "/api/tickets" && metodo === "POST") {
