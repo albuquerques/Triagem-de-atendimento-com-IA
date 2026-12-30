@@ -9,6 +9,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.formatos import (
     CONTEUDO_DE_ARTIGO_MAXIMO,
+    NOME_DE_USUARIO_MAXIMO,
     TEXTO_MAXIMO,
     TITULO_DE_ARTIGO_MAXIMO,
     AutorMensagem,
@@ -18,6 +19,7 @@ from app.formatos import (
     OrigemClassificacao,
     Prioridade,
     StatusTicket,
+    TipoDeLimite,
 )
 
 # Configuração de busca textual do PostgreSQL usada pelos artigos. Em
@@ -371,3 +373,101 @@ class ArtigoDaClassificacao(Base):
     artigo_id: Mapped[int] = mapped_column(sa.BigInteger, sa.ForeignKey("artigos.id"))
     titulo: Mapped[str] = mapped_column(sa.Text)
     conteudo: Mapped[str] = mapped_column(sa.Text)
+
+
+class Usuario(Base):
+    """Quem entra no painel. Criado por comando, nunca por cadastro aberto.
+
+    `senha_hash` guarda o `scrypt` **com os parâmetros juntos**, no formato
+    `scrypt$n=...,r=...,p=...,dklen=...$<sal>$<derivado>`. Guardá-los na linha,
+    e não no código, é o que deixa subir o custo depois sem invalidar as senhas
+    de quem já existe: a verificação usa os parâmetros daquela linha, e a próxima
+    troca de senha grava os novos.
+    """
+
+    __tablename__ = "usuarios"
+    __table_args__ = (
+        sa.CheckConstraint(
+            _texto_curto("nome", NOME_DE_USUARIO_MAXIMO), name="ck_usuarios_nome"
+        ),
+        sa.Index("ux_usuarios_nome", "nome", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    nome: Mapped[str] = mapped_column(sa.Text)
+    senha_hash: Mapped[str] = mapped_column(sa.Text)
+    criado_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    senha_trocada_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+
+
+class Sessao(Base):
+    """Uma entrada no painel, identificada por um token que só o cliente tem.
+
+    A tabela guarda o **hash** do token, nunca o token. `sha256` basta: o token
+    já tem 256 bits de aleatoriedade, então não há o que adivinhar por força
+    bruta, e um hash caro custaria tempo em toda requisição do painel.
+
+    `expira_em` é quem decide. O cookie leva `Max-Age` igual a este valor, mas
+    cookie é dado do cliente, e dado do cliente não decide validade.
+    """
+
+    __tablename__ = "sessoes"
+    __table_args__ = (
+        sa.Index("ux_sessoes_token", "token_hash", unique=True),
+        sa.Index("ix_sessoes_expira_em", "expira_em"),
+        sa.Index("ix_sessoes_usuario_id", "usuario_id"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(
+        sa.BigInteger, sa.ForeignKey("usuarios.id", ondelete="CASCADE")
+    )
+    token_hash: Mapped[str] = mapped_column(sa.Text)
+    criado_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+    expira_em: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+
+
+class LimiteDeAcesso(Base):
+    """Uma linha por evento contado: falha de login ou ticket do formulário.
+
+    Fica no PostgreSQL, e não em memória do processo, porque a API pode subir em
+    mais de um processo e um contador por processo multiplicaria o limite pelo
+    número deles. O banco já é a fila do projeto; ser também o contador não
+    acrescenta peça nenhuma.
+
+    `endereco_hash` é `sha256` da forma normalizada do endereço. Isso tira o
+    endereço em claro da tabela e dos backups, mas **não é segredo contra quem
+    tem o banco**: o espaço do IPv4 é pequeno o bastante para ser varrido
+    inteiro. O que limita a exposição é a linha viver minutos — elas são apagadas
+    ao fim da janela, na mesma escrita que acrescenta a próxima.
+    """
+
+    __tablename__ = "limites_de_acesso"
+    __table_args__ = (
+        sa.Index("ix_limites_de_acesso_busca", "tipo", "endereco_hash", "criado_em"),
+        sa.Index("ix_limites_de_acesso_criado_em", "criado_em"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    tipo: Mapped[TipoDeLimite] = mapped_column(
+        sa.Enum(
+            TipoDeLimite,
+            name="ck_limites_de_acesso_tipo",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=lambda enum: [valor.value for valor in enum],
+        )
+    )
+    endereco_hash: Mapped[str] = mapped_column(sa.Text)
+    # O nome, e não o id: a contagem do par usuário + IP precisa valer também
+    # para um nome que não existe, senão a varredura de nomes escaparia dela.
+    usuario: Mapped[str | None] = mapped_column(sa.Text)
+    criado_em: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
