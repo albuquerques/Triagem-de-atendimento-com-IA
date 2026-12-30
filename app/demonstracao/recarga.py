@@ -5,7 +5,10 @@ from datetime import UTC, datetime
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
-from app.demonstracao.banco import criar_engine_demonstracao
+from app.demonstracao.banco import (
+    criar_engine_demonstracao,
+    validar_banco_demonstracao,
+)
 from app.demonstracao.dados import povoar
 
 
@@ -14,6 +17,7 @@ def recarregar(*, agora: datetime | None = None) -> int:
     banco = criar_engine_demonstracao()
     try:
         with banco.begin() as conexao:
+            validar_banco_demonstracao(conexao)
             tabelas = [
                 nome
                 for nome in inspect(conexao).get_table_names()

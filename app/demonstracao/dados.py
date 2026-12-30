@@ -25,7 +25,7 @@ from app.formatos import (
 )
 
 MODELO_DA_DEMO = "gemini-3.5-flash-lite"
-VERSAO_DO_PROMPT = "2"
+VERSAO_DO_PROMPT = "4"
 
 # A regra que o script deixa desativada, para o print da base mostrar
 # uma regra fora de circulação ao lado das que a IA ainda recebe.
@@ -102,10 +102,12 @@ EXEMPLOS = (
         assunto="Cobrança em duplicidade",
         regras=("cobranca-duplicada", "comprovante-e-nota-fiscal"),
         resposta_sugerida=(
-            "Olá, Marina. Sentimos pelo transtorno. Para conferir as duas "
-            "cobranças no seu cadastro, confirme a data e os quatro últimos "
-            "dígitos do cartão. Com esses dados verificamos o que foi "
-            "registrado e seguimos com o pedido de estorno da cobrança extra."
+            "Olá, Marina. Sentimos pelo transtorno. Para conferir se houve duas "
+            "cobranças confirmadas, informe em texto a data, o valor das duas "
+            "linhas e os quatro últimos dígitos do cartão. Se a duplicidade for "
+            "confirmada, estornamos a cobrança mais recente em até 5 dias úteis. "
+            "O recibo de cada cobrança pode ser baixado em Minha conta, na aba "
+            "Pagamentos."
         ),
     ),
     TicketDeExemplo(
@@ -136,8 +138,8 @@ EXEMPLOS = (
         assunto="Formas de pagamento do plano trimestral",
         regras=("formas-de-pagamento",),
         resposta_sugerida=(
-            "Olá, Sofia. O plano trimestral aceita cartão e Pix. Podemos avisar "
-            "você caso o boleto passe a ser aceito."
+            "Olá, Sofia. Boleto e Pix são aceitos apenas no plano anual, pago de "
+            "uma vez. No cartão de crédito, a cobrança é mensal e automática."
         ),
     ),
     TicketDeExemplo(
@@ -188,9 +190,11 @@ EXEMPLOS = (
         assunto="Cancelamento antes da renovação",
         regras=("cancelamento-da-assinatura", "reembolso-de-assinatura"),
         resposta_sugerida=(
-            "Olá, Henrique. O cancelamento pode ser pedido pelo celular, na área "
-            "de assinatura. Confirme a data da sua próxima renovação para "
-            "acompanharmos o pedido."
+            "Olá, Henrique. Você pode cancelar em Minha conta, na seção "
+            "Assinatura, também pelo celular. O cancelamento impede a próxima "
+            "renovação e mantém o acesso até o fim do período pago. Se a última "
+            "cobrança foi há até 7 dias, você também pode pedir o reembolso "
+            "integral; esse pedido é separado do cancelamento."
         ),
     ),
     TicketDeExemplo(
@@ -224,9 +228,10 @@ EXEMPLOS = (
         assunto="Aulas não carregam em nenhum aparelho",
         regras=("problema-tecnico-no-video",),
         resposta_sugerida=(
-            "Olá, Bruno. Vamos conferir o player nos dois aparelhos e verificar "
-            "se há indisponibilidade em andamento. Informe o modelo do tablet "
-            "para reproduzirmos o problema."
+            "Olá, Bruno. Como a falha aparece em dois aparelhos, tente abrir a "
+            "aula em outro navegador ou numa janela anônima. Informe o nome da "
+            "aula, o navegador, o modelo dos aparelhos e se o erro acontece em "
+            "todas as aulas. Com esses dados, podemos reproduzir o problema."
         ),
     ),
     TicketDeExemplo(
@@ -376,8 +381,10 @@ CONVERSAS = (
         assunto="Cobrança em duplicidade",
         regras=("cobranca-duplicada", "telegram-aceita-so-texto"),
         resposta_sugerida=(
-            "Olá, Mariana. Localizamos duas cobranças da mensalidade deste mês e "
-            "vamos pedir o estorno da segunda."
+            "Olá, Mariana. Para conferir se as duas linhas são cobranças "
+            "confirmadas, informe em texto a data, o valor das duas e os quatro "
+            "últimos dígitos do cartão. Se a duplicidade for confirmada, "
+            "estornamos a cobrança mais recente em até 5 dias úteis."
         ),
     ),
     ConversaDeExemplo(
