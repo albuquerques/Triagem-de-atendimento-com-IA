@@ -108,6 +108,34 @@ TextoDaMensagem = Annotated[
 ]
 
 
+class Credenciais(BaseModel):
+    """O corpo de `POST /api/sessao`, como `docs/LOGIN.md` o fixou.
+
+    Os campos são texto sem teto aqui de propósito: o tamanho é conferido na
+    rota, que responde o **mesmo 401 de credencial**. Um 422 dizendo "senha
+    comprida demais" contaria a quem ainda não entrou quais regras o servidor
+    aplica, e o contrato quer uma resposta só para tudo que não é entrada
+    válida.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    usuario: str
+    senha: str
+
+
+class SessaoDoPainel(BaseModel):
+    """O corpo que `POST` e `GET /api/sessao` devolvem.
+
+    **Nunca traz o token.** Ele vai só no cookie: o que o 200 afirma é que existe
+    sessão, e o nome vem junto porque o painel mostra quem está logado — buscá-lo
+    em uma segunda chamada seria uma ida a mais para um dado que o servidor já
+    tem na mão.
+    """
+
+    usuario: str
+
+
 class NovoTicket(BaseModel):
     """Dados enviados pelo formulário público."""
 

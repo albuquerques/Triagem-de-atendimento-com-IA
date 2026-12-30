@@ -3,7 +3,7 @@
 from os import environ
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, PositiveInt
+from pydantic import BaseModel, Field, PositiveInt, field_validator
 
 from app.ia.contrato import TextoObrigatorio
 
@@ -40,6 +40,24 @@ class Configuracao(BaseModel):
     login_janela_minutos: PositiveInt = 15
     formulario_tickets_por_ip: PositiveInt = 5
     formulario_janela_minutos: PositiveInt = 60
+    # Quem pode escrever pela API. Vazia em `local`, o padrão aceita `localhost`
+    # e `127.0.0.1` em qualquer porta: no desenvolvimento o Vite encaminha
+    # `/api` com `changeOrigin: false`, então o `Origin` que chega é o do
+    # servidor dele, e uma lista que só conhecesse o endereço da API responderia
+    # 403 em todo login local. Em `publicado` ela é obrigatória.
+    origens_permitidas: tuple[str, ...] = ()
+    # Sem ele, o endereço sai da conexão e o `X-Forwarded-For` é **ignorado por
+    # completo**: qualquer um manda esse cabeçalho, e aceitá-lo sempre daria a
+    # cada requisição um balde novo de limite.
+    proxy_confiavel: bool = False
+
+    @field_validator("origens_permitidas", mode="before")
+    @classmethod
+    def _separar_origens(cls, valor: object) -> object:
+        """A variável de ambiente é uma linha só, separada por vírgula."""
+        if isinstance(valor, str):
+            return tuple(parte.strip() for parte in valor.split(",") if parte.strip())
+        return valor
 
     @property
     def cookie_seguro(self) -> bool:
