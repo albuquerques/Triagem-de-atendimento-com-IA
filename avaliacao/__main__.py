@@ -16,6 +16,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.db.conexao import criar_engine
+from app.ia.prompt import VERSAO_PROMPT, VERSOES_DE_PROMPT
 from avaliacao.busca import (
     CAMINHO_ESPERADOS,
     buscar_com_chaves,
@@ -116,7 +117,12 @@ def _argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
         help="Mede somente a busca no PostgreSQL, sem IA.",
     )
     analisador.add_argument("--artigos-esperados", type=Path, default=CAMINHO_ESPERADOS)
-    analisador.add_argument("--versao-prompt", choices=("2", "3", "4"), default="3")
+    analisador.add_argument(
+        "--versao-prompt",
+        choices=VERSOES_DE_PROMPT,
+        default=VERSAO_PROMPT,
+        help=f"Versão do prompt (padrão: {VERSAO_PROMPT}, a que o sistema usa).",
+    )
     analisador.add_argument(
         "--sem-regra",
         action="store_true",

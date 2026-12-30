@@ -1,10 +1,14 @@
 """Linha de comando: a recusa é a primeira coisa, e nada é chamado antes dela."""
 
+from inspect import signature
+
 import pytest
 
 import avaliacao.__main__ as comando
+from app.ia.prompt import VERSAO_PROMPT
 from avaliacao.__main__ import RECUSA, principal
 from avaliacao.exemplos import CAMINHO_PADRAO, TOTAL_ESPERADO
+from avaliacao.modelos import criar_cliente
 from avaliacao.resultados import Registro
 
 
@@ -301,3 +305,29 @@ def test_cli_soma_cota_do_outro_arquivo_no_mesmo_dia(
     assert codigo == 0
     assert "cota do dia esgotada" in saida
     assert not [r for r in Registro(atual).ler() if r.modelo == "gemini-3.8-flash"]
+
+
+def test_o_padrao_da_avaliacao_e_o_prompt_do_sistema(tmp_path):
+    """Sem `--versao-prompt`, a rodada mede o que o worker roda.
+
+    Os dois padrões saem do mesmo `VERSAO_PROMPT`: medir um prompt e rodar
+    outro produziria um número que não descreve o sistema.
+    """
+    opcoes = comando._argumentos(["--so-relatorio"])
+
+    assert opcoes.versao_prompt == VERSAO_PROMPT == "4"
+    padrao = signature(criar_cliente).parameters['versao_prompt'].default
+    assert padrao == VERSAO_PROMPT
+    assert comando._caminhos_padrao("real", False)[VERSAO_PROMPT].name == (
+        "resultados-prompt-4.jsonl"
+    )
+    assert comando._caminhos_padrao("falso", False)[VERSAO_PROMPT].name == (
+        "resultados-ensaio-prompt-4.jsonl"
+    )
+
+
+def test_os_prompts_antigos_continuam_disponiveis():
+    for versao in ("2", "3"):
+        assert comando._argumentos(["--versao-prompt", versao]).versao_prompt == versao
+    with pytest.raises(SystemExit):
+        comando._argumentos(["--versao-prompt", "5"])

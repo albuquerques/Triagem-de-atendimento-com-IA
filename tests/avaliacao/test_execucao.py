@@ -3,13 +3,14 @@
 Nenhum teste toca rede nem lê chave: o cliente é construído pelo próprio teste.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.formatos import Categoria, Prioridade
 from app.ia.contrato import APIIndisponivel, RespostaInvalida, TempoLimiteIA
-from app.ia.falso import ClienteIAFalso
+from app.ia.falso import RESPOSTA_PADRAO, ClienteIAFalso
 from avaliacao.execucao import MAXIMO_FALHAS_SEGUIDAS, executar
 from avaliacao.exemplos import Exemplo
 from avaliacao.metricas import Acerto, calcular_do_modelo
@@ -291,3 +292,34 @@ def test_cota_do_dia_soma_prompts_mas_retomada_nao(exemplos, registro):
     assert resumo.pendentes == 3
     assert "cota do dia esgotada" in resumo.por_modelo[0].motivo_da_parada
     assert classificados(historico, "modelo-teste", "3") == set()
+
+
+def test_rodada_das_mensagens_grava_a_resposta_sugerida(exemplos, registro):
+    """O texto sugerido é o único lugar onde a política inventada aparece.
+
+    Acerto de categoria não enxerga uma resposta que afirma política que regra
+    nenhuma sustenta, e reler o texto depois da rodada não gasta chamada.
+    """
+    rodar(exemplos, [modelo()], registro)
+
+    gravados = registro.ler()
+    assert gravados
+    assert all(r.pergunta is None for r in gravados)
+    assert {r.resposta_sugerida for r in gravados} == {
+        RESPOSTA_PADRAO.resposta_sugerida
+    }
+    linhas = registro.caminho.read_text("utf-8").splitlines()
+    bruto = [json.loads(linha) for linha in linhas]
+    assert all(
+        d["resposta_sugerida"] == RESPOSTA_PADRAO.resposta_sugerida for d in bruto
+    )
+    # A sondagem tem campos próprios; a rodada das mensagens não os grava.
+    assert all("pergunta" not in d and "regras_usadas" not in d for d in bruto)
+
+
+def test_falha_grava_a_linha_sem_resposta_sugerida(exemplos, registro):
+    rodar(exemplos, [modelo()], registro, respostas=[APIIndisponivel("fora do ar")])
+
+    primeiro, *_ = registro.ler()
+    assert primeiro.erro is not None
+    assert primeiro.resposta_sugerida is None
