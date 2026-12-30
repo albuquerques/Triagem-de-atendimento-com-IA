@@ -25,7 +25,7 @@ def executar_worker(
     while aguardar_ate(intervalo.proxima_chamada_em, parar):
         reserva = None
         try:
-            reserva = reservar_ticket(sessoes)
+            reserva = reservar_ticket(sessoes, configuracao=configuracao)
             if reserva is not None:
                 processar_ticket(
                     sessoes,

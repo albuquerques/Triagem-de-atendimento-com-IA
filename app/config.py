@@ -24,6 +24,8 @@ class Configuracao(BaseModel):
     ia_timeout_total_segundos: int = Field(
         default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS
     )
+    ia_teto_diario_chamadas: PositiveInt = 400
+    telegram_limite_mensagens_hora: PositiveInt = 20
     # `local` ou `publicado`. Decide junto três coisas que mudam quando o sistema
     # sai da máquina: o `Secure` no cookie, o desligamento de `/docs`, `/redoc` e
     # `/openapi.json`, e a leitura do cabeçalho do proxy. São três trincos da

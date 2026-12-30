@@ -687,7 +687,8 @@ revisa tudo e faz a T36.
   dependências.
 - **Arquivos** — `app/api/`, `app/main.py` e `tests/api/`.
 - **Critério de pronto** — `POST /api/sessao`, `GET /api/sessao` e
-  `DELETE /api/sessao` conforme [LOGIN.md](LOGIN.md#sessão). Toda rota do painel
+  `DELETE /api/sessao` conforme [LOGIN.md](LOGIN.md#sessão), **com o corpo
+  campo a campo da tabela do contrato**, que é o que a T33 já consumiu. Toda rota do painel
   exige sessão e responde 401 sem ela, com `Cache-Control: no-store` na resposta;
   `GET /health`, `GET /api/saude` e `POST /api/tickets` continuam abertas. Com
   `AMBIENTE=publicado`, `/docs`, `/redoc` e `/openapi.json` respondem 404. O

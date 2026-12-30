@@ -24,7 +24,6 @@ def test_workers_concorrentes_nao_reservam_o_mesmo_ticket(
         ReservaTicket(ticket_id, MENSAGEM, 1, AGORA + PRAZO_RESERVA)
         for ticket_id in tickets
     ]
-    segunda_esperada = reservas_esperadas[1] if quantidade_tickets == 2 else None
     sessoes_concorrente = sessionmaker(banco_worker)
     reservas_concorrentes = []
 
@@ -36,7 +35,10 @@ def test_workers_concorrentes_nao_reservam_o_mesmo_ticket(
     primeira = reservar_ticket(sessoes, agora=AGORA)
 
     assert primeira == reservas_esperadas[0]
-    assert reservas_concorrentes == [segunda_esperada]
+    # A trava global impede a segunda conferência até a primeira confirmar.
+    assert reservas_concorrentes == [None]
+    segunda_esperada = reservas_esperadas[1] if quantidade_tickets == 2 else None
+    assert reservar_ticket(sessoes_concorrente, agora=AGORA) == segunda_esperada
     assert reservar_ticket(sessoes_concorrente, agora=AGORA) is None
     with sessoes() as sessao:
         tentativas_gravadas = sessao.scalars(select(Ticket.tentativas)).all()
