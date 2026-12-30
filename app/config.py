@@ -24,6 +24,8 @@ class Configuracao(BaseModel):
     ia_timeout_total_segundos: int = Field(
         default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS
     )
+    ia_teto_diario_chamadas: PositiveInt = 400
+    telegram_limite_mensagens_hora: PositiveInt = 20
 
     @property
     def intervalo_entre_chamadas_segundos(self) -> float:
