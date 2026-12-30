@@ -24,6 +24,30 @@ class Configuracao(BaseModel):
     ia_timeout_total_segundos: int = Field(
         default=60, gt=0, lt=DURACAO_RESERVA_SEGUNDOS
     )
+    # `local` ou `publicado`. Decide junto três coisas que mudam quando o sistema
+    # sai da máquina: o `Secure` no cookie, o desligamento de `/docs`, `/redoc` e
+    # `/openapi.json`, e a leitura do cabeçalho do proxy. São três trincos da
+    # mesma porta, e separá-los deixaria publicar com um deles esquecido.
+    ambiente: Literal["local", "publicado"] = "local"
+    sessao_validade_horas: PositiveInt = 24 * 7
+    # Dois contadores, nunca um só. Um limite apenas por usuário deixaria
+    # qualquer pessoa, de qualquer lugar, travar o acesso do dono do sistema só
+    # errando a senha dele cinco vezes.
+    login_falhas_por_usuario_ip: PositiveInt = 5
+    login_falhas_por_ip: PositiveInt = 20
+    login_janela_minutos: PositiveInt = 15
+    formulario_tickets_por_ip: PositiveInt = 5
+    formulario_janela_minutos: PositiveInt = 60
+
+    @property
+    def cookie_seguro(self) -> bool:
+        """Em `http://localhost` o navegador recusaria o cookie com `Secure`."""
+        return self.ambiente == "publicado"
+
+    @property
+    def documentacao_ligada(self) -> bool:
+        """`/docs`, `/redoc` e `/openapi.json` publicam o desenho inteiro da API."""
+        return self.ambiente == "local"
 
     @property
     def intervalo_entre_chamadas_segundos(self) -> float:
