@@ -88,6 +88,35 @@ vazio. A tela já precisa tratar 401 por causa de todas as outras rotas do
 painel; dar a esta um comportamento próprio seria um segundo caminho para a
 mesma pergunta.
 
+### O corpo das três rotas da sessão
+
+A T32 e a T33 são as duas pontas da mesma conversa, e correm em paralelo: se o
+corpo não estiver escrito aqui, cada uma inventa o seu e a junção quebra.
+
+| Rota | Entra | Sai |
+| --- | --- | --- |
+| `POST /api/sessao` | `{"usuario": "<nome>", "senha": "<senha>"}` | **200** `{"usuario": "<nome>"}` |
+| `GET /api/sessao` | — | **200** `{"usuario": "<nome>"}` |
+| `DELETE /api/sessao` | — | **204**, sem corpo |
+
+**O corpo do login nunca traz o token.** Ele vai só no cookie `Set-Cookie`. O que
+o 200 afirma é que existe sessão; o nome vem junto porque o painel mostra quem
+está logado, e buscá-lo em uma segunda chamada seria uma ida a mais para um dado
+que o servidor já tem na mão.
+
+As recusas de `POST /api/sessao`:
+
+| Situação | Resposta |
+| --- | --- |
+| Usuário inexistente **ou** senha errada | **401**, mesmo corpo nos dois casos |
+| Limite de tentativas estourado | **429** com `Retry-After` em segundos |
+| Semáforo de senha cheio | **503** com `Retry-After` em segundos |
+
+O 401 de credencial é o **mesmo corpo** nos dois casos — é o ponto da seção da
+senha, e um corpo que os distinguisse desfaria tudo. O 429 e o 503 são esperas
+por motivos diferentes: um é o limite de tentativas, o outro é memória, e a tela
+diz coisas diferentes para cada um.
+
 **Toda resposta de rota do painel sai com `Cache-Control: no-store`.** Elas
 trazem dados de cliente, e sem isso ficariam no cache do navegador depois de
 alguém sair — a tela seguinte abriria a fila de quem saiu. O formulário público,
@@ -142,6 +171,16 @@ com sessão válida. O `SameSite=Lax` já cobre o caso comum, e esta é a segund
 tranca: ela não depende de o navegador implementar `SameSite` do jeito que se
 espera, e vale também quando a API e a tela saem do mesmo endereço, que é
 exatamente quando o `SameSite` não ajuda.
+
+**A lista precisa caber no desenvolvimento.** O Vite encaminha `/api` ao FastAPI
+com `changeOrigin: false`, então o `Origin` que chega não é o da API: é o do
+servidor do Vite, `http://localhost:<FRONTEND_PORT>`. Uma lista que só conhecesse
+o endereço da API responderia **403 em todo login local**, e isso pareceria
+defeito da tela. A lista sai de `ORIGENS_PERMITIDAS`, separada por vírgula; em
+`AMBIENTE=local`, quando ela não vem preenchida, o padrão aceita `localhost` e
+`127.0.0.1` em qualquer porta. Em `AMBIENTE=publicado` ela é obrigatória, e o
+processo não sobe sem ela — um padrão permissivo que sobrevivesse à publicação
+seria pior que nenhuma conferência, porque pareceria que há uma.
 
 ## Senha
 
@@ -466,6 +505,11 @@ Nenhum merge na `main` sem aprovação do Ricardo, por PR e commit.
   sem sessão.
 - **`/docs`, `/redoc` e `/openapi.json` respondem 200 com `AMBIENTE=local` e 404
   com `AMBIENTE=publicado`.**
+- **O corpo das três rotas é o da tabela do contrato**, campo a campo: o que
+  `POST /api/sessao` aceita, o que os 200 devolvem e o 204 sem corpo do
+  `DELETE`. É o que a T33 consumiu enquanto a rota não existia.
+- **O 401 de credencial, o 429 do limite e o 503 do semáforo são distintos**, e
+  o 429 e o 503 trazem `Retry-After` em segundos.
 - O login certo devolve o cookie com `HttpOnly` e `SameSite=Lax`, e **o corpo da
   resposta nunca traz o token**.
 - `Secure` presente com `AMBIENTE=publicado` e ausente em `local`.
@@ -482,6 +526,10 @@ Nenhum merge na `main` sem aprovação do Ricardo, por PR e commit.
 - `DELETE /api/sessao` apaga a linha: o mesmo cookie para de funcionar.
 - Uma rota que escreve, com sessão válida e `Origin` ausente ou estranho,
   responde 403.
+- **O `Origin` do servidor do Vite é aceito em `AMBIENTE=local`**, porque é ele
+  que chega quando o proxy encaminha `/api`; sem isso o login local daria 403.
+  Em `AMBIENTE=publicado`, `ORIGENS_PERMITIDAS` é obrigatória e o processo não
+  sobe sem ela.
 - O limite por IP no formulário responde 429 depois do teto, e o IP sai da
   conexão quando não há proxy confiável e do cabeçalho quando há.
 - **O ticket continua sendo salvo antes de qualquer chamada à IA.** É a garantia
