@@ -10,6 +10,8 @@ A v1.1 acrescenta o canal Telegram e um terceiro processo, `app.iniciar_telegram
 
 A v1.2 acrescenta a base de conhecimento: as regras da empresa ficam na tabela `artigos`, o worker busca as que combinam com a mensagem e as entrega à IA em um bloco separado do texto do cliente. Não existe exclusão de artigo, só desativação, e cada classificação guarda uma cópia do título e do texto das regras que usou. A busca usa a busca textual do PostgreSQL, sem extensão e sem dependência nova.
 
+A v1.4 acrescenta login no painel e prepara a publicação. O painel e as rotas dele passam a exigir sessão; o formulário público e o envio de ticket continuam abertos, e o Telegram não muda. Usuários ficam em tabela e se criam por comando, sem cadastro aberto, recuperação de senha ou captcha. A sessão é um token aleatório em cookie `HttpOnly`, com o hash e a validade em tabela, e a senha usa `hashlib.scrypt`, sem dependência nova. A demonstração para recrutadores sobe a mesma imagem em um processo separado, com banco separado, sem login e com toda escrita recusada no servidor, sem receber chave do Gemini nem token do Telegram. Um teto diário de chamadas à IA vale para o sistema inteiro, e o formulário tem limite por IP. O contrato está em [docs/LOGIN.md](docs/LOGIN.md).
+
 ## Responsabilidades
 
 | Terminal | Agente | Escopo |
@@ -42,6 +44,25 @@ A T25 fica só com o terminal 1 e sai primeiro, porque a T26 e a T27 implementam
 as duas pontas da mesma conta. Depois que Ricardo aprovar o merge dela, a T26 e
 a T27 correm ao mesmo tempo, cada uma em um `git worktree` e em uma branch
 próprios. O terminal 1 revisa as duas entregas e faz a T28.
+
+Na v1.4, a divisão é esta: T30 com o terminal 1 em `docs/` e `AGENTS.md`, sem
+código; T31 com o terminal 1 em `app/db/`, `app/autenticacao/`,
+`app/criar_usuario.py`, `app/config.py`, `tests/db/` e `tests/autenticacao/`;
+T32 com o terminal 2 em `app/api/`, `app/main.py` e `tests/api/`; T33 com o
+terminal 2 em `frontend/`; T34 com o terminal 3 em `app/worker/`,
+`app/telegram/`, `tests/worker/` e `tests/telegram/`; T35 com o terminal 1 em
+`app/api/`, `app/config.py`, `compose.yaml`, `.env.example` e `tests/api/`; e
+T36 com o terminal 1 em `tests/integracao/`, `compose.yaml`, `.env.example`,
+`README.md` e `docs/`. A T35 é a exceção em que o terminal 1 edita `app/api/`,
+porque é a dependência de sessão da T32 ganhando o desvio da demonstração.
+
+A T30 sai primeiro e sozinha, e a T31 em seguida, também sozinha, porque cria as
+tabelas. Depois que Ricardo aprovar o merge da T31, a T32 e a T34 correm ao
+mesmo tempo, cada uma em um `git worktree` e em uma branch próprios, criados a
+partir da `main` já com a T31. A T33 pode começar antes, contra uma API falsa, e
+fecha depois da T32; a T35 vem depois da T32. O terminal 1 revisa as entregas e
+faz a T36. Mudança em `app/db/` passa pelo terminal 1, que também pode editar
+todos os caminhos da versão para integrar as entregas.
 
 Cada terminal escreve os testes da sua entrega nos caminhos da tarefa. Os testes Python ficam em `tests/` e os das telas em `frontend/`. Mudanças em modelos do banco ou formatos compartilhados passam pelo terminal 1.
 
