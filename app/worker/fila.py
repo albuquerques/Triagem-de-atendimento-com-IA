@@ -1,5 +1,6 @@
 """Limite transacional da reserva de tickets pelo worker."""
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -15,6 +16,8 @@ from app.formatos import StatusTicket
 PACIFICO = ZoneInfo("America/Los_Angeles")
 # Trava de transação exclusiva para a conta e a reserva do orçamento global.
 TRAVA_TETO_IA = 34_400
+logger = logging.getLogger(__name__)
+_ultimo_dia_avisado = None
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ def reservar_ticket(
     Ao retornar None, a saída normal do contexto também confirma a transação
     e preserva o encaminhamento para revisão manual das reservas esgotadas.
     """
+    global _ultimo_dia_avisado
     with sessoes.begin() as sessao:
         # Um segundo worker não pode conferir o saldo antes de a primeira
         # reserva estar visível. Se a trava estiver ocupada, consulta de novo
@@ -63,6 +67,13 @@ def reservar_ticket(
         )
         teto = (configuracao or Configuracao()).ia_teto_diario_chamadas
         if chamadas + 2 * reservas + 2 > teto:
+            if _ultimo_dia_avisado != data_pacifico:
+                logger.warning(
+                    "Teto diário da IA atingido: teto=%s dia=%s (America/Los_Angeles)",
+                    teto,
+                    data_pacifico,
+                )
+                _ultimo_dia_avisado = data_pacifico
             # O teto impede chamadas novas, mas não pode segurar a transição de
             # quem já consumiu as três tentativas: ela não gasta cota nenhuma.
             # A condição da fila mora em app/db/fila.py, e não copiada aqui.
