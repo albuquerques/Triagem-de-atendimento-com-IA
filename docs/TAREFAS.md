@@ -423,7 +423,8 @@ uma branch e um PR.
 
   Os números foram reconferidos aqui contra o arquivo da rodada e batem com os
   que Ricardo apurou por fora. O relatório da ferramenta usa denominador 50, o
-  total de exemplos rotulados; as tabelas do README usam 49, as respondidas.
+  total de exemplos rotulados; as tabelas de [AVALIACAO.md](AVALIACAO.md) usam
+  as respondidas de cada rodada, que é 49 nesta.
 
   **O que a rodada não pegou.** Um teste manual depois dela mostrou o prompt 3
   respondendo "Atualmente não oferecemos desconto específico para estudantes
@@ -522,7 +523,7 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   e em 390 de largura**. Leia o guia visual antes de editar `frontend/`:
   [VISUAL.md](VISUAL.md).
 
-### T28 · Integração, README e print (em revisão)
+### T28 · Integração, README e print (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T26 e T27, as duas revisadas pelo terminal 1.
@@ -531,8 +532,9 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
   resolução, correção e reabertura, e confere que a tela e a rota contam a
   mesma coisa. O README ganha a seção dos indicadores, com o print da página e
   a ressalva da reabertura. As decisões ficam em [DECISOES.md](DECISOES.md).
-- **Estado** — a v1.3 inteira entregue. T25 no PR #31, o ajuste do contrato no
-  #32, T26 no #35, T27 no #34 e os dois textos no #36.
+- **Estado** — a v1.3 inteira entregue e mesclada. T25 no PR #31, o ajuste do
+  contrato no #32, T26 no #35, T27 no #34, os dois textos no #36 e esta tarefa
+  no #38, mesclado em `4879fe4`.
 
   Cinco testes de ponta a ponta em
   `tests/integracao/test_indicadores_ponta_a_ponta.py`: o ticket entra pelo
@@ -547,6 +549,73 @@ e em uma branch próprios. O terminal 1 revisa as duas e faz a T28.
 
   O README ganhou a seção dos indicadores com o print
   (`docs/demo/indicadores.png`), gerado pelos dados de exemplo.
+
+## Prompt 4 · a falta de regra deixa de ser um "não"
+
+Saiu da rodada do prompt 3, na T23: perguntado sobre assunto que a base não
+cobre, ele respondia que a empresa não oferece aquilo, sem regra nenhuma dizer
+isso. Não é uma versão do produto, é um conserto do prompt, e sai antes da v1.4
+porque a v1.4 publica o sistema — uma política inventada chegando ao cliente é
+pior depois de publicado.
+
+### T29 · Prompt 4 e sondagem sem regra (concluída)
+
+- **Terminal responsável** — 3 (Codex)
+- **Dependências** — a rodada do prompt 3, registrada na T23.
+- **Arquivos** — `app/ia/`, `avaliacao/`, `tests/ia/` e `tests/avaliacao/`.
+- **Critério de pronto** — a versão 4 do prompt trata a ausência de regra como
+  ausência de informação, e não como negativa. A sondagem mede isso por leitura
+  das respostas a oito perguntas que a base não cobre, porque acerto de
+  categoria não enxerga esse defeito.
+- **Estado** — entregue no PR #37, mesclado em `0e9bdf0`. As três rodadas que
+  faltavam foram feitas por Ricardo em 30 de dezembro de 2026 e estão
+  registradas abaixo. A ativação do prompt 4 no sistema é a T29A.
+
+  **Rodada do prompt 4 nas 50 mensagens**, em
+  `avaliacao/rodadas/2026-12-30-prompt-4.jsonl`, no Gemini 3.5 Flash-Lite: as
+  50 de 50 respondidas, categoria 46/50, prioridade 42/50, as duas 40/50, alta
+  14/14 com 2 alarmes falsos (M033 e M040), mediana de 1,9 s, 1.139 tokens por
+  mensagem, regra usada certa 33/50 e 10 falhas em 60 chamadas, todas HTTP 503.
+  Cerca de US$ 9 por mês com 500 mensagens por dia, o mesmo do prompt 3.
+
+  **Classificação equivalente à do prompt 3**: categoria sobe de 88% para 92%,
+  prioridade cai de 88% para 84% e as duas juntas ficam em 80% contra 82% —
+  diferenças de uma ou duas mensagens, dentro do ruído de 50 exemplos.
+
+  **As duas sondagens sem regra**, em
+  `avaliacao/rodadas/2026-12-30-sem-regra-prompt-3.jsonl` e
+  `...-prompt-4.jsonl`. O prompt 3 afirmou algo que nenhuma regra sustenta em
+  **6 das 7** perguntas que respondeu (S001, S003, S004, S006, S007 e S008; a
+  S002 falhou com 503). O prompt 4, em **1 de 8** (S007, que disse que as aulas
+  são acessíveis "de qualquer lugar do mundo"). O pior caso do prompt 3 é a
+  S008, que negou haver plano para vários usuários **contradizendo a regra do
+  plano família**, que existe na base. A leitura das respostas foi feita por IA.
+
+  **O custo do prompt 4 é usar menos regra**: dos 17 erros de uso de regra, em 6
+  a busca não trouxe a esperada e em 11 trouxe e a IA não usou nenhuma. No
+  prompt 3 eram 6 e 7, mais 2 em que ele usou uma regra a mais. A busca é a
+  mesma nas duas rodadas e erra nas mesmas 6 mensagens.
+
+  **Conclusão: o prompt 4 entra.** Ele quase elimina a política inventada, com
+  classificação equivalente, e o preço é usar menos regra — uma resposta mais
+  pobre custa menos que uma informação errada entregue como oficial. A sugestão
+  continua exigindo revisão humana antes de ir ao cliente.
+
+  Os números foram reconferidos aqui contra os arquivos das rodadas, com as
+  próprias funções de `avaliacao/`, e batem com os que Ricardo apurou por fora.
+
+### T29A · Ativar o prompt 4 (em revisão)
+
+- **Terminal responsável** — 1 (Codex ou Claude Code)
+- **Dependências** — T29 e as três rodadas de 30 de dezembro de 2026.
+- **Arquivos** — `app/ia/`, `avaliacao/`, `tests/` e `.github/workflows/ci.yml`.
+- **Critério de pronto** — `VERSAO_PROMPT` passa a `4` e o padrão da avaliação
+  herda esse valor, em vez de ter um literal próprio. Os prompts 2 e 3 seguem
+  escolhíveis por `--versao-prompt`. A rodada das 50 mensagens passa a gravar
+  `resposta_sugerida`, e as linhas antigas, sem o campo, continuam legíveis. Os
+  testes provam que o worker usa e grava a versão 4, sem IA real. A CI passa a
+  rodar também em push na `main`.
+- **Estado** — no PR #39.
 
 ## v1.4 · Login e publicação
 
