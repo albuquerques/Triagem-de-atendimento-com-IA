@@ -289,85 +289,76 @@ unidade e continuaria errada aqui.
 
 ## Avaliação dos modelos
 
-O método está versionado em [`avaliacao/`](avaliacao): 50 mensagens fictícias
-em português, com casos ambíguos, erros de digitação e mensagens curtas e
-longas. Os rótulos de categoria e prioridade foram propostos por IA e revisados
-por mim. O script roda os mesmos exemplos em cada modelo, respeita a cota por
-minuto e por dia da camada gratuita, grava cada resultado assim que ele chega e
-retoma de onde parou. A rodada de 24 de dezembro de 2026 está em
-[`avaliacao/rodadas/2026-12-24.jsonl`](avaliacao/rodadas/2026-12-24.jsonl), com
-uma linha por chamada.
+As mesmas 50 mensagens fictícias em três versões do prompt, no Gemini 3.5
+Flash-Lite. O método, as rodadas inteiras e as contas estão em
+[docs/AVALIACAO.md](docs/AVALIACAO.md); aqui fica o resumo.
 
-### Gemini 3.5 Flash-Lite, prompt 2
+| Medida | Prompt 2 | Prompt 3 | Prompt 4 (atual) |
+| --- | --- | --- | --- |
+| Mensagens respondidas | 49/50 | 49/50 | 50/50 |
+| Categoria certa | 44/49 (90%) | 43/49 (88%) | 46/50 (92%) |
+| Prioridade certa | 44/49 (90%) | 43/49 (88%) | 42/50 (84%) |
+| As duas certas | 41/49 (84%) | 40/49 (82%) | 40/50 (80%) |
+| Prioridade alta encontrada | 14/14, 1 alarme falso | 13/13, 1 alarme falso | 14/14, 2 alarmes falsos |
+| Tempo por mensagem | 1,5 s | 1,4 s | 1,9 s |
+| Tokens por mensagem | 378 | 1.081 | 1.139 |
+| Regra usada certa | — | 34/49 (69%) | 33/50 (66%) |
+| Custo com 500 mensagens/dia | ~US$ 5/mês | ~US$ 9/mês | ~US$ 9/mês |
 
-Respondeu 49 das 50 mensagens.
+Cada medida é sobre as mensagens que aquela rodada respondeu, e é por isso que
+os denominadores diferem. A busca das regras é medida à parte, sem gastar
+chamada: **36/42 (86%)** das mensagens com regra esperada a encontram entre as
+três devolvidas.
 
-| Medida | Resultado |
-| --- | --- |
-| Categoria certa | 44/49 (90%) |
-| Prioridade certa | 44/49 (90%) |
-| As duas certas | 41/49 (84%) |
-| Prioridade alta encontrada | 14/14, com 1 alarme falso |
-| Tempo por mensagem | 1,5 s de mediana |
-| Tokens por mensagem | 378 |
-| Chamadas com falha | 5 de 54 |
+### O que as três rodadas disseram
 
-O alarme falso é uma mensagem marcada como alta sem ser. Nenhuma urgência real
-passou despercebida, que é o erro que mais custa em uma fila de atendimento.
+**Na classificação, as três empatam.** A diferença é de uma ou duas mensagens em
+cada medida, dentro do ruído de 50 exemplos. A base de conhecimento, que entrou
+no prompt 3, não melhorou nem piorou a triagem — o que ela mudou foi a resposta
+sugerida, que passou a citar as regras da empresa, e isso acerto de categoria
+não mede.
 
-Das 8 mensagens em que ele errou, 6 estavam entre as 14 sinalizadas como
-ambíguas na proposta dos rótulos, antes da rodada: M006, M009, M016, M020,
-M025, M026, M032, M033, M034, M036, M037, M042, M045 e M049.
+**O prompt 3 tinha um defeito que a medição por rótulo não pega.** Perguntado
+sobre um assunto que a base não cobre, ele respondia que a empresa não oferece
+aquilo. Regra nenhuma dizia isso: ele tratava a *ausência* de regra como um
+**não**, e a negativa chegava ao cliente com a cara de política oficial. Em um
+dos casos ele foi além e contradisse uma regra que existe na base: respondeu que
+a plataforma só trabalha com planos individuais, havendo uma regra de plano
+família com até quatro perfis. O erro é pior que um prazo inventado porque
+parece certo — não há número suspeito no texto, e quem atende só percebe se
+souber de cor o que a base cobre.
 
-**Custo estimado:** cerca de US$ 5 por mês para 500 mensagens por dia, aos
-preços de US$ 0,30 por milhão de tokens de entrada e US$ 2,50 por milhão de
-tokens de saída, consultados em 24 de dezembro de 2026.
+**O prompt 4 entra por causa disso.** Em oito perguntas que a base não cobre, o
+prompt 3 afirmou algo que nenhuma regra sustenta em **6 de 7** respondidas; o
+prompt 4, em **1 de 8**. A classificação ficou equivalente, então a troca sai
+praticamente de graça nos rótulos. **A leitura das respostas foi feita por IA**,
+são apenas oito perguntas, e a sugestão continua exigindo revisão humana antes
+de ir ao cliente.
 
-### Gemini 3.8 Flash
+**O custo é usar menos regra.** O prompt 4 ficou mais cauteloso: em 11 mensagens
+ele recebeu a regra certa e não usou nenhuma, contra 7 do prompt 3. Uma regra
+não usada custa uma resposta mais pobre; uma política inventada custa uma
+informação errada entregue como oficial. Por isso a troca compensa.
 
-Três chamadas seguidas estouraram o prazo de 60 segundos do script e a rodada
-parou. O sistema dá no máximo 30 segundos por chamada, metade do prazo total de
-processamento, então esse modelo não cabe aqui e o escolhido foi o Flash-Lite.
-Como nenhuma chamada chegou a responder, ele não tem nota de acerto.
+### Limites
 
-### GLM-5.3-Flash
+- São 50 mensagens fictícias e um único revisor dos rótulos de categoria e
+  prioridade. Servem para escolher o modelo e o prompt deste projeto; não dá
+  para generalizar.
+- O gabarito de regras de `avaliacao/artigos_esperados.csv` foi **proposto por
+  IA** e não tem revisão humana registrada, diferente dos rótulos.
+- A avaliação por rótulo **não mede a qualidade do texto da resposta**. Foi por
+  aí que passou a negativa inventada, com categoria e prioridade certas. A
+  sondagem das oito perguntas cobre esse buraco, e é pequena: oito casos, com
+  leitura feita por IA.
+- O prompt não foi ajustado nestas mesmas 50 mensagens — é o que faz os números
+  valerem alguma coisa. Em troca, uma diferença de uma ou duas mensagens está
+  dentro do ruído: não leia o empate como equivalência comprovada.
+- O Gemini 3.8 Flash estourou o prazo de 60 segundos e ficou sem nota; o
+  GLM-5.3-Flash ainda não tem cliente implementado.
 
-Ficou para depois: o cliente dele ainda não foi implementado, então esse modelo
-não entrou nesta rodada.
-
-### Busca das regras, sem IA
-
-A busca da base de conhecimento é medida à parte, sem chamar modelo nenhum:
-para cada mensagem, se alguma das regras que Ricardo marcou como esperadas em
-`avaliacao/artigos_esperados.csv` aparece entre as três que a busca devolve.
-
-| Medida | Resultado |
-| --- | --- |
-| Mensagens com regra esperada entre as 3 | 36/42 (86%) |
-| Mensagens sem regra aplicável | 8 |
-
-As 8 sem regra aplicável são de propósito: a base não cobre tudo, e elas
-provam que a triagem segue sem regra. Medir assim é de graça, então a busca
-pode ser ajustada sem gastar cota.
-
-### Prompt 3 contra o prompt 2
-
-Pendente. O prompt 3 é o que entrega as regras da empresa à IA, e comparar os
-dois nos mesmos 50 exemplos é o que diz se a base melhorou ou piorou a triagem.
-A rodada gasta cota da chave do Gemini e ficou para Ricardo rodar:
-
-```bash
-python -m avaliacao --versao-prompt 2
-python -m avaliacao --versao-prompt 3
-python -m avaliacao --so-relatorio
-```
-
-### Limites deste método
-
-São 50 mensagens fictícias e um único revisor dos rótulos. Os números servem
-para escolher o modelo deste projeto; não dá para generalizar a partir deles.
-A medição da busca conta a mensagem que encontrou ao menos uma regra esperada,
-não cada regra: uma mensagem que esperava duas e achou uma conta como acerto.
+Os comandos para refazer as rodadas, com as cotas e o porquê de cada opção,
+estão em [docs/AVALIACAO.md](docs/AVALIACAO.md#como-refazer-as-rodadas).
 
 ## Como rodar
 
@@ -473,14 +464,16 @@ percorre o fluxo inteiro sem rede e sem chave:
 
 ```bash
 python -m avaliacao --cliente falso   # ensaio, sem chamar modelo nenhum
-python -m avaliacao                   # rodada real, dentro das cotas do dia
 python -m avaliacao --so-relatorio    # só relê o que já foi gravado
 python -m avaliacao --so-busca        # mede a busca das regras, sem IA
-python -m avaliacao --versao-prompt 2 # repete os exemplos no prompt anterior
 ```
 
+Nenhum dos três gasta cota. A rodada real, que gasta, está em
+[docs/AVALIACAO.md](docs/AVALIACAO.md#como-refazer-as-rodadas), com os comandos
+pelo Docker e o limite de cota que elas precisam.
+
 `--so-busca` não chama modelo nenhum: compara o que a busca devolve com as
-regras que Ricardo marcou como esperadas em `avaliacao/artigos_esperados.csv`.
+regras esperadas em `avaliacao/artigos_esperados.csv`, propostas por IA.
 É o que permite ajustar a busca sem queimar cota. Ele precisa do banco com as
 regras carregadas:
 
@@ -505,10 +498,9 @@ DATABASE_URL="$DATABASE_TEST_URL" python -m avaliacao --so-busca
 
 ## Próximas versões
 
-- **v1.2 — base de conhecimento.** Textos de apoio que a IA consulta para
-  sugerir a resposta, em vez de escrever só a partir da mensagem do cliente.
-- **v1.3 — indicadores.** Volume por categoria e prioridade, tempo até a
-  resolução e acerto da IA, dentro do painel.
+A v1.2, com a base de conhecimento, e a v1.3, com os indicadores, já estão
+entregues e descritas acima. Falta:
+
 - **v1.4 — login e publicação.** Autenticação no painel e o sistema publicado,
   que são os dois requisitos que faltam para sair do uso local.
 - **v1.5 — ajustes visuais e vídeo.** Acabamento das telas e o vídeo curto da

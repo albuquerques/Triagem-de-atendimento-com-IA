@@ -61,13 +61,16 @@ class Resultado:
             "versao_prompt": self.versao_prompt,
             "artigos_oferecidos": self.artigos_oferecidos,
             "artigos_usados": self.artigos_usados,
+            # Desde a rodada do prompt 4, a rodada das 50 mensagens também grava
+            # o texto sugerido: é nele que mora o defeito que acerto de
+            # categoria não enxerga, e relê-lo depois não gasta chamada nenhuma.
+            "resposta_sugerida": self.resposta_sugerida,
         }
         if self.pergunta is not None:
             dados.update(
                 pergunta=self.pergunta,
                 regras_oferecidas=self.regras_oferecidas,
                 regras_usadas=self.regras_usadas,
-                resposta_sugerida=self.resposta_sugerida,
             )
         return dados
 

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from os import environ
 
 from app.ia.contrato import ClienteIA
+from app.ia.prompt import VERSAO_PROMPT
 
 # Caber em uma execução só não é o objetivo: o padrão é conservador de
 # propósito, para uma cota menor do que a esperada não virar uma enxurrada de
@@ -101,7 +102,9 @@ def _chave(variavel: str, provedor: str) -> str:
     return chave
 
 
-def criar_cliente(modelo: ModeloAvaliado, versao_prompt: str = "3") -> ClienteIA:
+def criar_cliente(
+    modelo: ModeloAvaliado, versao_prompt: str = VERSAO_PROMPT
+) -> ClienteIA:
     """Monta o cliente do modelo, importando o SDK só quando ele for usado.
 
     A importação preguiçosa deixa o restante do script, e os seus testes com o

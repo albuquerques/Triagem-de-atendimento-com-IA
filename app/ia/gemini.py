@@ -27,6 +27,7 @@ from app.ia.prompt import (
     PROMPT_CLASSIFICACAO_V2,
     PROMPT_CLASSIFICACAO_V4,
     VERSAO_PROMPT,
+    VERSOES_DE_PROMPT,
     montar_entrada,
 )
 
@@ -51,7 +52,7 @@ class ClienteIAGemini:
                 "Defina GEMINI_API_KEY no ambiente do worker para usar Gemini."
             )
         self._modelo = modelo
-        if versao_prompt not in ("2", "3", "4"):
+        if versao_prompt not in VERSOES_DE_PROMPT:
             raise ValueError("Versão de prompt desconhecida.")
         self._versao_prompt = versao_prompt
         # Disponível após cada chamada do cliente síncrono, inclusive JSON inválido.
