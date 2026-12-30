@@ -76,6 +76,29 @@ def test_uma_chamada_livre_nao_basta(sessoes, criar_ticket):
         assert sessao.get(Ticket, ticket_id).tentativas == 0
 
 
+def test_teto_batido_encaminha_esgotado_sem_reservar_pendente(sessoes, criar_ticket):
+    esgotado = criar_ticket()
+    disponivel = criar_ticket()
+    agora = datetime.now(UTC)
+    with sessoes.begin() as sessao:
+        sessao.get(Ticket, esgotado).tentativas = 3
+    registrar_chamadas(sessoes, esgotado, [agora])
+
+    assert (
+        reservar_ticket(
+            sessoes, agora=agora, configuracao=Configuracao(ia_teto_diario_chamadas=2)
+        )
+        is None
+    )
+    with sessoes() as sessao:
+        ticket_esgotado = sessao.get(Ticket, esgotado)
+        ticket_disponivel = sessao.get(Ticket, disponivel)
+        assert ticket_esgotado.status == StatusTicket.REVISAO_MANUAL
+        assert ticket_esgotado.tentativas == 3
+        assert ticket_disponivel.status == StatusTicket.PENDENTE
+        assert ticket_disponivel.tentativas == 0
+
+
 def test_reservas_futuras_e_esgotadas(sessoes, criar_ticket):
     atual = criar_ticket()
     futuro = criar_ticket()
