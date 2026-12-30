@@ -214,6 +214,56 @@ def test_ipv6_conta_por_64(sessao):
     assert isinstance(do_vizinho, Tentativa)
 
 
+def test_ipv4_mapeado_em_ipv6_conta_como_o_ipv4_que_e(sessao):
+    """Um soquete de pilha dupla entrega todo cliente IPv4 como `::ffff:a.b.c.d`.
+
+    Tratar isso como IPv6 jogava **todos** os endereços mapeados no mesmo
+    `::/64`: o mesmo cliente ganhava um segundo balde conforme a forma que
+    chegasse, e clientes sem relação nenhuma passavam a dividir o balde do
+    limite por IP — vinte falhas de um trancariam todos os outros.
+    """
+    mapeado = "::ffff:203.0.113.10"
+    hexadecimal = "::ffff:cb00:710a"
+    outro_mapeado = "::ffff:198.51.100.7"
+
+    # O mesmo endereço, escrito de três jeitos, é um balde só.
+    assert normalizar_endereco(mapeado) == "203.0.113.10"
+    assert hash_do_endereco(mapeado) == hash_do_endereco(ENDERECO)
+    assert hash_do_endereco(hexadecimal) == hash_do_endereco(ENDERECO)
+
+    # E dois clientes diferentes continuam com baldes diferentes.
+    assert hash_do_endereco(outro_mapeado) != hash_do_endereco(mapeado)
+
+    # Cinco falhas na forma mapeada barram a forma crua: é o mesmo cliente.
+    _falhar(sessao, 5, endereco=mapeado)
+    assert isinstance(_tentar(sessao, agora=AGORA + timedelta(seconds=10)), Bloqueio)
+
+
+def test_um_cliente_mapeado_nao_tranca_os_outros(sessao):
+    """O estrago maior era este: um balde compartilhado por todo mundo."""
+    vinte_falhas = 20
+    for numero in range(vinte_falhas):
+        _falhar(
+            sessao,
+            1,
+            usuario=f"nome-{numero}",
+            endereco="::ffff:203.0.113.10",
+            agora=AGORA + timedelta(seconds=numero),
+        )
+
+    # O IP que falhou está barrado...
+    barrado = _tentar(
+        sessao, endereco="::ffff:203.0.113.10", agora=AGORA + timedelta(seconds=30)
+    )
+    assert isinstance(barrado, Bloqueio)
+
+    # ...e outro cliente IPv4, mapeado igual, segue entrando.
+    vizinho = _tentar(
+        sessao, endereco="::ffff:198.51.100.7", agora=AGORA + timedelta(seconds=30)
+    )
+    assert isinstance(vizinho, Tentativa)
+
+
 def test_ipv4_conta_pelo_endereco_inteiro(sessao):
     assert normalizar_endereco("203.0.113.10") == "203.0.113.10"
     assert normalizar_endereco(" 203.0.113.10 ") == "203.0.113.10"
