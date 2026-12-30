@@ -364,7 +364,7 @@ class CorrigidosPelaEquipe(BaseModel):
 
 
 class IndicadoresDoPainel(BaseModel):
-    """Corpo de GET /api/indicadores, conforme docs/INDICADORES.md do PR #32."""
+    """Corpo de `GET /api/indicadores`, como `docs/INDICADORES.md` define."""
 
     periodo_dias: Literal[7, 30, 90]
     fuso: Literal["America/Fortaleza"]
