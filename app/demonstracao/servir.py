@@ -12,6 +12,7 @@ o processo termina em vez de subir — é o ponto dela.
 """
 
 import logging
+from pathlib import Path
 from threading import Event, Thread
 
 import uvicorn
@@ -22,14 +23,15 @@ from app.demonstracao.banco import url_demonstracao
 from app.demonstracao.recarga import recarregar
 
 INTERVALO_SEGUNDOS = 24 * 60 * 60
-RAIZ = __file__.rsplit("/app/", 1)[0]
+# Como no resto do projeto: `parents` conta diretórios, e não casa texto.
+RAIZ = Path(__file__).resolve().parents[2]
 
 logger = logging.getLogger(__name__)
 
 
 def migrar(url: str) -> None:
     """Deixa o banco da demonstração em `head` antes de qualquer carga."""
-    config = Config(f"{RAIZ}/alembic.ini")
+    config = Config(str(RAIZ / "alembic.ini"))
     config.attributes["database_url"] = url
     command.upgrade(config, "head")
 
