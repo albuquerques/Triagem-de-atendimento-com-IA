@@ -70,6 +70,20 @@ export async function sair(): Promise<void> {
   await pedirSemCorpo(CAMINHO, { method: "DELETE", semAvisoDeSessao: true })
 }
 
+/** Se este erro é a API dizendo que não há sessão.
+ *
+ * **Só o 401 significa isso.** Uma falha de rede ou um 500 dizem outra coisa: a
+ * API está fora do ar. Tratar os dois como falta de sessão mandaria para a
+ * entrada quem não perdeu sessão nenhuma — a pessoa redigitaria a senha à toa, e
+ * o login tropeçaria na mesma API que acabou de falhar.
+ *
+ * No `DELETE`, o 401 é o contrário: a linha já não vale, então quem pediu para
+ * sair está de fato fora, e insistir seria prender no painel justamente ela.
+ */
+export function ehFaltaDeSessao(erro: unknown): boolean {
+  return erro instanceof ErroDaApi && erro.status === 401
+}
+
 /** Por que a entrada falhou.
  *
  * São quatro causas que a tela mostra de quatro jeitos, porque pedem quatro

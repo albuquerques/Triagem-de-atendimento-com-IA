@@ -24,7 +24,7 @@ import {
   LogOut,
   UserRoundPen,
 } from "lucide-react"
-import { useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react"
 import { Link } from "react-router"
 
 import {
@@ -40,6 +40,12 @@ import { ENDERECO_DOS_INDICADORES } from "@/api/indicadores"
 import { Avatar } from "@/componentes/avatar"
 import { Marca } from "@/componentes/marca"
 import { useSessao } from "@/componentes/sessao"
+
+/** O `DELETE /api/sessao` que não deu certo. O texto diz as duas coisas que
+ * importam: a saída não aconteceu e a sessão continua aberta. Sem a segunda,
+ * quem lesse só "não foi possível sair" poderia fechar a aba achando que, no
+ * pior dos casos, ficou um botão sem efeito. */
+export const FALHA_AO_SAIR = "Não foi possível sair. A sessão continua aberta."
 
 /** Em que seção do painel a tela está: a fila de tickets, a base de
  * conhecimento ou os indicadores. É o que decide qual item do menu aparece como
@@ -133,11 +139,13 @@ export function MenuLateral({
   contagens: Contagens | null
   secao?: SecaoDoMenu
 }) {
+  const identificador = useId()
+  const avisoDaSaida = `${identificador}-falha-ao-sair`
   const ativa = useRef<HTMLAnchorElement>(null)
   // O menu lê a sessão do contexto em vez de recebê-la por prop: cinco telas
   // montam esta moldura, e nenhuma delas tem o que dizer sobre quem está
   // logado. Fora do provedor, o contexto cai no padrão e o "Sair" não faz nada.
-  const { usuario, sair } = useSessao()
+  const { usuario, sair, saindo, falhaAoSair } = useSessao()
 
   // No celular o menu é uma barra que rola na horizontal, e a visão aberta
   // pode estar fora da vista. `nearest` nas duas direções move só o necessário,
@@ -237,13 +245,33 @@ export function MenuLateral({
           <ExternalLink aria-hidden="true" className="size-4" />
           Formulário público
         </a>
+        {/* A saída que não deu certo. O aviso fica colado no botão, que
+            continua sendo a tentativa seguinte: dizer "não foi possível sair" e
+            esconder o "Sair" deixaria sem saída quem está preso dentro. No
+            celular ele é estreito e quebra em linhas, porque o rodapé é uma
+            faixa ao lado do botão, e não uma coluna. */}
+        {falhaAoSair ? (
+          <p
+            role="alert"
+            id={avisoDaSaida}
+            data-testid="falha-ao-sair"
+            className="max-w-[124px] flex-none text-[12px] leading-tight text-destructive menu:max-w-none menu:px-2.5 menu:pb-1.5 menu:text-[13px] menu:leading-relaxed"
+          >
+            {FALHA_AO_SAIR}
+          </p>
+        ) : null}
         <button
           type="button"
           onClick={() => void sair()}
-          className="flex h-10 flex-none items-center gap-2.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 menu:h-[38px] menu:w-full"
+          disabled={saindo}
+          // Depois da falha o botão é a tentativa seguinte, e o aviso é a
+          // descrição dele: quem usa leitor de tela ouve o motivo junto com o
+          // "Sair", em vez de ter de procurar o texto ao lado.
+          aria-describedby={falhaAoSair ? avisoDaSaida : undefined}
+          className="flex h-10 flex-none items-center gap-2.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 menu:h-[38px] menu:w-full"
         >
           <LogOut aria-hidden="true" className="hidden size-4 menu:block" />
-          Sair
+          {saindo ? "Saindo…" : "Sair"}
         </button>
       </span>
     </nav>

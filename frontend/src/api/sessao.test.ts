@@ -12,6 +12,7 @@ import {
   buscarSessao,
   classificarFalhaDaEntrada,
   destinoSeguro,
+  ehFaltaDeSessao,
   entrar,
   formatarEspera,
   sair,
@@ -104,6 +105,18 @@ describe("classificação da falha da entrada", () => {
     expect(classificarFalhaDaEntrada(new ErroDaApi(500, "x"))).toEqual({
       tipo: "rede",
     })
+  })
+})
+
+describe("o que é falta de sessão", () => {
+  it("só o 401", () => {
+    expect(ehFaltaDeSessao(new ErroDaApi(401, "x"))).toBe(true)
+    // As duas falhas que a tela não pode confundir com logout: a API caiu, e
+    // ninguém sabe se a sessão ainda vale.
+    expect(ehFaltaDeSessao(new ErroDaApi(500, "x"))).toBe(false)
+    expect(ehFaltaDeSessao(new ErroDaApi(503, "x"))).toBe(false)
+    expect(ehFaltaDeSessao(new TypeError("Failed to fetch"))).toBe(false)
+    expect(ehFaltaDeSessao(undefined)).toBe(false)
   })
 })
 

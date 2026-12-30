@@ -15,7 +15,10 @@
  * - o corpo do login **nunca traz o token**. Para provar que a tela não depende
  *   disso, a falsa manda um `token` de mentira junto — e o teste cobra que ele
  *   não apareça em lugar nenhum;
- * - `POST /api/tickets` responde **sem sessão**, porque o formulário é público.
+ * - `POST /api/tickets` responde **sem sessão**, porque o formulário é público;
+ * - a conferência e a saída têm, cada uma, um desfecho de **falha que não é
+ *   401** — 500 e rede fora. É com elas que o teste cobra que a tela não
+ *   confunda "a API caiu" com "a sua sessão acabou".
  */
 
 import { vi } from "vitest"
@@ -37,6 +40,27 @@ export type DesfechoDaEntrada =
   /** A resposta nunca chega, para a tela ficar em "Entrando…". */
   | { tipo: "pendura" }
 
+/** O que o servidor falso faz com um `GET /api/sessao`.
+ *
+ * `responde` é o contrato: 200 com sessão, 401 sem ela. Os outros dois são a
+ * API fora do ar, que **não** é falta de sessão — é o caso que a tela precisa
+ * distinguir do 401.
+ */
+export type DesfechoDaConferencia =
+  | { tipo: "responde" }
+  | { tipo: "erro" }
+  /** O `fetch` falha: sem resposta nenhuma. */
+  | { tipo: "rede" }
+
+/** O que o servidor falso faz com um `DELETE /api/sessao`. */
+export type DesfechoDaSaida =
+  | { tipo: "aceita" }
+  /** 401: a linha já não valia. Pelo contrato, isso é uma saída. */
+  | { tipo: "sem-sessao" }
+  | { tipo: "erro" }
+  /** O `fetch` falha: sem resposta nenhuma. */
+  | { tipo: "rede" }
+
 export type ChamadaFalsa = { url: string; metodo: string; corpo: unknown }
 
 export type ApiFalsa = {
@@ -46,6 +70,10 @@ export type ApiFalsa = {
   chamadasDe: (inicio: string) => ChamadaFalsa[]
   /** Troca o desfecho do próximo login. */
   responderEntradaCom: (desfecho: DesfechoDaEntrada) => void
+  /** Troca o desfecho da próxima conferência de sessão. */
+  responderConferenciaCom: (desfecho: DesfechoDaConferencia) => void
+  /** Troca o desfecho da próxima saída. */
+  responderSaidaCom: (desfecho: DesfechoDaSaida) => void
   /** Apaga a sessão no servidor falso: as rotas do painel passam a dar 401. */
   expirarSessao: () => void
   /** Se o servidor falso tem sessão agora. */
@@ -56,6 +84,8 @@ export type OpcoesDaApiFalsa = {
   /** Começa com sessão válida. Padrão: sim. */
   comSessao?: boolean
   entrada?: DesfechoDaEntrada
+  conferencia?: DesfechoDaConferencia
+  saida?: DesfechoDaSaida
   usuario?: string
   /** Resposta das rotas do painel que o teste quiser mudar. Devolver
    * `undefined` deixa a falsa responder o padrão. */
@@ -92,6 +122,12 @@ function semSessao(): Response {
   )
 }
 
+/** A API fora do ar. Não é falta de sessão: nada aqui diz que a sessão acabou,
+ * e é por isso que a tela não pode tratar os dois do mesmo jeito. */
+function falhaDoServidor(): Response {
+  return Response.json({ detail: "Falha no servidor." }, { status: 500 })
+}
+
 /** A resposta de quem errou a senha e a de quem usou um nome que não existe.
  * São a mesma função porque são a mesma resposta. */
 function credencialRecusada(): Response {
@@ -105,17 +141,37 @@ export function servirApiFalsa(opcoes: OpcoesDaApiFalsa = {}): ApiFalsa {
   const usuario = opcoes.usuario ?? USUARIO_FALSO
   let comSessao = opcoes.comSessao ?? true
   let entrada: DesfechoDaEntrada = opcoes.entrada ?? { tipo: "aceita" }
+  let conferencia: DesfechoDaConferencia = opcoes.conferencia ?? {
+    tipo: "responde",
+  }
+  let saida: DesfechoDaSaida = opcoes.saida ?? { tipo: "aceita" }
 
   const chamadas: ChamadaFalsa[] = []
 
   async function responderSessao(metodo: string): Promise<Response> {
     if (metodo === "GET") {
+      if (conferencia.tipo === "erro") return falhaDoServidor()
+      if (conferencia.tipo === "rede") throw new TypeError("Failed to fetch")
       return comSessao ? Response.json({ usuario }) : semSessao()
     }
 
     if (metodo === "DELETE") {
-      comSessao = false
-      return new Response(null, { status: 204 })
+      switch (saida.tipo) {
+        case "aceita":
+          comSessao = false
+          return new Response(null, { status: 204 })
+        // O 401 afirma que não há sessão, e o servidor falso passa a não ter
+        // nenhuma: não havia o que apagar, e quem pediu para sair está fora.
+        case "sem-sessao":
+          comSessao = false
+          return semSessao()
+        // Nos dois casos de falha a sessão **continua valendo** no servidor
+        // falso, de propósito: é isso que a tela não pode esconder.
+        case "erro":
+          return falhaDoServidor()
+        case "rede":
+          throw new TypeError("Failed to fetch")
+      }
     }
 
     switch (entrada.tipo) {
@@ -194,6 +250,12 @@ export function servirApiFalsa(opcoes: OpcoesDaApiFalsa = {}): ApiFalsa {
       chamadas.filter((chamada) => chamada.url.startsWith(inicio)),
     responderEntradaCom: (desfecho) => {
       entrada = desfecho
+    },
+    responderConferenciaCom: (desfecho) => {
+      conferencia = desfecho
+    },
+    responderSaidaCom: (desfecho) => {
+      saida = desfecho
     },
     expirarSessao: () => {
       comSessao = false
