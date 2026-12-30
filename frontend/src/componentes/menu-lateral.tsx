@@ -21,9 +21,10 @@ import {
   Inbox,
   CircleCheck,
   ExternalLink,
+  LogOut,
   UserRoundPen,
 } from "lucide-react"
-import { useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react"
 import { Link } from "react-router"
 
 import {
@@ -36,7 +37,15 @@ import {
 } from "@/api/painel"
 import { ENDERECO_DA_BASE } from "@/api/artigos"
 import { ENDERECO_DOS_INDICADORES } from "@/api/indicadores"
+import { Avatar } from "@/componentes/avatar"
 import { Marca } from "@/componentes/marca"
+import { useSessao } from "@/componentes/sessao"
+
+/** O `DELETE /api/sessao` que não deu certo. O texto diz as duas coisas que
+ * importam: a saída não aconteceu e a sessão continua aberta. Sem a segunda,
+ * quem lesse só "não foi possível sair" poderia fechar a aba achando que, no
+ * pior dos casos, ficou um botão sem efeito. */
+export const FALHA_AO_SAIR = "Não foi possível sair. A sessão continua aberta."
 
 /** Em que seção do painel a tela está: a fila de tickets, a base de
  * conhecimento ou os indicadores. É o que decide qual item do menu aparece como
@@ -130,7 +139,13 @@ export function MenuLateral({
   contagens: Contagens | null
   secao?: SecaoDoMenu
 }) {
+  const identificador = useId()
+  const avisoDaSaida = `${identificador}-falha-ao-sair`
   const ativa = useRef<HTMLAnchorElement>(null)
+  // O menu lê a sessão do contexto em vez de recebê-la por prop: cinco telas
+  // montam esta moldura, e nenhuma delas tem o que dizer sobre quem está
+  // logado. Fora do provedor, o contexto cai no padrão e o "Sair" não faz nada.
+  const { usuario, sair, saindo, falhaAoSair } = useSessao()
 
   // No celular o menu é uma barra que rola na horizontal, e a visão aberta
   // pode estar fora da vista. `nearest` nas duas direções move só o necessário,
@@ -146,72 +161,119 @@ export function MenuLateral({
   return (
     <nav
       aria-label="Seções do painel"
-      className="flex gap-1 overflow-x-auto p-3 menu:w-[236px] menu:flex-none menu:flex-col menu:gap-0.5 menu:overflow-visible menu:p-4 menu:pr-3"
+      className="flex items-center gap-1 p-3 menu:w-[236px] menu:flex-none menu:flex-col menu:items-stretch menu:gap-0.5 menu:p-4 menu:pr-3"
     >
-      <Link
-        to="/painel"
-        className="flex flex-none items-center rounded-[9px] pr-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 menu:px-2 menu:pt-1 menu:pb-5"
-      >
-        <Marca nomeOculto />
-      </Link>
+      {/* Na barra do celular este trecho é o que rola na horizontal, e o rodapé
+          fica fora dele, parado à direita: "Sair" é a saída do painel e não
+          pode depender de rolar a barra até o fim para aparecer. No computador
+          a caixa some (`display: contents`) e os itens voltam a ser filhos
+          diretos da coluna, para o rodapé continuar colado embaixo. */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto menu:contents">
+        <Link
+          to="/painel"
+          className="flex flex-none items-center rounded-[9px] pr-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 menu:px-2 menu:pt-1 menu:pb-5"
+        >
+          <Marca nomeOculto />
+        </Link>
 
-      {VISOES.map((visao) => {
-        const atual = secao === "tickets" && filtros.visao === visao
+        {VISOES.map((visao) => {
+          const atual = secao === "tickets" && filtros.visao === visao
 
-        return (
-          <Item
-            key={visao}
-            para={enderecoDaVisao(visao)}
-            icone={ICONES[visao]}
-            rotulo={ROTULOS_DE_VISAO[visao]}
-            atual={atual}
-            referencia={atual ? ativa : undefined}
-          >
-            {/* Revisão manual destaca o número mesmo fora da visão: é a fila
+          return (
+            <Item
+              key={visao}
+              para={enderecoDaVisao(visao)}
+              icone={ICONES[visao]}
+              rotulo={ROTULOS_DE_VISAO[visao]}
+              atual={atual}
+              referencia={atual ? ativa : undefined}
+            >
+              {/* Revisão manual destaca o número mesmo fora da visão: é a fila
                 que pede ação de uma pessoa. */}
-            <Contagem
-              valor={contagens?.[visao]}
-              destacada={
-                atual || (visao === "revisao_manual" && !!contagens?.[visao])
-              }
-            />
-          </Item>
-        )
-      })}
+              <Contagem
+                valor={contagens?.[visao]}
+                destacada={
+                  atual || (visao === "revisao_manual" && !!contagens?.[visao])
+                }
+              />
+            </Item>
+          )
+        })}
 
-      {/* A base de conhecimento e os indicadores não são mais filas de
+        {/* A base de conhecimento e os indicadores não são mais filas de
           tickets, então uma divisória os separa: uma linha à esquerda na barra
           do celular, que rola na horizontal, e uma linha acima na coluna do
           computador. Os indicadores vêm abaixo da base porque leem o que as
           duas telas de cima produzem. */}
-      <span className="flex flex-none items-center gap-1 border-l border-border pl-1 menu:mt-2 menu:w-full menu:flex-col menu:items-stretch menu:gap-0.5 menu:border-t menu:border-l-0 menu:pt-2 menu:pl-0">
-        <Item
-          para={ENDERECO_DA_BASE}
-          icone={BookOpen}
-          rotulo="Base de conhecimento"
-          atual={secao === "base"}
-          referencia={secao === "base" ? ativa : undefined}
-        />
-        <Item
-          para={ENDERECO_DOS_INDICADORES}
-          icone={ChartColumn}
-          rotulo="Indicadores"
-          atual={secao === "indicadores"}
-          referencia={secao === "indicadores" ? ativa : undefined}
-        />
-      </span>
+        <span className="flex flex-none items-center gap-1 border-l border-border pl-1 menu:mt-2 menu:w-full menu:flex-col menu:items-stretch menu:gap-0.5 menu:border-t menu:border-l-0 menu:pt-2 menu:pl-0">
+          <Item
+            para={ENDERECO_DA_BASE}
+            icone={BookOpen}
+            rotulo="Base de conhecimento"
+            atual={secao === "base"}
+            referencia={secao === "base" ? ativa : undefined}
+          />
+          <Item
+            para={ENDERECO_DOS_INDICADORES}
+            icone={ChartColumn}
+            rotulo="Indicadores"
+            atual={secao === "indicadores"}
+            referencia={secao === "indicadores" ? ativa : undefined}
+          />
+        </span>
+      </div>
 
-      <div className="mt-auto hidden border-t border-border pt-2.5 menu:block">
+      {/* O rodapé do menu. "Sair" aparece nas duas larguras, porque sair é
+          ação de quem está dentro e o painel é usado no celular; o atalho para
+          o formulário público continua só no computador, onde ele cabe sem
+          disputar espaço com as visões na barra que rola. */}
+      <span className="ml-1 flex flex-none items-center gap-1 border-l border-border pl-1.5 menu:mt-auto menu:ml-0 menu:w-full menu:flex-col menu:items-stretch menu:gap-0.5 menu:border-t menu:border-l-0 menu:pt-2.5 menu:pl-0">
+        {usuario ? (
+          <span className="hidden min-w-0 items-center gap-2.5 px-2.5 pb-1.5 menu:flex">
+            <Avatar nome={usuario} />
+            <span className="truncate text-[13px] text-muted-foreground">
+              {usuario}
+            </span>
+          </span>
+        ) : null}
         <a
           href="/"
           target="_blank"
           rel="noreferrer"
-          className="flex h-[38px] w-full items-center gap-2.5 rounded-[9px] px-2.5 font-medium text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="hidden h-[38px] w-full items-center gap-2.5 rounded-[9px] px-2.5 font-medium text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 menu:flex"
         >
           <ExternalLink aria-hidden="true" className="size-4" />
           Formulário público
         </a>
-      </div>
+        {/* A saída que não deu certo. O aviso fica colado no botão, que
+            continua sendo a tentativa seguinte: dizer "não foi possível sair" e
+            esconder o "Sair" deixaria sem saída quem está preso dentro. No
+            celular ele é estreito e quebra em linhas, porque o rodapé é uma
+            faixa ao lado do botão, e não uma coluna. */}
+        {falhaAoSair ? (
+          <p
+            role="alert"
+            id={avisoDaSaida}
+            data-testid="falha-ao-sair"
+            className="max-w-[124px] flex-none text-[12px] leading-tight text-destructive menu:max-w-none menu:px-2.5 menu:pb-1.5 menu:text-[13px] menu:leading-relaxed"
+          >
+            {FALHA_AO_SAIR}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => void sair()}
+          disabled={saindo}
+          // Depois da falha o botão é a tentativa seguinte, e o aviso é a
+          // descrição dele: quem usa leitor de tela ouve o motivo junto com o
+          // "Sair", em vez de ter de procurar o texto ao lado.
+          aria-describedby={falhaAoSair ? avisoDaSaida : undefined}
+          className="flex h-10 flex-none items-center gap-2.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-border/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 menu:h-[38px] menu:w-full"
+        >
+          <LogOut aria-hidden="true" className="hidden size-4 menu:block" />
+          {saindo ? "Saindo…" : "Sair"}
+        </button>
+      </span>
     </nav>
   )
 }
