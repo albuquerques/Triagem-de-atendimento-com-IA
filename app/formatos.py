@@ -17,6 +17,10 @@ CONTEUDO_DE_ARTIGO_MAXIMO = 2000
 # ainda derruba um login é senha curta, e 12 é o mínimo que vale a pena cobrar de
 # quem a digita uma vez por semana.
 SENHA_MINIMA = 12
+# Teto da senha. Não é exigência de segurança, é defesa do `scrypt`: ele deriva
+# sobre a senha inteira, então um campo sem teto deixaria qualquer um mandar
+# megabytes e pagar o processo com eles. 128 cabe em qualquer frase-senha.
+SENHA_MAXIMA = 128
 # O nome de usuário cabe no canto da tela e na linha de log.
 NOME_DE_USUARIO_MAXIMO = 60
 

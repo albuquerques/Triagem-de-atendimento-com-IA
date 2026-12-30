@@ -769,7 +769,15 @@ revisa tudo e faz a T36.
   pelo formulário sem login, o worker classificando em outro processo e o painel
   só mostrando depois do login; outro mostra a demonstração abrindo o painel sem
   login e recusando a escrita. O README ganha a seção do login e da
-  demonstração, e a limitação "sem login" sai da lista. As decisões ficam em
+  demonstração, e a limitação "sem login" sai da lista. **O `compose.yaml` e o
+  `.env.example` passam a repassar todas as variáveis novas da v1.4**, que hoje
+  não chegam aos contêineres: os serviços do Compose listam variável por
+  variável, e `AMBIENTE`, `ORIGENS_PERMITIDAS`, `SESSAO_VALIDADE_HORAS`,
+  `PROXY_CONFIAVEL`, os tetos de login e de formulário, `IA_TETO_DIARIO_CHAMADAS`,
+  `TELEGRAM_LIMITE_MENSAGENS_HORA` e `DEMONSTRACAO_DATABASE_URL` ficaram de fora.
+  No Docker, cada uma delas hoje cai no padrão do código, então a publicação
+  subiria com `AMBIENTE=local` — sem `Secure` no cookie e com `/docs` aberta —
+  por esquecimento, e não por decisão. As decisões ficam em
   [DECISOES.md](DECISOES.md).
 
 ## v1.5 · Ajustes visuais e vídeo

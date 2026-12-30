@@ -13,11 +13,12 @@ from app.autenticacao.senha import (
     HashIlegivel,
     Parametros,
     SenhaCurta,
+    SenhaLonga,
     conferir,
     gastar_verificacao_descartavel,
     gerar_hash,
 )
-from app.formatos import SENHA_MINIMA
+from app.formatos import SENHA_MAXIMA, SENHA_MINIMA
 
 # Parâmetros baratos: o custo real é testado uma vez, nos padrões.
 BARATOS = Parametros(n=2**10, r=8, p=1, dklen=32)
@@ -77,6 +78,25 @@ def test_senha_no_minimo_exato_e_aceita():
     guardado = gerar_hash("a" * SENHA_MINIMA, BARATOS)
 
     assert conferir("a" * SENHA_MINIMA, guardado)
+
+
+@pytest.mark.parametrize("tamanho", [SENHA_MAXIMA + 1, SENHA_MAXIMA * 100])
+def test_senha_maior_que_o_maximo_e_recusada_antes_de_derivar(tamanho, monkeypatch):
+    """O `scrypt` deriva sobre a senha inteira: sem teto, paga-se por megabytes."""
+
+    def nao_deveria_derivar(*argumentos, **nomeados):
+        raise AssertionError("A senha longa chegou a derivar.")
+
+    monkeypatch.setattr(modulo, "_derivar", nao_deveria_derivar)
+
+    with pytest.raises(SenhaLonga, match=str(SENHA_MAXIMA)):
+        gerar_hash("a" * tamanho, BARATOS)
+
+
+def test_senha_no_maximo_exato_e_aceita():
+    guardado = gerar_hash("a" * SENHA_MAXIMA, BARATOS)
+
+    assert conferir("a" * SENHA_MAXIMA, guardado)
 
 
 @pytest.mark.parametrize(

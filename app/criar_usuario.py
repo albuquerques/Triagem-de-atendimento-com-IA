@@ -17,7 +17,7 @@ from getpass import getpass
 
 from sqlalchemy.orm import Session
 
-from app.autenticacao.senha import SenhaCurta
+from app.autenticacao.senha import SenhaCurta, SenhaInvalida
 from app.autenticacao.usuarios import (
     NomeInvalido,
     UsuarioJaExiste,
@@ -60,7 +60,7 @@ def principal(argv: list[str] | None = None, *, pedir_senha=getpass) -> int:
 
     try:
         senha = _pedir_senha(pedir_senha)
-    except (SenhaCurta, SenhasDiferentes, EOFError, KeyboardInterrupt) as erro:
+    except (SenhaInvalida, SenhasDiferentes, EOFError, KeyboardInterrupt) as erro:
         print(f"Senha não aceita: {erro or 'entrada interrompida'}", file=sys.stderr)
         return RECUSA
 
@@ -74,7 +74,7 @@ def principal(argv: list[str] | None = None, *, pedir_senha=getpass) -> int:
             else:
                 usuario = criar(sessao, opcoes.nome, senha)
                 print(f"Usuário {usuario.nome} criado.")
-    except (NomeInvalido, SenhaCurta, UsuarioJaExiste, UsuarioNaoExiste) as erro:
+    except (NomeInvalido, SenhaInvalida, UsuarioJaExiste, UsuarioNaoExiste) as erro:
         print(f"{erro}", file=sys.stderr)
         return RECUSA
     finally:

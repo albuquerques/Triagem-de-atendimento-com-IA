@@ -15,7 +15,7 @@ from base64 import urlsafe_b64decode, urlsafe_b64encode
 from dataclasses import dataclass
 from threading import BoundedSemaphore
 
-from app.formatos import SENHA_MINIMA
+from app.formatos import SENHA_MAXIMA, SENHA_MINIMA
 
 ALGORITMO = "scrypt"
 TAMANHO_DO_SAL = 16
@@ -36,8 +36,16 @@ ESPERA_MAXIMA_SEGUNDOS = 5.0
 _vagas = BoundedSemaphore(VERIFICACOES_SIMULTANEAS)
 
 
-class SenhaCurta(ValueError):
+class SenhaInvalida(ValueError):
+    """A senha não cabe nos limites de tamanho."""
+
+
+class SenhaCurta(SenhaInvalida):
     """A senha não alcança o mínimo de caracteres."""
+
+
+class SenhaLonga(SenhaInvalida):
+    """A senha passa do máximo de caracteres."""
 
 
 class HashIlegivel(ValueError):
@@ -104,9 +112,17 @@ def _com_vaga(funcao, *argumentos):
 
 
 def conferir_tamanho(senha: str) -> None:
-    """Recusa senha curta antes de gastar qualquer derivação."""
+    """Recusa senha curta ou longa demais **antes** de gastar qualquer derivação.
+
+    O piso é o que defende o login de senha adivinhável. O teto defende o
+    processo: o `scrypt` deriva sobre a senha inteira, então um campo sem teto
+    deixaria mandar megabytes e cobrar o custo deles do servidor — e ainda por
+    cima pelo lado de dentro do semáforo.
+    """
     if len(senha) < SENHA_MINIMA:
         raise SenhaCurta(f"A senha precisa de ao menos {SENHA_MINIMA} caracteres.")
+    if len(senha) > SENHA_MAXIMA:
+        raise SenhaLonga(f"A senha passa de {SENHA_MAXIMA} caracteres.")
 
 
 def gerar_hash(senha: str, parametros: Parametros | None = None) -> str:
