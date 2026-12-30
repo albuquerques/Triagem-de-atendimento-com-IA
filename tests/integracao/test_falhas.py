@@ -6,7 +6,7 @@ from app.formatos import StatusTicket
 
 
 def test_ticket_e_criado_com_a_ia_indisponivel(
-    criar_ticket, cliente, worker, registros, esperar
+    criar_ticket, cliente_do_painel, worker, registros, esperar
 ):
     """A IA fora do ar não impede o envio: o ticket fica salvo e pendente."""
     # O worker sobe antes do envio e já está consultando a fila com a IA fora.
@@ -25,7 +25,7 @@ def test_ticket_e_criado_com_a_ia_indisponivel(
     assert registros.status(ticket_id) == StatusTicket.PENDENTE
     assert registros.tentativas(ticket_id) == 1
     assert registros.classificacoes(ticket_id) == []
-    assert cliente.get(f"/api/tickets/{ticket_id}").json()["classificacao"] is None
+    assert cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()["classificacao"] is None
 
 
 def test_revisao_manual_apos_dois_json_invalidos(

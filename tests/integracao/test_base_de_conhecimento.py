@@ -65,7 +65,7 @@ def test_a_regra_da_mensagem_chega_a_ia_e_aparece_no_detalhe(
 
 def test_a_regra_desativada_nao_e_oferecida_e_continua_na_base(
     base_de_conhecimento,
-    cliente,
+    cliente_do_painel,
     criar_ticket,
     worker,
     esperar_status,
@@ -73,7 +73,7 @@ def test_a_regra_desativada_nao_e_oferecida_e_continua_na_base(
 ):
     """Desativar tira a regra do prompt sem apagá-la: não existe exclusão."""
     artigo_id = base_de_conhecimento.id("senha-e-bloqueio")
-    desativacao = cliente.delete(f"/api/artigos/{artigo_id}/ativacao")
+    desativacao = cliente_do_painel.delete(f"/api/artigos/{artigo_id}/ativacao")
     assert desativacao.status_code == HTTPStatus.OK
     assert desativacao.json()["ativo"] is False
 
@@ -87,23 +87,23 @@ def test_a_regra_desativada_nao_e_oferecida_e_continua_na_base(
     assert regras_do_detalhe(ticket_id) == []
 
     # E a regra continua na base, inteira, só que fora de circulação.
-    artigo = cliente.get(f"/api/artigos/{artigo_id}").json()
+    artigo = cliente_do_painel.get(f"/api/artigos/{artigo_id}").json()
     assert artigo["ativo"] is False
     assert artigo["titulo"] == TITULO_DA_SENHA
 
-    inativos = cliente.get("/api/artigos", params={"ativo": False}).json()
+    inativos = cliente_do_painel.get("/api/artigos", params={"ativo": False}).json()
     assert artigo_id in [item["id"] for item in inativos]
 
 
 def test_a_regra_volta_a_ser_oferecida_depois_de_reativada(
-    base_de_conhecimento, cliente, criar_ticket, worker, esperar_status
+    base_de_conhecimento, cliente_do_painel, criar_ticket, worker, esperar_status
 ):
     """A desativação é reversível: reativar devolve a regra à busca."""
     artigo_id = base_de_conhecimento.id("senha-e-bloqueio")
-    assert cliente.delete(f"/api/artigos/{artigo_id}/ativacao").status_code == (
+    assert cliente_do_painel.delete(f"/api/artigos/{artigo_id}/ativacao").status_code == (
         HTTPStatus.OK
     )
-    assert cliente.post(f"/api/artigos/{artigo_id}/ativacao").status_code == (
+    assert cliente_do_painel.post(f"/api/artigos/{artigo_id}/ativacao").status_code == (
         HTTPStatus.OK
     )
 
@@ -114,7 +114,7 @@ def test_a_regra_volta_a_ser_oferecida_depois_de_reativada(
 
 def test_editar_a_regra_nao_muda_o_ticket_ja_classificado(
     base_de_conhecimento,
-    cliente,
+    cliente_do_painel,
     criar_ticket,
     worker,
     esperar_status,
@@ -128,8 +128,8 @@ def test_editar_a_regra_nao_muda_o_ticket_ja_classificado(
     assert [regra["titulo"] for regra in antes] == [TITULO_DA_COBRANCA]
 
     artigo_id = base_de_conhecimento.id("cobranca-duplicada")
-    atual = cliente.get(f"/api/artigos/{artigo_id}").json()
-    edicao = cliente.put(
+    atual = cliente_do_painel.get(f"/api/artigos/{artigo_id}").json()
+    edicao = cliente_do_painel.put(
         f"/api/artigos/{artigo_id}",
         json={
             "titulo": "Cobrança duplicada: estorno automático em 2 dias úteis",
@@ -140,7 +140,7 @@ def test_editar_a_regra_nao_muda_o_ticket_ja_classificado(
     assert edicao.status_code == HTTPStatus.OK
 
     # A regra de hoje mudou...
-    depois_do_artigo = cliente.get(f"/api/artigos/{artigo_id}").json()
+    depois_do_artigo = cliente_do_painel.get(f"/api/artigos/{artigo_id}").json()
     assert depois_do_artigo["titulo"] == edicao.json()["titulo"]
     assert depois_do_artigo["conteudo"] != atual["conteudo"]
 
@@ -151,7 +151,7 @@ def test_editar_a_regra_nao_muda_o_ticket_ja_classificado(
 
 
 def test_mensagem_sem_relacao_e_classificada_sem_nenhuma_regra(
-    base_de_conhecimento, criar_ticket, worker, esperar_status, cliente
+    base_de_conhecimento, criar_ticket, worker, esperar_status, cliente_do_painel
 ):
     """Sem regra aplicável, a classificação segue normalmente."""
     ticket_id, processo = _classificar_com_worker(
@@ -161,7 +161,7 @@ def test_mensagem_sem_relacao_e_classificada_sem_nenhuma_regra(
     # A chamada aconteceu e levou lista vazia, que é diferente de não acontecer.
     assert processo.regras_entregues() == [[]]
 
-    detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+    detalhe = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()
     classificacao = detalhe["classificacao"]
     assert classificacao["regras"] == []
     assert classificacao["origem"] == OrigemClassificacao.IA
@@ -173,7 +173,7 @@ def test_mensagem_sem_relacao_e_classificada_sem_nenhuma_regra(
 
 def test_a_correcao_manual_que_conserva_a_sugestao_mantem_as_regras(
     base_de_conhecimento,
-    cliente,
+    cliente_do_painel,
     criar_ticket,
     worker,
     esperar_status,
@@ -190,7 +190,7 @@ def test_a_correcao_manual_que_conserva_a_sugestao_mantem_as_regras(
     antes = regras_do_detalhe(ticket_id)
     assert antes
 
-    correcao = cliente.post(
+    correcao = cliente_do_painel.post(
         f"/api/tickets/{ticket_id}/classificacao",
         json={
             "categoria": Categoria.FINANCEIRO,
@@ -201,7 +201,7 @@ def test_a_correcao_manual_que_conserva_a_sugestao_mantem_as_regras(
     )
     assert correcao.status_code == HTTPStatus.CREATED
 
-    detalhe = cliente.get(f"/api/tickets/{ticket_id}").json()
+    detalhe = cliente_do_painel.get(f"/api/tickets/{ticket_id}").json()
     assert detalhe["classificacao"]["origem"] == OrigemClassificacao.MANUAL
     assert detalhe["classificacao"]["categoria"] == Categoria.FINANCEIRO
     assert detalhe["classificacao"]["regras"] == antes
