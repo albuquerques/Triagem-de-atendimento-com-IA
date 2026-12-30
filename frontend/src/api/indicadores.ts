@@ -153,6 +153,20 @@ export function ultimoDiaIncluido(fim: string): string {
   return new Date(new Date(fim).getTime() - 1).toISOString()
 }
 
+/** A cidade do fuso, para a tela dizer "horário de Fortaleza".
+ *
+ * O identificador técnico continua valendo e continua sendo lido: é ele que
+ * `formatarDiaDoFuso` usa para cortar os dias, e tirá-lo do contrato mudaria a
+ * conta. O que sai da tela é só a forma crua dele, que não diz nada a quem
+ * atende. A cidade é o último trecho do identificador, com os sublinhados
+ * virando espaço — "America/Sao_Paulo" vira "Sao Paulo" —, e um identificador
+ * sem barra fica como está, porque não há o que recortar.
+ */
+export function cidadeDoFuso(fuso: string): string {
+  const trechos = fuso.split("/")
+  return trechos[trechos.length - 1].replaceAll("_", " ")
+}
+
 /** O período por extenso, para o subtítulo: "de 30/11 a 29/12". */
 export function intervaloDoPeriodo(indicadores: Indicadores): string {
   const { inicio, fim, fuso } = indicadores

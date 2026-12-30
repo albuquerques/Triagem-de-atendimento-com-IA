@@ -144,7 +144,7 @@ describe("leitura dos indicadores", () => {
     abrir()
     await aguardarNumeros()
 
-    const fila = painel("Ainda sem classificação da IA")
+    const fila = painel("Sem classificação da IA")
     expect(fila.getByText("Pendentes").nextElementSibling).toHaveTextContent(
       "8"
     )
@@ -178,18 +178,32 @@ describe("leitura dos indicadores", () => {
     ])
   })
 
-  it("diz em que fuso está contando e qual intervalo usou", async () => {
+  it("diz em que horário está contando e qual intervalo usou", async () => {
     servir()
     abrir()
     await aguardarNumeros()
 
     // O fim do contrato é exclusivo, a meia-noite do dia 30: o período vai até
-    // o dia 29, e é esse que a tela mostra.
+    // o dia 29, e é esse que a tela mostra. O fuso aparece pela cidade, não
+    // pelo identificador técnico que a rota manda.
     expect(
       screen.getByText(
-        "68 tickets criados de 30/11 a 29/12 · contagem no fuso America/Fortaleza"
+        "68 tickets criados de 30/11 a 29/12 · horário de Fortaleza"
       )
     ).toBeVisible()
+    expect(document.body.textContent).not.toContain("America/Fortaleza")
+  })
+
+  it("não promete que a classificação da IA ainda vai acontecer", async () => {
+    servir()
+    abrir()
+    await aguardarNumeros()
+
+    // O grupo inclui o que a equipe já classificou à mão: esses não esperam
+    // mais nada da IA.
+    expect(document.body.textContent).not.toContain(
+      "Ainda sem classificação da IA"
+    )
   })
 
   it("mostra a ressalva da reabertura", async () => {

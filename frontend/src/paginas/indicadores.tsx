@@ -28,6 +28,7 @@ import {
   PERIODOS,
   ROTULOS_DE_PERIODO,
   buscarIndicadores,
+  cidadeDoFuso,
   formatarDuracao,
   intervaloDoPeriodo,
   periodoDaUrl,
@@ -294,7 +295,10 @@ function Numeros({ indicadores }: { indicadores: Indicadores }) {
         </section>
 
         <section className={PAINEL}>
-          <h2 className={TITULO_DO_PAINEL}>Ainda sem classificação da IA</h2>
+          {/* Sem o "ainda": o grupo inclui os tickets que a IA não deu
+              conta e a equipe já classificou à mão, que não estão esperando
+              classificação nenhuma. */}
+          <h2 className={TITULO_DO_PAINEL}>Sem classificação da IA</h2>
           <dl className="mt-1.5 grid gap-2.5">
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[13px]">Pendentes</dt>
@@ -425,8 +429,10 @@ export function PaginaDeIndicadores() {
     const tickets = indicadores.tickets_no_periodo
     const contagem = `${tickets} ${tickets === 1 ? "ticket criado" : "tickets criados"}`
     // O fuso aparece escrito porque é ele que decide onde cada dia começa: sem
-    // dizê-lo, o número de hoje não seria auditável.
-    return `${contagem} ${intervaloDoPeriodo(indicadores)} · contagem no fuso ${indicadores.fuso}`
+    // dizê-lo, o número de hoje não seria auditável. Vai pela cidade, e não
+    // pelo identificador que a rota manda: quem atende não precisa do nome
+    // técnico para saber de que horário se está falando.
+    return `${contagem} ${intervaloDoPeriodo(indicadores)} · horário de ${cidadeDoFuso(indicadores.fuso)}`
   }
 
   // O menu precisa de um recorte de tickets para montar os links das visões, e

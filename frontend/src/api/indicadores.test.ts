@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   PERIODO_PADRAO,
+  cidadeDoFuso,
   formatarDiaDoFuso,
   formatarDuracao,
   intervaloDoPeriodo,
@@ -78,6 +79,15 @@ describe("intervalo do período", () => {
         "America/Fortaleza"
       )
     ).toBe("29/12")
+  })
+
+  it.each([
+    ["America/Fortaleza", "Fortaleza"],
+    ["America/Sao_Paulo", "Sao Paulo"],
+    // Sem barra não há o que recortar: fica como veio.
+    ["UTC", "UTC"],
+  ])("a cidade de %s é %s", (fuso, esperada) => {
+    expect(cidadeDoFuso(fuso)).toBe(esperada)
   })
 
   it("monta o intervalo do subtítulo", () => {
