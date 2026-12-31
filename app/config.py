@@ -54,6 +54,12 @@ class Configuracao(BaseModel):
     # cabeçalho inteiro e escolhe o próprio balde — e isso nenhuma regra de
     # leitura conserta. `app/api/acesso.py` explica a conta.
     proxy_confiavel: bool = False
+    # Liga a demonstração para recrutadores: o painel abre **sem login** e
+    # **toda escrita é recusada no servidor**. Só é seguro por causa da trava de
+    # `DEMONSTRACAO_DATABASE_URL`, em `app/demonstracao/banco.py`: sem ela, esta
+    # variável ligada por engano no serviço de sempre abriria o painel real, com
+    # dados reais, sem login. Com ela, o engano vira um processo que não inicia.
+    modo_demonstracao: bool = False
 
     @field_validator("origens_permitidas", mode="before")
     @classmethod

@@ -170,7 +170,9 @@ describe("o que continua aberto", () => {
     abrir("/")
 
     const pessoa = userEvent.setup()
-    await pessoa.type(screen.getByLabelText("Nome"), "Ana Souza")
+    // A raiz espera `GET /api/ambiente` antes de escolher entre o formulário e
+    // o painel da demonstração, então o campo só existe depois da resposta.
+    await pessoa.type(await screen.findByLabelText("Nome"), "Ana Souza")
     await pessoa.type(screen.getByLabelText("E-mail"), "ana@exemplo.com")
     await pessoa.type(
       screen.getByLabelText("Mensagem"),

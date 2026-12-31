@@ -175,11 +175,15 @@ export function ProvedorDeSessao({ children }: { children?: ReactNode }) {
   )
 }
 
-/** A moldura das duas telas de antessala: a marca no topo e o fundo cinza, como
- * na entrada. É o painel ainda não desenhado, não uma tela de outro sistema. */
-function Moldura({ children }: { children: ReactNode }) {
+/** A moldura das telas de antessala: a marca no topo e o fundo cinza, como na
+ * entrada. É o painel ainda não desenhado, não uma tela de outro sistema.
+ *
+ * Exportada porque "/" também espera por uma resposta antes de saber qual tela
+ * mostrar, e uma segunda casca cinza desenhada à parte acabaria divergindo
+ * desta na primeira mudança do visual. */
+export function Antessala({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-background">
+    <div className="grid altura-minima-da-tela grid-rows-[auto_1fr] bg-background">
       <div className="p-4 menu:p-6">
         <Marca />
       </div>
@@ -193,7 +197,7 @@ function Moldura({ children }: { children: ReactNode }) {
  * sai para o leitor de tela, que não vê o piscar. */
 function Conferindo() {
   return (
-    <Moldura>
+    <Antessala>
       <div
         aria-busy="true"
         aria-live="polite"
@@ -201,7 +205,7 @@ function Conferindo() {
       >
         <span className="sr-only">Conferindo a sessão.</span>
       </div>
-    </Moldura>
+    </Antessala>
   )
 }
 
@@ -219,7 +223,7 @@ export const FALHA_NA_CONFERENCIA =
  */
 function FalhaNaConferencia({ aoTentar }: { aoTentar: () => void }) {
   return (
-    <Moldura>
+    <Antessala>
       <main className="grid place-items-start justify-center px-4 pb-10 menu:place-items-center menu:pb-24">
         <div
           role="alert"
@@ -238,7 +242,7 @@ function FalhaNaConferencia({ aoTentar }: { aoTentar: () => void }) {
           </button>
         </div>
       </main>
-    </Moldura>
+    </Antessala>
   )
 }
 

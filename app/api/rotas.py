@@ -27,6 +27,7 @@ from app.api.consultas import (
 )
 from app.api.dependencias import SessaoDaApi
 from app.api.esquemas import (
+    Ambiente,
     ArtigoDoPainel,
     ArtigoEnviado,
     ContagensDoPainel,
@@ -67,8 +68,7 @@ class PeriodoIndicadores(IntEnum):
 
 TICKET_AUSENTE = "Ticket não encontrado."
 TICKETS_DEMAIS = (
-    "Muitas mensagens enviadas deste endereço."
-    " Aguarde um pouco antes de mandar outra."
+    "Muitas mensagens enviadas deste endereço. Aguarde um pouco antes de mandar outra."
 )
 ARTIGO_AUSENTE = "Artigo não encontrado."
 MENSAGEM_AUSENTE = "Mensagem não encontrada neste ticket."
@@ -153,6 +153,18 @@ def _mensagem_ja_gravada(
 @aberto.get("/saude")
 def verificar_api() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@aberto.get("/ambiente")
+def descrever_ambiente(configuracao: ConfiguracaoDaApi) -> Ambiente:
+    """Diz à tela se este processo é a demonstração.
+
+    Aberta, sem sessão: o aviso precisa aparecer no formulário público e na tela
+    de entrada, que existem antes de qualquer login. Não conta mais nada sobre o
+    ambiente — `AMBIENTE`, origens e proxy são assunto do servidor, e publicá-los
+    seria contar a quem está de fora como o sistema está montado.
+    """
+    return Ambiente(demonstracao=configuracao.modo_demonstracao)
 
 
 @aberto.post("/tickets", status_code=status.HTTP_201_CREATED)
@@ -286,9 +298,7 @@ def _herdar_regras(sessao: Session, anterior_id: int, nova_id: int) -> None:
     )
 
 
-@painel.post(
-    "/tickets/{ticket_id}/classificacao", status_code=status.HTTP_201_CREATED
-)
+@painel.post("/tickets/{ticket_id}/classificacao", status_code=status.HTTP_201_CREATED)
 def classificar_ticket(
     ticket_id: int, dados: NovaClassificacao, sessao: SessaoDaApi
 ) -> TicketDetalhado:

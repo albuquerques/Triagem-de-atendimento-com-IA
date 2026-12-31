@@ -27,6 +27,7 @@ import {
   type MensagemDaConversa,
 } from "@/api/detalhe"
 import { Avatar } from "@/componentes/avatar"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 import { chegadaCompleta, diaDaConversa, formatarHora } from "@/lib/datas"
 
 export const AVISO_DE_ENTREGA_INCERTA =
@@ -106,6 +107,10 @@ function FalhaDoEnvio({
 }) {
   const [confirmando, setConfirmando] = useState(false)
   const incerta = entregaIncerta(envio)
+  // Reenviar devolve a mensagem à fila de envio, que é escrita: na
+  // demonstração o servidor recusaria, e o aviso de entrega incerta deixaria
+  // o visitante achando que acabou de responder a um cliente de verdade.
+  const demonstracao = useDemonstracao()
 
   return (
     <div className="mt-1.5 text-right text-xs text-muted-foreground">
@@ -122,7 +127,8 @@ function FalhaDoEnvio({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              disabled={reenviando}
+              disabled={reenviando || demonstracao}
+              title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
               onClick={() => {
                 setConfirmando(false)
                 aoReenviar()
@@ -143,7 +149,8 @@ function FalhaDoEnvio({
       ) : (
         <button
           type="button"
-          disabled={reenviando}
+          disabled={reenviando || demonstracao}
+          title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
           // Reenviar o que pode ter saído repetiria a resposta para o cliente,
           // então aqui a tela pergunta antes em vez de mandar de novo.
           onClick={() => (incerta ? setConfirmando(true) : aoReenviar())}

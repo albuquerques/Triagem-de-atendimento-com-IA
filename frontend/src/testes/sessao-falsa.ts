@@ -23,6 +23,8 @@
 
 import { vi } from "vitest"
 
+import type { Artigo } from "@/api/artigos"
+
 import { INDICADORES_DO_CONTRATO } from "@/testes/indicadores-falsos"
 
 export const USUARIO_FALSO = "ricardo"
@@ -90,6 +92,10 @@ export type OpcoesDaApiFalsa = {
   /** Resposta das rotas do painel que o teste quiser mudar. Devolver
    * `undefined` deixa a falsa responder o padrão. */
   painel?: (url: string, metodo: string) => Response | undefined
+  /** O que `GET /api/ambiente` responde. Padrão: não é demonstração. */
+  demonstracao?: boolean
+  /** A chamada do ambiente falha: a tela tem de seguir como sistema normal. */
+  ambienteFalha?: boolean
 }
 
 const CONTAGENS = { abertos: 0, revisao_manual: 0, resolvidos: 0 }
@@ -102,7 +108,7 @@ const CONTAGENS = { abertos: 0, revisao_manual: 0, resolvidos: 0 }
  * antes de a resposta chegar; agora ela só aparece depois da sessão, e a
  * resposta ruim passou a alcançá-la.
  */
-export const ARTIGO_FALSO = {
+export const ARTIGO_FALSO: Artigo = {
   id: 4,
   chave: null,
   titulo: "Reembolso de compra duplicada",
@@ -232,6 +238,13 @@ export function servirApiFalsa(opcoes: OpcoesDaApiFalsa = {}): ApiFalsa {
       chamadas.push({ url, metodo, corpo })
 
       if (url === "/api/sessao") return responderSessao(metodo)
+
+      // Aberta, como no servidor: a faixa da demonstração precisa aparecer
+      // também no formulário público e na entrada, antes de haver sessão.
+      if (url === "/api/ambiente") {
+        if (opcoes.ambienteFalha) throw new TypeError("Failed to fetch")
+        return Response.json({ demonstracao: opcoes.demonstracao ?? false })
+      }
 
       // O formulário público: aberto, sem sessão, como tem de ficar.
       if (url === "/api/tickets" && metodo === "POST") {

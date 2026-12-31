@@ -47,6 +47,10 @@ ABERTAS = {
     ("GET", "/api/saude"),
     ("POST", "/api/tickets"),
     ("POST", "/api/sessao"),
+    # Aberta de propósito: diz só se este processo é a demonstração, e a tela
+    # precisa disso no formulário público e na entrada, que existem antes de
+    # haver sessão. Não conta nada além desse sim ou não.
+    ("GET", "/api/ambiente"),
 }
 
 TICKET = {

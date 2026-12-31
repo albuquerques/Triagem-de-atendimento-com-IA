@@ -20,6 +20,24 @@ def criar_engine_demonstracao():
     return criar_engine(url_demonstracao())
 
 
+def conferir_banco_demonstracao() -> str:
+    """Confere a identidade do banco e devolve a URL, sem escrever nada.
+
+    Existe para quem precisa da conferência **antes** de abrir a sessão que vai
+    escrever — a subida do serviço, que migra. A migração é escrita como
+    qualquer outra: conferir depois dela deixaria um banco alheio com o esquema
+    inteiro criado antes de o processo dizer não.
+    """
+    url = url_demonstracao()
+    banco = criar_engine(url)
+    try:
+        with banco.connect() as conexao:
+            validar_banco_demonstracao(conexao)
+    finally:
+        banco.dispose()
+    return url
+
+
 def _identidade(conexao: Connection) -> tuple[int, str]:
     identificador = conexao.scalar(text("SELECT system_identifier FROM pg_control_system()"))
     nome = conexao.scalar(text("SELECT current_database()"))

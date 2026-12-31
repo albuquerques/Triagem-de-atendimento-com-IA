@@ -53,12 +53,14 @@ function abrir(caminho: string) {
 }
 
 describe("rotas das telas", () => {
-  it("abre o formulário público na raiz", () => {
+  it("abre o formulário público na raiz", async () => {
+    // Assíncrona desde a v1.4: na demonstração "/" leva ao painel, então a raiz
+    // espera a resposta de `GET /api/ambiente` antes de escolher a tela.
     servirApi()
     abrir("/")
 
     expect(
-      screen.getByRole("heading", { name: "Fale com o atendimento" })
+      await screen.findByRole("heading", { name: "Fale com o atendimento" })
     ).toBeInTheDocument()
   })
 

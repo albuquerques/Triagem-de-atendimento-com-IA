@@ -42,6 +42,7 @@ import {
   formatarEspera,
   type FalhaDaEntrada,
 } from "@/api/sessao"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 import { Marca } from "@/componentes/marca"
 import { useSessao } from "@/componentes/sessao"
 import { Input } from "@/components/ui/input"
@@ -173,6 +174,11 @@ export function Entrada() {
   // dependem deste número: deixá-lo desligado obrigaria a recarregar a página.
   const { restante, comecar: esperar } = useEspera()
   const esperando = restante > 0
+  // A demonstração não tem login, e `POST /api/sessao` é escrita como qualquer
+  // outra: lá o servidor responde 403. Ninguém é mandado para cá — o painel
+  // abre direto —, mas o endereço continua existindo, e quem o digitasse
+  // receberia um erro sem relação nenhuma com a senha que escreveu.
+  const demonstracao = useDemonstracao()
 
   const idDoCampo = (campo: Campo) => `${identificador}-${campo}`
 
@@ -259,7 +265,7 @@ export function Entrada() {
         : null
 
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-background">
+    <div className="grid altura-minima-da-tela grid-rows-[auto_1fr] bg-background">
       <div className="p-4 menu:p-6">
         <Link
           to="/"
@@ -341,7 +347,8 @@ export function Entrada() {
 
               <button
                 type="submit"
-                disabled={enviando || esperando}
+                disabled={enviando || esperando || demonstracao}
+                title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
                 className={BOTAO_PRINCIPAL}
               >
                 {enviando ? (

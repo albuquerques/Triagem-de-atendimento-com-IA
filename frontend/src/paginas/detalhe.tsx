@@ -79,6 +79,7 @@ import { SeloDeStatus, estadoDoTicket } from "@/componentes/status"
 import { novaChave } from "@/lib/chaves"
 import { chegadaCompleta, diaDaConversa, formatarChegada } from "@/lib/datas"
 import { contarCaracteres, textoEnviado } from "@/lib/texto"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 import {
   BlocoDoTicket,
   INTERVALO_DE_ATUALIZACAO,
@@ -154,6 +155,9 @@ function CaixaDeResposta({
   erro: string | null
 }) {
   const [copiado, setCopiado] = useState(false)
+  // O envio pelo Telegram grava a mensagem como pendente: é escrita, e na
+  // demonstração não há processo do Telegram para entregá-la.
+  const demonstracao = useDemonstracao()
 
   useEffect(() => {
     if (!copiado) return
@@ -273,7 +277,8 @@ function CaixaDeResposta({
           <button
             type="button"
             onClick={aoEnviar}
-            disabled={enviando}
+            disabled={enviando || demonstracao}
+            title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
             className={BOTAO_PRINCIPAL}
           >
             <SendHorizontal aria-hidden="true" className="size-4" />
@@ -295,6 +300,7 @@ function FormularioDaClassificacao({
   aoGravar: (atualizado: TicketDetalhado) => void
   aoCancelar: () => void
 }) {
+  const demonstracao = useDemonstracao()
   const vigente = ticket.classificacao
   const [valores, setValores] = useState<EnvioDeClassificacao>({
     categoria: vigente?.categoria ?? "outros",
@@ -457,7 +463,12 @@ function FormularioDaClassificacao({
       ) : null}
 
       <div className="flex gap-2">
-        <button type="submit" disabled={gravando} className={BOTAO_PRINCIPAL}>
+        <button
+          type="submit"
+          disabled={gravando || demonstracao}
+          title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
+          className={BOTAO_PRINCIPAL}
+        >
           {gravando ? "Salvando…" : "Salvar"}
         </button>
         <button
@@ -711,6 +722,7 @@ function useTicket(id: string) {
 }
 
 export function Detalhe() {
+  const demonstracao = useDemonstracao()
   const { id = "" } = useParams()
   // A volta preserva o recorte que o painel colocou no endereço.
   const { search } = useLocation()
@@ -997,7 +1009,8 @@ export function Detalhe() {
             {resolvido ? (
               <button
                 type="button"
-                disabled={acao.ocupado}
+                disabled={acao.ocupado || demonstracao}
+                title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
                 onClick={() => agir(ticket, reabrirTicket)}
                 className={`${BOTAO} w-full menu:w-auto`}
               >
@@ -1007,7 +1020,8 @@ export function Detalhe() {
             ) : ticket.status === "classificado" ? (
               <button
                 type="button"
-                disabled={acao.ocupado}
+                disabled={acao.ocupado || demonstracao}
+                title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
                 onClick={() => agir(ticket, resolverTicket)}
                 className={`${BOTAO} w-full menu:w-auto`}
               >

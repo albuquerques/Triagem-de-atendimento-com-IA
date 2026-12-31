@@ -456,3 +456,16 @@ class ArtigoDoPainel(BaseModel):
     ativo: bool
     criado_em: datetime
     atualizado_em: datetime
+
+
+class Ambiente(BaseModel):
+    """O que a tela precisa saber antes de desenhar qualquer coisa.
+
+    Só um campo, e aberto sem sessão de propósito: a tela de entrada e o
+    formulário público também precisam avisar que são uma demonstração, e as
+    duas aparecem antes de existir sessão. Não entra no corpo de
+    `GET /api/sessao` porque aquele corpo está fixado campo a campo no contrato
+    e a T33 já o consumiu.
+    """
+
+    demonstracao: bool

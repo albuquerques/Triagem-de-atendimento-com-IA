@@ -52,7 +52,7 @@ export function Moldura({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-dvh flex-col menu:h-dvh menu:flex-row">
+    <div className="flex altura-minima-da-tela flex-col menu:altura-da-tela menu:flex-row">
       <MenuLateral filtros={filtros} contagens={contagens} secao={secao} />
       <main className="flex min-w-0 flex-1 flex-col px-2 pb-2 menu:overflow-hidden menu:py-3 menu:pr-3 menu:pl-0">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] border border-border bg-card shadow-[0_1px_2px_oklch(0.2_0.02_264/0.05),0_4px_16px_oklch(0.2_0.02_264/0.035)]">

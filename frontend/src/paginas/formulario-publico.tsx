@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { contarCaracteres, textoEnviado } from "@/lib/texto"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 
 const VAZIO: EnvioDeTicket = { nome: "", email: "", mensagem: "" }
 
@@ -165,6 +166,7 @@ function Confirmacao({
 }
 
 export function FormularioPublico() {
+  const demonstracao = useDemonstracao()
   const identificador = useId()
   const [valores, setValores] = useState<EnvioDeTicket>(VAZIO)
   const [erros, setErros] = useState<ErrosPorCampo>({})
@@ -243,7 +245,7 @@ export function FormularioPublico() {
   const escritos = contarCaracteres(textoEnviado(valores.mensagem))
 
   const metades =
-    "grid min-h-dvh bg-card menu:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
+    "grid altura-minima-da-tela bg-card menu:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
   const branca = "grid place-items-center px-5 py-7 menu:px-6 menu:py-10"
 
   if (criado) {
@@ -315,7 +317,12 @@ export function FormularioPublico() {
             </p>
           ) : null}
 
-          <button type="submit" disabled={enviando} className={BOTAO_PRINCIPAL}>
+          <button
+            type="submit"
+            disabled={enviando || demonstracao}
+            title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
+            className={BOTAO_PRINCIPAL}
+          >
             {enviando
               ? "Enviando..."
               : falha

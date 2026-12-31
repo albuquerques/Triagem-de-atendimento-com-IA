@@ -14,6 +14,19 @@
     --breakpoint-lista: 1240px;
 }
 
+/* A janela menos a faixa de aviso.
+   `100dvh` sozinho não serve nas telas que têm a faixa em cima: a soma passa da
+   janela, o conteúdo desce e o rodapé do menu — onde fica o "Sair" — some
+   abaixo da borda. A faixa muda de altura com a largura, uma linha em 1440 e
+   duas em 390, então a medida vem dela e não de um número escrito aqui. */
+@utility altura-da-tela {
+    height: calc(100dvh - var(--altura-da-faixa));
+}
+
+@utility altura-minima-da-tela {
+    min-height: calc(100dvh - var(--altura-da-faixa));
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Inter Variable', sans-serif;
@@ -111,6 +124,11 @@
     --medium: oklch(0.5 0.12 60);
     --success: oklch(0.47 0.12 152);
     --success-soft: oklch(0.955 0.035 155);
+
+    /* Altura da faixa de aviso da demonstração, medida por ela mesma. Fora da
+       demonstração ela não existe e o valor fica em zero, que é o que faz as
+       telas voltarem a ocupar a janela inteira sem nenhum caso especial. */
+    --altura-da-faixa: 0px;
 }
 
 .dark {
