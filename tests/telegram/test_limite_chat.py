@@ -28,6 +28,10 @@ class TelegramFalso:
 
 
 def test_limite_isola_chat_e_emite_um_aviso_por_janela(sessoes):
+    assert AVISO_LIMITE == (
+        "Você enviou muitas mensagens nesta hora. As próximas mensagens não serão "
+        "registradas. Tente novamente mais tarde."
+    )
     config = Configuracao(telegram_limite_mensagens_hora=2)
     inicio = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     for numero in (1, 2):
