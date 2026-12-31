@@ -27,15 +27,15 @@ OUTRA_CATEGORIA = (
 )
 
 
-def _indicadores(cliente, periodo: int = 30) -> dict:
-    resposta = cliente.get("/api/indicadores", params={"periodo": periodo})
+def _indicadores(cliente_do_painel, periodo: int = 30) -> dict:
+    resposta = cliente_do_painel.get("/api/indicadores", params={"periodo": periodo})
     assert resposta.status_code == HTTPStatus.OK
     return resposta.json()
 
 
-def _classificar_a_mao(cliente, ticket_id: int, categoria, prioridade) -> None:
+def _classificar_a_mao(cliente_do_painel, ticket_id: int, categoria, prioridade) -> None:
     """Corrige pelo mesmo endereço que o detalhe da tela usa."""
-    resposta = cliente.post(
+    resposta = cliente_do_painel.post(
         f"/api/tickets/{ticket_id}/classificacao",
         json={
             "categoria": categoria,
@@ -47,9 +47,9 @@ def _classificar_a_mao(cliente, ticket_id: int, categoria, prioridade) -> None:
     assert resposta.status_code == HTTPStatus.CREATED, resposta.text
 
 
-def test_sem_ticket_no_periodo_responde_vazio_e_nao_falha(cliente):
+def test_sem_ticket_no_periodo_responde_vazio_e_nao_falha(cliente_do_painel):
     """O período vazio é resposta legítima, não erro: a tela precisa distinguir."""
-    corpo = _indicadores(cliente)
+    corpo = _indicadores(cliente_do_painel)
 
     assert corpo["tickets_no_periodo"] == 0
     assert corpo["tempo_ate_resolver"] == {"mediana_segundos": None, "tickets": 0}
@@ -70,14 +70,14 @@ def test_sem_ticket_no_periodo_responde_vazio_e_nao_falha(cliente):
 
 
 def test_o_que_o_worker_classificou_entra_nos_grupos_e_no_volume(
-    criar_ticket, cliente, worker, esperar_status
+    criar_ticket, cliente_do_painel, worker, esperar_status
 ):
     """O ticket classificado pelo worker conta como classificado pela IA."""
     ticket_id = criar_ticket(MENSAGEM).json()["id"]
 
     # Antes de qualquer worker, o ticket existe e está pendente: é a prova de
     # que o grupo `pendentes` não depende de classificação nenhuma.
-    pendente = _indicadores(cliente)
+    pendente = _indicadores(cliente_do_painel)
     assert pendente["tickets_no_periodo"] == 1
     assert pendente["pendentes"] == 1
     assert pendente["corrigidos_pela_equipe"]["classificados_pela_ia"] == 0
@@ -85,7 +85,7 @@ def test_o_que_o_worker_classificou_entra_nos_grupos_e_no_volume(
     worker("sucesso")
     esperar_status(ticket_id, StatusTicket.CLASSIFICADO)
 
-    corpo = _indicadores(cliente)
+    corpo = _indicadores(cliente_do_painel)
     assert corpo["tickets_no_periodo"] == 1
     assert corpo["pendentes"] == 0
     assert corpo["corrigidos_pela_equipe"]["classificados_pela_ia"] == 1
@@ -97,7 +97,7 @@ def test_o_que_o_worker_classificou_entra_nos_grupos_e_no_volume(
 
 
 def test_correcao_pela_api_conta_uma_vez_e_desfeita_nao_conta(
-    criar_ticket, cliente, worker, esperar_status
+    criar_ticket, cliente_do_painel, worker, esperar_status
 ):
     """A correção vem pelo mesmo caminho da tela, e voltar atrás a desfaz."""
     corrigido = criar_ticket(MENSAGEM).json()["id"]
@@ -109,17 +109,17 @@ def test_correcao_pela_api_conta_uma_vez_e_desfeita_nao_conta(
         esperar_status(ticket_id, StatusTicket.CLASSIFICADO)
 
     # Corrigido de verdade, e duas vezes: conta uma só.
-    _classificar_a_mao(cliente, corrigido, OUTRA_CATEGORIA, RESPOSTA_PADRAO.prioridade)
-    _classificar_a_mao(cliente, corrigido, OUTRA_CATEGORIA, Prioridade.BAIXA)
+    _classificar_a_mao(cliente_do_painel, corrigido, OUTRA_CATEGORIA, RESPOSTA_PADRAO.prioridade)
+    _classificar_a_mao(cliente_do_painel, corrigido, OUTRA_CATEGORIA, Prioridade.BAIXA)
 
     # O outro muda e volta ao que a IA tinha dito. O estado final é igual, então
     # não houve correção, por mais idas e vindas que tenha havido no caminho.
-    _classificar_a_mao(cliente, desfeito, OUTRA_CATEGORIA, Prioridade.BAIXA)
+    _classificar_a_mao(cliente_do_painel, desfeito, OUTRA_CATEGORIA, Prioridade.BAIXA)
     _classificar_a_mao(
-        cliente, desfeito, RESPOSTA_PADRAO.categoria, RESPOSTA_PADRAO.prioridade
+        cliente_do_painel, desfeito, RESPOSTA_PADRAO.categoria, RESPOSTA_PADRAO.prioridade
     )
 
-    corpo = _indicadores(cliente)
+    corpo = _indicadores(cliente_do_painel)
 
     assert corpo["corrigidos_pela_equipe"] == {"tickets": 1, "classificados_pela_ia": 2}
     # Os dois continuam no total: corrigir não tira o ticket do denominador.
@@ -127,34 +127,34 @@ def test_correcao_pela_api_conta_uma_vez_e_desfeita_nao_conta(
 
 
 def test_resolver_e_reabrir_pela_api_mexem_no_tempo_ate_resolver(
-    criar_ticket, cliente, worker, esperar_status
+    criar_ticket, cliente_do_painel, worker, esperar_status
 ):
     """O tempo só conta ticket resolvido, e a reabertura o tira da conta."""
     ticket_id = criar_ticket(MENSAGEM).json()["id"]
     worker("sucesso")
     esperar_status(ticket_id, StatusTicket.CLASSIFICADO)
 
-    assert _indicadores(cliente)["tempo_ate_resolver"]["tickets"] == 0
+    assert _indicadores(cliente_do_painel)["tempo_ate_resolver"]["tickets"] == 0
 
-    resolver = cliente.post(f"/api/tickets/{ticket_id}/resolucao")
+    resolver = cliente_do_painel.post(f"/api/tickets/{ticket_id}/resolucao")
     assert resolver.status_code == HTTPStatus.OK, resolver.text
-    tempo = _indicadores(cliente)["tempo_ate_resolver"]
+    tempo = _indicadores(cliente_do_painel)["tempo_ate_resolver"]
     assert tempo["tickets"] == 1
     # Nasceu e foi resolvido agora: a mediana é de poucos segundos, e o que
     # importa é que ela existe em vez de vir nula.
     assert tempo["mediana_segundos"] is not None
     assert tempo["mediana_segundos"] >= 0
 
-    reabrir = cliente.delete(f"/api/tickets/{ticket_id}/resolucao")
+    reabrir = cliente_do_painel.delete(f"/api/tickets/{ticket_id}/resolucao")
     assert reabrir.status_code == HTTPStatus.OK, reabrir.text
-    assert _indicadores(cliente)["tempo_ate_resolver"]["tickets"] == 0
+    assert _indicadores(cliente_do_painel)["tempo_ate_resolver"]["tickets"] == 0
 
-    cliente.post(f"/api/tickets/{ticket_id}/resolucao")
-    assert _indicadores(cliente)["tempo_ate_resolver"]["tickets"] == 1
+    cliente_do_painel.post(f"/api/tickets/{ticket_id}/resolucao")
+    assert _indicadores(cliente_do_painel)["tempo_ate_resolver"]["tickets"] == 1
 
 
 def test_os_tres_grupos_somam_o_total_no_caminho_real(
-    criar_ticket, cliente, worker, esperar_status
+    criar_ticket, cliente_do_painel, worker, esperar_status
 ):
     """A soma é contrato: nenhum ticket pode sumir nem ser contado duas vezes.
 
@@ -177,12 +177,12 @@ def test_os_tres_grupos_somam_o_total_no_caminho_real(
 
     # A equipe classifica à mão o que a IA não deu conta. Ele entra no volume e
     # continua contando como falha da IA: é o caso que o status sozinho perderia.
-    _classificar_a_mao(cliente, em_revisao, OUTRA_CATEGORIA, Prioridade.ALTA)
+    _classificar_a_mao(cliente_do_painel, em_revisao, OUTRA_CATEGORIA, Prioridade.ALTA)
 
     pendente = criar_ticket("Mais uma mensagem qualquer.").json()["id"]
     assert pendente not in (classificado, em_revisao)
 
-    corpo = _indicadores(cliente)
+    corpo = _indicadores(cliente_do_painel)
     grupos = (
         corpo["corrigidos_pela_equipe"]["classificados_pela_ia"]
         + corpo["pendentes"]

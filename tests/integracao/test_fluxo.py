@@ -8,8 +8,8 @@ from app.ia.falso import RESPOSTA_PADRAO
 MENSAGEM = "Minha assinatura foi cobrada duas vezes neste mês."
 
 
-def _linha_do_painel(cliente, ticket_id: int, **filtros) -> dict:
-    resposta = cliente.get("/api/tickets", params=filtros)
+def _linha_do_painel(cliente_do_painel, ticket_id: int, **filtros) -> dict:
+    resposta = cliente_do_painel.get("/api/tickets", params=filtros)
     assert resposta.status_code == HTTPStatus.OK
     linhas = [linha for linha in resposta.json() if linha["id"] == ticket_id]
     assert len(linhas) == 1
@@ -17,7 +17,7 @@ def _linha_do_painel(cliente, ticket_id: int, **filtros) -> dict:
 
 
 def test_ticket_enviado_e_salvo_classificado_e_acompanhado(
-    criar_ticket, cliente, worker, esperar_status, registros
+    criar_ticket, cliente_do_painel, worker, esperar_status, registros
 ):
     """O ticket é salvo antes da IA, classificado pelo worker e visto no painel."""
     resposta = criar_ticket(MENSAGEM)
@@ -28,7 +28,7 @@ def test_ticket_enviado_e_salvo_classificado_e_acompanhado(
     assert criado["status"] == StatusTicket.PENDENTE
 
     ticket_id = criado["id"]
-    antes = _linha_do_painel(cliente, ticket_id)
+    antes = _linha_do_painel(cliente_do_painel, ticket_id)
     assert antes["status"] == StatusTicket.PENDENTE
     assert antes["categoria"] is None
     assert antes["assunto"] is None
@@ -45,12 +45,12 @@ def test_ticket_enviado_e_salvo_classificado_e_acompanhado(
     assert classificacao["assunto"] == RESPOSTA_PADRAO.assunto
     assert classificacao["resposta_sugerida"] == RESPOSTA_PADRAO.resposta_sugerida
 
-    depois = _linha_do_painel(cliente, ticket_id, status=StatusTicket.CLASSIFICADO)
+    depois = _linha_do_painel(cliente_do_painel, ticket_id, status=StatusTicket.CLASSIFICADO)
     assert depois["assunto"] == RESPOSTA_PADRAO.assunto
     assert depois["categoria"] == RESPOSTA_PADRAO.categoria
     assert depois["prioridade"] == RESPOSTA_PADRAO.prioridade
 
-    contagens = cliente.get("/api/contagens").json()
+    contagens = cliente_do_painel.get("/api/contagens").json()
     assert contagens == {"abertos": 1, "revisao_manual": 0, "resolvidos": 0}
 
     # Uma reserva e uma chamada bastaram para classificar.
