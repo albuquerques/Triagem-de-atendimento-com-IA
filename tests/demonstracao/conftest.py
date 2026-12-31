@@ -57,6 +57,32 @@ def bancos_de_teste():
 
 
 @pytest.fixture
+def banco_alheio():
+    """Um banco vazio com nome que a trava recusa, e que ninguém migrou.
+
+    É o espelho de `bancos_de_teste`: aqui o que importa é o banco **não** ser
+    de demonstração. Serve para provar que a subida confere a identidade antes
+    de escrever — se a migração rodasse primeiro, este banco sairia do teste com
+    o esquema inteiro criado, que foi o defeito.
+    """
+    real = getenv("DATABASE_TEST_URL")
+    if not real:
+        pytest.skip("Defina DATABASE_TEST_URL para rodar os testes PostgreSQL.")
+    base = make_url(real)
+    assert "teste" in base.database, "Use apenas o banco de teste deste worktree."
+    nome = f"teste_{uuid4().hex[:12]}_alheio"
+    admin = create_engine(real, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conexao:
+            conexao.execute(text(f'CREATE DATABASE "{nome}"'))
+        yield base.set(database=nome).render_as_string(hide_password=False)
+    finally:
+        with admin.connect() as conexao:
+            conexao.execute(text(f'DROP DATABASE IF EXISTS "{nome}"'))
+        admin.dispose()
+
+
+@pytest.fixture
 def montar_demonstracao(sessao):  # noqa: F811
     """A API da demonstração: o portão aberto e a recusa de escrita no lugar."""
 

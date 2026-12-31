@@ -94,7 +94,7 @@ class TestOPainelSemLogin:
         resposta = pedir(app, "/api/sessao")
 
         assert resposta.status_code == HTTPStatus.OK
-        assert resposta.json() == {"usuario": "visitante.da.demonstracao"}
+        assert resposta.json() == {"usuario": "Visitante"}
 
     def test_fora_da_demonstracao_nada_muda(
         self, montar_demonstracao, pedir, enviar, sessao

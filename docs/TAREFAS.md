@@ -604,7 +604,7 @@ pior depois de publicado.
   Os números foram reconferidos aqui contra os arquivos das rodadas, com as
   próprias funções de `avaliacao/`, e batem com os que Ricardo apurou por fora.
 
-### T29A · Ativar o prompt 4 (em revisão)
+### T29A · Ativar o prompt 4 (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T29 e as três rodadas de 30 de dezembro de 2026.
@@ -615,7 +615,7 @@ pior depois de publicado.
   `resposta_sugerida`, e as linhas antigas, sem o campo, continuam legíveis. Os
   testes provam que o worker usa e grava a versão 4, sem IA real. A CI passa a
   rodar também em push na `main`.
-- **Estado** — no PR #39.
+- **Estado** — entregue no PR #39.
 
 ## v1.4 · Login e publicação (etapa 8)
 
@@ -646,7 +646,14 @@ tempo**, cada uma em um `git worktree` e em uma branch próprios, criados da
 branch da T30. A T32 espera a T31 na `main` e a T35 espera a T32; o terminal 1
 revisa tudo e faz a T36.
 
-### T30 · Contrato do login e da publicação (em revisão)
+A T30 a T34 estão na `main`, pelos PRs #39 a #46. A T35 e a T36 estão no PR #47,
+em revisão. Com elas, **tudo o que a versão prometeu está implementado e testado
+localmente**: login no painel, demonstração sem login com toda escrita recusada,
+teto diário da IA e limites por remetente. **Falta só escolher onde publicar** —
+decisão de fora do código, e de propósito: `AMBIENTE=publicado`,
+`ORIGENS_PERMITIDAS` e `PROXY_CONFIAVEL` já existem e já são testados.
+
+### T30 · Contrato do login e da publicação (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — v1.3 na `main`. Sai sozinha, antes de todas as outras.
@@ -658,7 +665,7 @@ revisa tudo e faz a T36.
   testes obrigatórios de cada uma, cada decisão com o motivo. As decisões ficam
   em [DECISOES.md](DECISOES.md).
 
-### T31 · Banco, senha, sessões e contadores
+### T31 · Banco, senha, sessões e contadores (concluída)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T30. Corre em paralelo com a T33 e a T34. Não adicionar
@@ -680,7 +687,7 @@ revisa tudo e faz a T36.
   testes obrigatórios estão em
   [LOGIN.md](LOGIN.md#t31--banco-senha-sessões-e-contadores).
 
-### T32 · Login na API e painel protegido
+### T32 · Login na API e painel protegido (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T31 aprovada e integrada na `main`. Não adicionar
@@ -702,7 +709,7 @@ revisa tudo e faz a T36.
   eles, o que enumera as rotas a partir do próprio roteador, para uma rota nova
   nascer protegida.
 
-### T33 · Telas de login
+### T33 · Telas de login (concluída)
 
 - **Terminal responsável** — 2 (Claude Code)
 - **Dependências** — T30. Corre em paralelo com a T31 e a T34, contra uma API
@@ -719,7 +726,7 @@ revisa tudo e faz a T36.
   `frontend/`: [VISUAL.md](VISUAL.md). Os testes obrigatórios estão em
   [LOGIN.md](LOGIN.md#t33--telas-de-login).
 
-### T34 · Teto da IA e limite no Telegram
+### T34 · Teto da IA e limite no Telegram (concluída)
 
 - **Terminal responsável** — 3 (Codex)
 - **Dependências** — T30. Corre em paralelo com a T31 e a T33. **Não depende da
@@ -738,7 +745,7 @@ revisa tudo e faz a T36.
   **um único aviso por janela**. Os testes obrigatórios estão em
   [LOGIN.md](LOGIN.md#t34--teto-da-ia-e-limite-no-telegram).
 
-### T35 · Modo demonstração
+### T35 · Modo demonstração (em revisão)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T32 aprovada e integrada na `main`.
@@ -759,7 +766,7 @@ revisa tudo e faz a T36.
   é a exceção em que o terminal 1 edita `app/api/`, porque é a dependência de
   sessão da T32 ganhando um desvio.
 
-### T36 · Integração, publicação e README
+### T36 · Integração, publicação e README (em revisão)
 
 - **Terminal responsável** — 1 (Codex ou Claude Code)
 - **Dependências** — T31 a T35, todas revisadas pelo terminal 1.

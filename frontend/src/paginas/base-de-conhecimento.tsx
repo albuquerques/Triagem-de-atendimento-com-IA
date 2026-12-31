@@ -41,6 +41,7 @@ import {
   TODOS,
   type Categoria,
 } from "@/api/painel"
+import { MOTIVO_DO_BOTAO, useDemonstracao } from "@/componentes/demonstracao"
 import { Escolha } from "@/componentes/escolha"
 import { Moldura, useContagens } from "@/componentes/moldura"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -146,6 +147,12 @@ function Acoes({
   aoDesativar: () => void
   aoAtivar: () => void
 }) {
+  // Ativar e desativar gravam: na demonstração os dois saem de circulação pelo
+  // mesmo motivo dos outros botões. "Editar" continua ligado porque é um link
+  // para uma tela de leitura — quem grava lá é o "Salvar", e ele já está
+  // desligado.
+  const demonstracao = useDemonstracao()
+
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <Link to={enderecoDoArtigo(artigo.id, busca)} className={BOTAO_PEQUENO}>
@@ -154,7 +161,8 @@ function Acoes({
       {artigo.ativo ? (
         <button
           type="button"
-          disabled={ocupado}
+          disabled={ocupado || demonstracao}
+          title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
           onClick={aoDesativar}
           className={BOTAO_PEQUENO}
         >
@@ -163,7 +171,8 @@ function Acoes({
       ) : (
         <button
           type="button"
-          disabled={ocupado}
+          disabled={ocupado || demonstracao}
+          title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
           onClick={aoAtivar}
           className={BOTAO_PEQUENO}
         >
@@ -187,13 +196,19 @@ function ConfirmarDesativacao({
   aoConfirmar: () => void
   aoCancelar: () => void
 }) {
+  // Com o "Desativar" desligado esta faixa não chega a abrir na demonstração,
+  // mas a confirmação é ela própria uma escrita: deixá-la ligada seria contar
+  // com a ordem dos cliques em vez de com o motivo.
+  const demonstracao = useDemonstracao()
+
   return (
     <div className="flex flex-wrap items-center gap-2.5 bg-muted px-4 py-3 text-[13px] menu:px-6">
       <p className="min-w-0 flex-1">{avisoDaDesativacao(artigo)}</p>
       <span className="flex flex-none gap-2">
         <button
           type="button"
-          disabled={ocupado}
+          disabled={ocupado || demonstracao}
+          title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
           onClick={aoConfirmar}
           className={BOTAO_PEQUENO}
         >

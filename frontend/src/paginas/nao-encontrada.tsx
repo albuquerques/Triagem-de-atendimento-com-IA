@@ -7,7 +7,7 @@ import { Marca } from "@/componentes/marca"
 
 export function NaoEncontrada() {
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-background">
+    <div className="grid altura-minima-da-tela grid-rows-[auto_1fr] bg-background">
       <div className="p-4 menu:p-6">
         <Link
           to="/painel"

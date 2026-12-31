@@ -438,10 +438,16 @@ quer só olhar. Ela sobe no mesmo Compose, em um profile próprio:
 docker compose --profile demonstracao up -d
 ```
 
-E abre em `http://127.0.0.1:8100`. Ela tem **banco e volume próprios**, não
-recebe `GEMINI_API_KEY` nem `TELEGRAM_BOT_TOKEN`, e **toda escrita é recusada no
-servidor** — inclusive o formulário público, que é justamente por onde entraria
-dado real de quem visita.
+E abre em `http://127.0.0.1:8100`, **direto no painel**: é o painel que quem
+chega veio ver, e na demonstração o formulário não escreveria nada. Quem está
+olhando aparece no menu como **Visitante** — não há usuário nem sessão por trás
+disso.
+
+Ela tem **banco e volume próprios**, não recebe `GEMINI_API_KEY` nem
+`TELEGRAM_BOT_TOKEN`, e **toda escrita é recusada no servidor** — inclusive a do
+formulário público, que é justamente por onde entraria dado real de quem visita.
+A tela avisa na faixa do topo e desliga os botões que gravam, mas isso é cortesia
+com quem olha: **quem recusa é a rota**.
 
 O que impede o acidente é uma trava: o processo da demonstração lê **apenas**
 `DEMONSTRACAO_DATABASE_URL` e **se recusa a iniciar** sem ela, se o banco não

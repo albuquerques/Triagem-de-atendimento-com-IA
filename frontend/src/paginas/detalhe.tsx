@@ -155,6 +155,9 @@ function CaixaDeResposta({
   erro: string | null
 }) {
   const [copiado, setCopiado] = useState(false)
+  // O envio pelo Telegram grava a mensagem como pendente: é escrita, e na
+  // demonstração não há processo do Telegram para entregá-la.
+  const demonstracao = useDemonstracao()
 
   useEffect(() => {
     if (!copiado) return
@@ -274,7 +277,8 @@ function CaixaDeResposta({
           <button
             type="button"
             onClick={aoEnviar}
-            disabled={enviando}
+            disabled={enviando || demonstracao}
+            title={demonstracao ? MOTIVO_DO_BOTAO : undefined}
             className={BOTAO_PRINCIPAL}
           >
             <SendHorizontal aria-hidden="true" className="size-4" />

@@ -245,7 +245,7 @@ export function FormularioPublico() {
   const escritos = contarCaracteres(textoEnviado(valores.mensagem))
 
   const metades =
-    "grid min-h-dvh bg-card menu:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
+    "grid altura-minima-da-tela bg-card menu:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
   const branca = "grid place-items-center px-5 py-7 menu:px-6 menu:py-10"
 
   if (criado) {

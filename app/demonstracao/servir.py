@@ -7,8 +7,10 @@ principal; a recarga diária roda em um fio de apoio, que morre junto com ele.
 são relativas ao momento da carga. Uma carga única envelheceria: em uma semana a
 página de indicadores mostraria sete dias vazios e o painel, uma fila parada.
 
-Tudo aqui passa pela mesma trava de `app/demonstracao/banco.py`. Se ela recusar,
-o processo termina em vez de subir — é o ponto dela.
+Tudo aqui passa pela mesma trava de `app/demonstracao/banco.py`, e ela vem
+**antes da migração**, não só antes da carga: migrar é escrever, e um banco que a
+trava vai recusar não pode sair daqui com o esquema criado. Se ela recusar, o
+processo termina em vez de subir — é o ponto dela.
 """
 
 import logging
@@ -19,7 +21,7 @@ import uvicorn
 from alembic import command
 from alembic.config import Config
 
-from app.demonstracao.banco import url_demonstracao
+from app.demonstracao.banco import conferir_banco_demonstracao
 from app.demonstracao.recarga import recarregar
 
 INTERVALO_SEGUNDOS = 24 * 60 * 60
@@ -51,8 +53,11 @@ def recarregar_todo_dia(parar: Event) -> None:
 
 
 def principal() -> int:
-    # A trava primeiro: sem ela, nada mais deveria acontecer.
-    url = url_demonstracao()
+    # A trava primeiro, inteira: a variável **e** a identidade do banco. A
+    # migração já é escrita, então conferir depois dela deixaria um banco alheio
+    # com o esquema criado antes de o processo recusar — que foi exatamente o
+    # que aconteceu apontando a demonstração para um banco de outro nome.
+    url = conferir_banco_demonstracao()
     migrar(url)
     recarregar()
 

@@ -23,6 +23,8 @@
 
 import { vi } from "vitest"
 
+import type { Artigo } from "@/api/artigos"
+
 import { INDICADORES_DO_CONTRATO } from "@/testes/indicadores-falsos"
 
 export const USUARIO_FALSO = "ricardo"
@@ -106,7 +108,7 @@ const CONTAGENS = { abertos: 0, revisao_manual: 0, resolvidos: 0 }
  * antes de a resposta chegar; agora ela só aparece depois da sessão, e a
  * resposta ruim passou a alcançá-la.
  */
-export const ARTIGO_FALSO = {
+export const ARTIGO_FALSO: Artigo = {
   id: 4,
   chave: null,
   titulo: "Reembolso de compra duplicada",

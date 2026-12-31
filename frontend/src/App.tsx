@@ -19,16 +19,22 @@
  * O **provedor da demonstração** fica por fora de todas, inclusive das abertas:
  * o aviso de que nada é gravado precisa aparecer também no formulário público,
  * que é justamente onde um visitante tentaria escrever.
+ *
+ * E "/" não é sempre a mesma tela. Na demonstração ela leva direto ao painel:
+ * é o painel que o recrutador veio ver, e o formulário dali não escreveria nada
+ * — o servidor recusa toda escrita, inclusive a dele.
  */
 
-import { Route, createRoutesFromElements } from "react-router"
+import { Navigate, Route, createRoutesFromElements } from "react-router"
 
 import { ENDERECO_DA_ENTRADA } from "@/api/sessao"
 import {
   FaixaDaDemonstracao,
   ProvedorDaDemonstracao,
+  useAmbienteRespondido,
+  useDemonstracao,
 } from "@/componentes/demonstracao"
-import { ProvedorDeSessao, Protegida } from "@/componentes/sessao"
+import { Antessala, ProvedorDeSessao, Protegida } from "@/componentes/sessao"
 import { PaginaDoArtigo } from "@/paginas/artigo"
 import { BaseDeConhecimento } from "@/paginas/base-de-conhecimento"
 import { Detalhe } from "@/paginas/detalhe"
@@ -40,7 +46,7 @@ import { Painel } from "@/paginas/painel"
 
 export const ROTAS = createRoutesFromElements(
   <Route element={<Moldura />}>
-    <Route path="/" element={<FormularioPublico />} />
+    <Route path="/" element={<Raiz />} />
     <Route path={ENDERECO_DA_ENTRADA} element={<Entrada />} />
 
     <Route element={<Protegida />}>
@@ -57,6 +63,37 @@ export const ROTAS = createRoutesFromElements(
     <Route path="*" element={<NaoEncontrada />} />
   </Route>
 )
+
+/** O que "/" mostra: o formulário público, ou o painel na demonstração.
+ *
+ * A demonstração é para ser olhada, e o que há para olhar é o painel. O
+ * formulário continua desenhado e continua sendo o endereço público do sistema
+ * de verdade; o que muda aqui é só quem chega a ele.
+ *
+ * A escolha espera a resposta sobre o ambiente. Mostrar o formulário enquanto
+ * ela não chega e trocar depois piscaria a tela errada justamente para quem
+ * acabou de abrir o endereço — e o que pisca parece defeito.
+ */
+function Raiz() {
+  const demonstracao = useDemonstracao()
+  const respondido = useAmbienteRespondido()
+
+  if (!respondido) {
+    return (
+      <Antessala>
+        <div aria-busy="true" aria-live="polite" className="sr-only">
+          Abrindo o sistema.
+        </div>
+      </Antessala>
+    )
+  }
+
+  return demonstracao ? (
+    <Navigate to="/painel" replace />
+  ) : (
+    <FormularioPublico />
+  )
+}
 
 /** A casca de todas as telas: a demonstração por fora, a sessão por dentro.
  *

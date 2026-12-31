@@ -18,7 +18,9 @@ from app.db.modelos import Usuario
 
 # Não vem do banco e não é gravado: a demonstração não tem usuário nenhum, e
 # inventar um de verdade seria criar credencial onde o desenho diz que não há.
-NOME_FICTICIO = "visitante.da.demonstracao"
+# É o nome que aparece no rodapé do menu, então é escrito como se lê, e não como
+# um login: quem olha a demonstração é um visitante, não uma conta.
+NOME_FICTICIO = "Visitante"
 RECUSA_DE_ESCRITA = "Esta é uma demonstração com dados fictícios: nada é gravado."
 METODOS_QUE_ESCREVEM = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 

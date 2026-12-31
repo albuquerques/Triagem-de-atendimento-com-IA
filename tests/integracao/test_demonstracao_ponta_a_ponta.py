@@ -120,7 +120,7 @@ def test_o_painel_abre_sem_login(demonstracao_no_ar):
 
     sessao = demonstracao_no_ar.get("/api/sessao")
     assert sessao.status_code == HTTPStatus.OK
-    assert sessao.json() == {"usuario": "visitante.da.demonstracao"}
+    assert sessao.json() == {"usuario": "Visitante"}
 
 
 def test_a_tela_sabe_que_e_demonstracao(demonstracao_no_ar):
