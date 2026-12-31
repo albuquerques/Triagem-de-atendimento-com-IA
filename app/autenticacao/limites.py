@@ -63,7 +63,17 @@ class Tentativa:
 
 
 def normalizar_endereco(endereco: str) -> str:
-    """IPv4 inteiro; IPv6 pelo prefixo /64, que é o que identifica o cliente."""
+    """IPv4 inteiro; IPv6 pelo prefixo /64, que é o que identifica o cliente.
+
+    **Um IPv4 mapeado em IPv6 volta a ser o IPv4 que ele é.** Um soquete de pilha
+    dupla entrega todo cliente IPv4 como `::ffff:a.b.c.d`, e tratar isso como
+    IPv6 jogaria o `/64` inteiro em um balde só: todos os endereços mapeados
+    viram `::/64`. Seriam dois estragos ao mesmo tempo — o mesmo cliente
+    ganharia um segundo balde conforme a forma que chegasse, e, pior, clientes
+    sem relação nenhuma passariam a dividir o balde do limite por IP, de modo
+    que vinte falhas de um trancariam todos os outros. É a negação de serviço
+    que o contrato queria evitar quando recusou o contador só por usuário.
+    """
     try:
         analisado = ip_address(endereco.strip())
     except ValueError:
@@ -71,6 +81,8 @@ def normalizar_endereco(endereco: str) -> str:
         # lixo no cabeçalho escapa do limite. Todos caem no mesmo.
         return f"invalido:{endereco.strip()[:64]}"
     if isinstance(analisado, IPv6Address):
+        if analisado.ipv4_mapped is not None:
+            return str(analisado.ipv4_mapped)
         rede = int(analisado) >> (128 - PREFIXO_IPV6) << (128 - PREFIXO_IPV6)
         return f"{IPv6Address(rede)}/{PREFIXO_IPV6}"
     return str(analisado)
